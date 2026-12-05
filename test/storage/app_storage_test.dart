@@ -294,7 +294,7 @@ void main() {
   });
 
   group('writeJsonAtomic', () {
-    test('60 MiB payload writes atomically and replaces the old content', () {
+    test('60 MiB payload writes atomically and replaces the old content', () async {
       final fs = _FakeFileSystem()
         ..seedFile('/injected/verbatim/data/session.json',
             utf8.encode('{"old":true}'));
@@ -324,7 +324,7 @@ void main() {
     });
 
     test('exactly 67108864 bytes is accepted (limit is strictly greater-than)',
-        () {
+        () async {
       final fs = _FakeFileSystem();
       final storage = AppStorage(paths: _paths, files: fs);
       final payload = jsonOfEncodedLength(kSessionLimitBytes);
@@ -341,7 +341,7 @@ void main() {
     });
 
     test('67108865 bytes is rejected and the old file stays byte-identical',
-        () {
+        () async {
       final oldContent = utf8.encode('{"version":1,"library":{}}');
       final fs = _FakeFileSystem()
         ..seedFile('/injected/verbatim/data/session.json', oldContent)
@@ -365,7 +365,7 @@ void main() {
           fs.log.any((entry) => entry.startsWith('createDirectory')), isFalse);
     });
 
-    test('offline write returns false and touches nothing', () {
+    test('offline write returns false and touches nothing', () async {
       final oldContent = utf8.encode('{"old":1}');
       final fs = _FakeFileSystem()
         ..seedFile('/injected/verbatim/data/session.json', oldContent);
@@ -384,7 +384,7 @@ void main() {
     });
 
     test('serialization failure leaves the old file and writes no empty file',
-        () {
+        () async {
       final oldContent = utf8.encode('{"old":1}');
       final fs = _FakeFileSystem()
         ..seedFile('/injected/verbatim/data/session.json', oldContent);
@@ -401,7 +401,7 @@ void main() {
       expect(fs.log.any((entry) => entry.startsWith('writeAtomic')), isFalse);
     });
 
-    test('IO failure leaves the old file untouched', () {
+    test('IO failure leaves the old file untouched', () async {
       final oldContent = utf8.encode('{"old":1}');
       final fs = _FakeFileSystem()
         ..seedFile('/injected/verbatim/data/session.json', oldContent)
@@ -423,7 +423,7 @@ void main() {
           fs.log.where((entry) => entry.startsWith('writeAtomic')).length, 1);
     });
 
-    test('output is compact UTF-8 with map insertion order preserved', () {
+    test('output is compact UTF-8 with map insertion order preserved', () async {
       final fs = _FakeFileSystem();
       final storage = AppStorage(paths: _paths, files: fs);
 

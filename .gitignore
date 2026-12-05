@@ -85,6 +85,3 @@ Thumbs.db
 sentry-wizard
 .sentry-dsn
 sentry.properties
-
-# Widget Preview related
-.widget_preview/

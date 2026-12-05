@@ -192,15 +192,19 @@ void main() {
         const ui.Color base = ui.Color(0xFFFFFFFF);
         final List<int> shifted = await rasterizeMaskAlpha(base, 10, 20, 64);
         // Qt/src/Glyphs.cpp:796: QLinearGradient(QPointF(start, 0), QPointF(start + span, 0)).
-        expect(shifted[0], 0); // left of start: first (transparent) stop
-        expect(shifted[2], 0);
-        expect(shifted[19], inExclusiveRange(0, 255)); // inside the 16-step ramp
+        // 首像素允许 1/255 的光栅化舍入；真值锚点见下面的 firstOpaque。
+        expect(shifted[0], lessThanOrEqualTo(1)); // left of start: first (transparent) stop
+        expect(shifted[2], lessThanOrEqualTo(1));
+        expect(shifted[19], inExclusiveRange(1, 255)); // inside the 16-step ramp
         expect(shifted[34], 255); // right of start + span: last stop
         expect(shifted[63], 255);
+        // 严格锚点：渐变右端必须正好落在 start + span（10 + 20 = 30），
+        // 整条渐变左右位移一个像素都会在这里被抓住。
+        expect(shifted.indexWhere((int alpha) => alpha == 255), 30);
 
         // Moving start moves the ramp: at x == 2 the ramp has begun.
         final List<int> atOrigin = await rasterizeMaskAlpha(base, 0, 20, 64);
-        expect(atOrigin[0], 0);
+        expect(atOrigin[0], lessThanOrEqualTo(1));
         expect(atOrigin[2], inExclusiveRange(0, 255));
         expect(atOrigin[34], 255);
       });

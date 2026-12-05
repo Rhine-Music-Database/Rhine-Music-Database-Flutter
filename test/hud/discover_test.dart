@@ -237,6 +237,8 @@ DiscoverJson item(
 }) {
   return <String, Object?>{
     'id': id.toString(),
+    // 裸 item 也要带 kind：产品 dataKind/open 都按 kind 分支，parseItem 之外的路径同样需要。
+    'kind': kind,
     'name': title.isEmpty ? 'item-$id' : title,
     'artist': 'artist-$id',
     'cover': cover,
@@ -565,7 +567,14 @@ void main() {
     test('切 tab 后旧回调不得写入新 tab', () {
       final harness = Harness();
       harness.state.load('charts');
+      // FakeApi 只保存最后一次请求的 handler/gate；这里先攥住 charts 的，模拟它晚到。
+      final void Function(DiscoverReply) stale = harness.api.replyRequest!;
+      final bool Function() staleGate = harness.api.validRequest!;
       harness.state.load('albums');
+      // 守卫在 API 边界（Qt MusicApi.cpp:98），所以用 stale 的 gate 走 deliverRequest。
+      harness.api
+        ..replyRequest = stale
+        ..validRequest = staleGate;
       expect(
         harness.api.deliverRequest(
           DiscoverReply(value: <String, Object?>{
@@ -788,9 +797,11 @@ void main() {
       harness.state.open(0);
       expect(harness.host.privateSelection, isTrue);
       expect(harness.host.playContext!.length, 2);
-      expect(harness.host.played!['key'], 'netease:song:5');
+      expect(harness.host.played!['id'], '5');
+      expect(harness.host.played!['kind'], 'song');
       expect(harness.host.playedContext!.length, 2);
-      expect(harness.host.chosen!['key'], 'netease:song:5');
+      expect(harness.host.chosen!['id'], '5');
+      expect(harness.host.chosen!['kind'], 'song');
       expect(harness.host.modes, <String>['detail']);
       expect(harness.host.enteredDirectory, isNull);
     });
@@ -802,7 +813,10 @@ void main() {
         ..items = <DiscoverJson>[item(9, kind: 'playlist')];
       harness.state.open(0);
       expect(harness.host.privateSelection, isFalse);
-      expect(harness.host.enteredDirectory!['key'], 'netease:playlist:9');
+      // item() 是裸 JSON，没有 key（key 只由 FakeData.parseItem 生成）；
+      // open() 把 items[index] 原样传给 enterDirectory（discover_modal.dart:564-579）。
+      expect(harness.host.enteredDirectory!['id'], '9');
+      expect(harness.host.enteredDirectory!['kind'], 'playlist');
       expect(harness.host.played, isNull);
       expect(harness.host.chosen, isNull);
       expect(harness.host.modes, isEmpty);
@@ -1355,7 +1369,8 @@ void main() {
         panel: harness.panel,
       );
       expect(result.closeModal, isTrue);
-      expect(harness.host.enteredDirectory!['key'], 'netease:album:1');
+      expect(harness.host.enteredDirectory!['id'], '1');
+      expect(harness.host.enteredDirectory!['kind'], 'album');
 
       final outOfRange = handleDiscoverAction(
         'discover:item:9',

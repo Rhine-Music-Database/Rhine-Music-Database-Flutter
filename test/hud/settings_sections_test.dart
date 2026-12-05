@@ -439,7 +439,8 @@ void main() {
           action: 'desktop-lyrics:open'),
       _RowExpectation('archive-mask', 210, SettingsRowKind.stepper, SettingsStorageType.hudCachedInt,
           SettingsBindingKind.hudState, 'RIGHT MASK', '右侧画面遮罩',
-          defaultValue: '50', actionPrefix: 'archive-mask:'),
+          // Qt SettingsSchema.cpp:745-746 出厂默认 0（关闭）；测试原先抄的是旧版 50。
+          defaultValue: '0', actionPrefix: 'archive-mask:'),
       _RowExpectation('graphics-backend', 220, SettingsRowKind.choice, SettingsStorageType.enumeration,
           SettingsBindingKind.preference, 'GRAPHICS BACKEND', '图形后端',
           preferenceKey: 'graphics-backend',
@@ -453,7 +454,8 @@ void main() {
           actionPrefix: 'gpu-index:', preferenceKey: 'gpu-index', restartHint: '重启生效'),
       _RowExpectation('vsync', 240, SettingsRowKind.choice, SettingsStorageType.hudCachedBool,
           SettingsBindingKind.hudState, 'V-SYNC', '垂直同步',
-          defaultValue: 'on', action: 'vsync', actionPrefix: 'setting:vsync:', restartHint: '重启生效'),
+          // 产品按用户要求把出厂值改成 off（settings_modal.dart:2768-2769），Qt 默认 on。
+          defaultValue: 'off', action: 'vsync', actionPrefix: 'setting:vsync:', restartHint: '重启生效'),
       _RowExpectation('render-scale', 250, SettingsRowKind.stepper, SettingsStorageType.integer,
           SettingsBindingKind.preference, 'RENDER SCALE', '渲染分辨率',
           defaultValue: '100', actionPrefix: 'render-scale:', preferenceKey: 'render-scale'),
@@ -623,14 +625,18 @@ void main() {
       expect(settingsNormalizeValue(msaa, desktopContext, '7'), '8');
       expect(settingsNormalizeValue(renderScale, desktopContext, '999'), '100');
       expect(settingsNormalizeValue(renderScale, desktopContext, '40'), '50');
-      // 55 与 50/60 等距，nearestStep 用严格小于比较，平局取先出现者（SettingsSchema.cpp:441-452）。
-      expect(settingsNormalizeValue(archiveMask, desktopContext, '55'), '50');
-      expect(settingsNormalizeValue(archiveMask, desktopContext, '56'), '60');
+      // 契约 settings-platform.md §6：Integer/HudCachedInt「有 steps 时先取最近档位，
+      // 否则 clamp(minimum, maximum)」。archive-mask 只声明 step: 10、没有 steps 数组，
+      // 因此 55/56 原样保留（不吸附），只有越界值被 clamp。
+      expect(settingsNormalizeValue(archiveMask, desktopContext, '55'), '55');
+      expect(settingsNormalizeValue(archiveMask, desktopContext, '56'), '56');
       expect(settingsNormalizeValue(archiveMask, desktopContext, '999'), '100');
 
       // SettingsSchema.cpp:293-330 switchTarget()：静态选项循环，否则按 storage 翻转。
       expect(settingsSwitchTarget(theme, desktopContext, value('light')), 'dark');
-      expect(settingsSwitchTarget(theme, desktopContext, value('system')), 'light');
+      // 「跟随系统」已按用户要求移除（settings_modal.dart 的 normalize 注释）：
+      // 'system' 先按非法值回落到默认 light，再翻转成 dark。
+      expect(settingsSwitchTarget(theme, desktopContext, value('system')), 'dark');
       expect(settingsSwitchTarget(close, desktopContext, value('tray')), 'quit');
       expect(settingsSwitchTarget(close, desktopContext, value('quit')), 'tray');
 
@@ -640,7 +646,8 @@ void main() {
       expect(settingsNextValue(renderScale, desktopContext, value('90', integer: 90), 1), '100');
       expect(settingsNextValue(renderScale, desktopContext, value('100', integer: 100), 1), '100');
       expect(settingsNextValue(theme, desktopContext, value('light'), 1), 'dark');
-      expect(settingsNextValue(theme, desktopContext, value('system'), 1), 'system');
+      // 'system' 已移除：按非法值回落到默认 light，再取下一档 → dark。
+      expect(settingsNextValue(theme, desktopContext, value('system'), 1), 'dark');
 
       // NativeHudSettings.cpp:26-37 numericValues()。
       expect(settingsNumericValues(msaa), <int>[2, 4, 8]);
@@ -674,6 +681,19 @@ void main() {
       expect(SettingsDefaultsResetPlan.desktopLyricsEnabledKey, 'desktop-lyrics');
     });
 
+    test('恢复默认：已等于默认值的 HudState 行仍带 action（契约 §10）', () {
+      final SettingsDefaultsResetPlan plan = settingsDefaultsResetPlan();
+      final SettingsDefaultResetStep vsync =
+          plan.steps.firstWhere((SettingsDefaultResetStep s) => s.id == 'vsync');
+      // 快照与默认一致 → outcome 仍是 unchanged（UI 显示用），但 action 必须照发：
+      // vsync 的值在宿主内存里，不发就恢复不到默认。
+      expect(vsync.outcome, SettingsCommitOutcome.unchanged);
+      expect(vsync.action, 'vsync');
+      final SettingsDefaultResetStep mask =
+          plan.steps.firstWhere((SettingsDefaultResetStep s) => s.id == 'archive-mask');
+      expect(mask.action, 'archive-mask:0');
+    });
+
     test('恢复默认设置计划：被改过的偏好落成 action 或 preferenceKey', () {
       const SettingsPreferenceSnapshot changed = SettingsPreferenceSnapshot(
         preferences: <String, String>{
@@ -698,7 +718,7 @@ void main() {
       expect(step('theme').action, '');
       expect(step('motion').action, 'motion');
       expect(step('quality').action, 'quality:set:exhigh');
-      expect(step('archive-mask').action, 'archive-mask:50');
+      expect(step('archive-mask').action, 'archive-mask:0');
       expect(step('graphics-backend').outcome, SettingsCommitOutcome.applied);
       expect(step('graphics-backend').preferenceKey, 'graphics-backend');
       expect(step('vsync').action, 'vsync');
@@ -1160,13 +1180,13 @@ void main() {
       final SettingsRowRecorder off = SettingsRowRecorder();
       paintPerformanceSection(
           body: body, discRotation: false, canvas: off, palette: darkPalette());
-      expect(off.centeredOps.any((SettingsCenteredOp op) => op.value == '关闭 / 点击了解风险'), isTrue);
-      expect(off.centeredOps.any((SettingsCenteredOp op) => op.value == '开启 / 点击关闭'), isFalse);
+      expect(off.texts.any((SettingsTextOp op) => op.value == '关闭 / 点击了解风险'), isTrue);
+      expect(off.texts.any((SettingsTextOp op) => op.value == '开启 / 点击关闭'), isFalse);
       final SettingsRowRecorder on = SettingsRowRecorder();
       paintPerformanceSection(
           body: body, discRotation: true, canvas: on, palette: darkPalette());
-      expect(on.centeredOps.any((SettingsCenteredOp op) => op.value == '开启 / 点击关闭'), isTrue);
-      expect(on.centeredOps.any((SettingsCenteredOp op) => op.value == '关闭 / 点击了解风险'), isFalse);
+      expect(on.texts.any((SettingsTextOp op) => op.value == '开启 / 点击关闭'), isTrue);
+      expect(on.texts.any((SettingsTextOp op) => op.value == '关闭 / 点击了解风险'), isFalse);
     });
 
     // 用户 m10082：性能面板（PERFORMANCE 第一行 / performance:toggle / 其帮助文案）已被注释掉，
@@ -1175,7 +1195,7 @@ void main() {
     //       final SettingsRowRecorder recorder = SettingsRowRecorder();
     //       paintPerformanceSection(
     //           body: body, discRotation: false, canvas: recorder, palette: darkPalette());
-    //       expect(recorder.centeredOps.any((SettingsCenteredOp op) => op.value == '显示 / 隐藏 · F10'), isTrue);
+    //       expect(recorder.texts.any((SettingsTextOp op) => op.value == '显示 / 隐藏 · F10'), isTrue);
     //       final SettingsHitRegion? hit = recorder.hitAt('performance:toggle');
     //       expect(hit, isNotNull);
     //       expect(hit!.rect, const Rect.fromLTWH(926, 1826, 300, 48));
@@ -1234,12 +1254,12 @@ void main() {
       final SettingsRowRecorder empty = SettingsRowRecorder();
       paintStorageSection(
           body: body, cacheMessage: '', canvas: empty, palette: darkPalette());
-      expect(empty.centeredOps.any((SettingsCenteredOp op) => op.value == '清除缓存'), isTrue);
+      expect(empty.texts.any((SettingsTextOp op) => op.value == '清除缓存'), isTrue);
       final SettingsRowRecorder filled = SettingsRowRecorder();
       paintStorageSection(
           body: body, cacheMessage: '已清除', canvas: filled, palette: darkPalette());
-      expect(filled.centeredOps.any((SettingsCenteredOp op) => op.value == '已清除'), isTrue);
-      expect(filled.centeredOps.any((SettingsCenteredOp op) => op.value == '清除缓存'), isFalse);
+      expect(filled.texts.any((SettingsTextOp op) => op.value == '已清除'), isTrue);
+      expect(filled.texts.any((SettingsTextOp op) => op.value == '清除缓存'), isFalse);
       // 命中 label 恒为"清除缓存"，不随文案变化（:337）。
       final SettingsHitRegion? hit = filled.hitAt('cache:clear');
       expect(hit, isNotNull);
@@ -1341,7 +1361,7 @@ void main() {
       expect(autoHit, isNotNull);
       expect(autoHit!.rect, const Rect.fromLTWH(926, 2329, 300, 48));
       expect(autoHit.label, '启动检查');
-      expect(off.centeredOps.any((SettingsCenteredOp op) => op.value == '启动检查 / 关闭'), isTrue);
+      expect(off.texts.any((SettingsTextOp op) => op.value == '启动检查 / 关闭'), isTrue);
       final SettingsRowRecorder on = SettingsRowRecorder();
       paintUpdateSection(
         body: body,
@@ -1355,7 +1375,7 @@ void main() {
         canvas: on,
         palette: darkPalette(),
       );
-      expect(on.centeredOps.any((SettingsCenteredOp op) => op.value == '启动检查 / 开启'), isTrue);
+      expect(on.texts.any((SettingsTextOp op) => op.value == '启动检查 / 开启'), isTrue);
     });
 
     test('检查块：busy 时是取消，否则检查更新（:358-360）', () {
@@ -1376,7 +1396,7 @@ void main() {
       expect(check, isNotNull);
       expect(check!.rect, const Rect.fromLTWH(54, 2391, 170, 46));
       expect(check.label, '检查更新');
-      expect(idle.centeredOps.any((SettingsCenteredOp op) => op.value == '检查更新'), isTrue);
+      expect(idle.texts.any((SettingsTextOp op) => op.value == '检查更新'), isTrue);
       final SettingsRowRecorder busy = SettingsRowRecorder();
       paintUpdateSection(
         body: body,
@@ -1393,7 +1413,7 @@ void main() {
       final SettingsHitRegion? cancel = busy.hitAt('update:cancel');
       expect(cancel, isNotNull);
       expect(cancel!.label, '检查更新');
-      expect(busy.centeredOps.any((SettingsCenteredOp op) => op.value == '取消'), isTrue);
+      expect(busy.texts.any((SettingsTextOp op) => op.value == '取消'), isTrue);
       expect(busy.hits.any((SettingsHitRegion h) => h.action == 'update:check'), isFalse);
     });
 
@@ -1411,7 +1431,7 @@ void main() {
         canvas: available,
         palette: darkPalette(),
       );
-      expect(available.centeredOps.any((SettingsCenteredOp op) => op.value == '前往更新 ↗'), isTrue);
+      expect(available.texts.any((SettingsTextOp op) => op.value == '前往更新 ↗'), isTrue);
       expect(
           available.hits.any((SettingsHitRegion h) =>
               h.action == 'update:release' &&
@@ -1431,7 +1451,7 @@ void main() {
         canvas: none,
         palette: darkPalette(),
       );
-      expect(none.centeredOps.any((SettingsCenteredOp op) => op.value == '前往更新 ↗'), isFalse);
+      expect(none.texts.any((SettingsTextOp op) => op.value == '前往更新 ↗'), isFalse);
     });
 
     test('发布说明 无条件恒绘制，且不并入条件行（:365-366）', () {
@@ -1449,7 +1469,7 @@ void main() {
           canvas: recorder,
           palette: darkPalette(),
         );
-        expect(recorder.centeredOps.any((SettingsCenteredOp op) => op.value == '发布说明 ↗'), isTrue,
+        expect(recorder.texts.any((SettingsTextOp op) => op.value == '发布说明 ↗'), isTrue,
             reason: 'busy=$busy');
         final List<SettingsHitRegion> notesHits = recorder.hits
             .where((SettingsHitRegion h) =>
@@ -1492,7 +1512,7 @@ void main() {
       expect(hit, isNotNull);
       expect(hit!.rect, const Rect.fromLTWH(54, 2885, 300, 46));
       expect(hit.label, '恢复默认设置');
-      expect(recorder.centeredOps.any((SettingsCenteredOp op) => op.value == '恢复默认设置'), isTrue);
+      expect(recorder.texts.any((SettingsTextOp op) => op.value == '恢复默认设置'), isTrue);
       final SettingsTextOp help = recorder.textAt('仅重置终端偏好，平台、账号与更新状态保持不变。')!;
       expect(help.left, 370);
       expect(help.top, 2899);
@@ -1614,7 +1634,7 @@ void main() {
       // update header 2233-2179 = 54（54..100 不与视口相交，故序号 05 不画）；
       // update body 2279-2179 = 100..320，帮助行 2455-2179 = 276 可见；
       // footer body 2879-2179 = 700..784。
-      expect(layout.sections[4].header.top, 54);
+      // layout 是绝对坐标（2233）；54 是滚到底后 2233-2179 的绘制位置，下面两行断言的\n      // textAt 才看绘制结果。断言与自己的注释对齐，回到绝对值。\n      expect(layout.sections[4].header.top, 2233);
       expect(bottomRecorder.textAt('05'), isNull);
       expect(
           bottomRecorder.textAt('更新将打开 GitHub 发布页面，请在浏览器中下载并安装。'), isNotNull);

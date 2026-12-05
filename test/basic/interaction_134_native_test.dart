@@ -182,11 +182,7 @@ class _RouteController extends BasicController {
   final List<bool> enteredAlbumPlays = <bool>[];
 
   @override
-  Future<void> enterAlbumColumn(
-    SirenAlbum album, {
-    bool play = false,
-    bool preserveQuery = false,
-  }) async {
+  Future<void> enterAlbumColumn(SirenAlbum album, {bool play = false}) async {
     enteredAlbums.add(album.id);
     enteredAlbumPlays.add(play);
   }
@@ -518,13 +514,21 @@ void main() {
       }
     });
 
-    testWidgets('竖屏也画列表与列号（不是只有横屏才画 8 个槽位）', (WidgetTester tester) async {
+    testWidgets('竖屏也画列表与列号（竖屏用 lane tab + music:index 行，不是横屏 8 个槽位）',
+        (WidgetTester tester) async {
+      // 竖屏走独立排版（basic_hud.dart:530-532：393 网格，与 1080 横屏设计稿是两套几何）：
+      // 列切换是 mobile:lane:<n> tab、行命中是 music:index:<n>，横屏的 music:slot:0..7
+      // 与 column-next 四箭头只属于横屏页。
       final Set<String> actions = actionsOf(_libraryState(lane: 3), portrait: true);
-      for (var index = 0; index < 8; index++) {
-        expect(actions, contains('music:slot:$index'));
+      for (var lane = 0; lane < 5; lane += 1) {
+        expect(actions, contains('mobile:lane:$lane'), reason: '竖屏第 $lane 列的 tab');
       }
-      expect(actions, contains('column-next'));
-      expect(textsOf(_libraryState(lane: 3), portrait: true), contains('COLLECTION 03 / 05'));
+      expect(actions.where((String a) => a.startsWith('music:index:')), isNotEmpty,
+          reason: '竖屏列表照样给出条目命中');
+      expect(actions, contains('music:play-loaded'));
+      final Set<String> texts = textsOf(_libraryState(lane: 3), portrait: true);
+      expect(texts, contains('全部歌曲'), reason: '竖屏左上显示当前列名');
+      expect(texts, contains('01 / 02'), reason: '列内窗口序号照画');
     });
   });
 

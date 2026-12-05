@@ -18,6 +18,7 @@ import 'dart:math' as math;
 import 'dart:ui' show Rect;
 
 import 'portrait_canvas.dart';
+import 'portrait_lyrics_layout.dart';
 
 /// 393 设计网格宽。
 // 网格宽由 canvas.gridWidth 提供（DPI 适配后页宽可变），这里不再写死。
@@ -614,6 +615,13 @@ void paintPortraitLyricsPage(
   /// 自动跟随时用动画把当前行移到目标位置；用户一旦拖动就置假，之后按
   /// `m_scroll` 手动滚，直到重新进入歌词页才恢复跟随。
   double? scroll,
+  /// 预热已经折好的行数；**-1 表示不走渐进排版**（整篇精排）。
+  ///
+  /// 宿主在歌词数据到达时就把整首折进缓存（`PortraitLyricsPrewarm`），这里把
+  /// 它的进度接进来：已折的前缀 + 当前视口附近精排，其余行按估算行高占位。
+  /// 冷启动首帧因此不必等整篇折完（本机 400 行 285 ms → 视口 25 行约 17 ms），
+  /// 预热推进时宿主重绘，未排的段落逐批补上。
+  int prewarmedLines = -1,
   /// 回存实际用上的滚动量与上界（宿主拖动时要与绘制同源，否则会拖出空白或拖不动）。
   void Function(double resolvedScroll, double maximumScroll)? onLayout,
 }) {
@@ -684,6 +692,7 @@ void paintPortraitLyricsPage(
     lines: lines,
     activeLine: activeLine,
     scroll: scroll,
+    prewarmedLines: prewarmedLines,
     onLayout: onLayout,
   );
   c.endContent();
@@ -707,6 +716,7 @@ void _lyricsRows(
   required List<(int startMs, String text, String translation)> lines,
   required int activeLine,
   double? scroll,
+  int prewarmedLines = -1,
   void Function(double resolvedScroll, double maximumScroll)? onLayout,
 }) {
   final double height = math.max(0, bottom - top);
@@ -728,44 +738,37 @@ void _lyricsRows(
   final int active = activeLine >= 0 && activeLine < lines.length
       ? activeLine
       : -1;
-  final List<double> tops = <double>[];
-  final List<double> heights = <double>[];
-  final List<List<String>> bodies = <List<String>>[];
-  final List<List<String>> translations = <List<String>>[];
-  double cursor = 0;
-  for (int index = 0; index < lines.length; index++) {
-    final bool isActive = index == active;
-    final double size = isActive ? 22 : 18;
-    final double lineHeight = isActive ? 30 : 26;
-    final String body = lines[index].$2.isEmpty ? '•••' : lines[index].$2;
-    final List<String> wrapped = c.wrap(
-      body,
-      (c.gridWidth - 40),
-      size,
-      isActive ? 'demibold' : 'regular',
-    );
-    final String source = lines[index].$3;
-    final List<String> translated = source.isEmpty
-        ? const <String>[]
-        : c.wrap(source, (c.gridWidth - 40), 11);
-    final double rowHeight =
-        wrapped.length * lineHeight + translated.length * 17;
-    tops.add(cursor);
-    heights.add(rowHeight);
-    bodies.add(wrapped);
-    translations.add(translated);
-    cursor += rowHeight + 20;
-  }
-
-  final double contentHeight = math.max(0, cursor - 20);
+  // 排版口径全部收进 `buildPortraitLyricsLayout`（行高、占位、上界），这里只负责
+  // 挑「这一帧要精排哪几行」：
+  //   - [prewarmedLines] < 0：整篇精排，与拆分前的行为逐字节相同；
+  //   - 否则：预热已折到的前缀 + 当前视口附近，其余行按估算行高占位。
+  final PortraitLyricsLayout layout = buildPortraitLyricsLayout(
+    c,
+    lines: lines,
+    activeLine: active,
+    viewportHeight: height,
+    exact: prewarmedLines < 0
+        ? null
+        : <PortraitLyricsExactRange>[
+            (0, prewarmedLines - 1),
+            _lyricsVisibleRange(active: active, height: height, scroll: scroll),
+          ],
+  );
+  final List<double> tops = layout.tops;
+  final List<double> heights = layout.heights;
+  final List<List<String>> bodies = layout.bodies;
+  final List<List<String>> translations = layout.translations;
   // Qt 的收尾夹取口径（`ResponsiveLyrics.cpp:196` 的 `maximum` 同源）：
   // 上界 = 内容总高 - 阅读区高 + 24 的呼吸余量。两边必须用同一个值，
   // 否则宿主按自己的估算拖，绘制再按另一个值夹，就会出现「拖到一半突然停」
-  // 或者「拖出大片空白」。
-  final double maximum = math.max(0.0, contentHeight - height + 24);
+  // 或者「拖出大片空白」。渐进模式下内容总高含估算行，预热补完即收敛到真值。
+  final double maximum = layout.maximum;
   // [scroll] 为 null 表示**跟随播放**：把当前行摆到阅读区中线（越界贴两端，
   // 等价 Qt `m_followLyrics` 的 follow 目标）。给了值就是用户手动接管
   // （Qt 一旦拖动就把 `m_followLyrics` 置假，之后只按 `m_scroll` 画）。
+  //
+  // 当前行居中不受 tops 的估算误差影响：`y = top + tops[index] - resolved` 里
+  // `tops[active]` 会在减法中抵消，可见区因此始终精确。
   final double resolved = (scroll ??
           (active >= 0
               ? tops[active] + heights[active] / 2 - height / 2
@@ -775,6 +778,11 @@ void _lyricsRows(
   onLayout?.call(resolved, maximum);
 
   for (int index = 0; index < lines.length; index++) {
+    if (!layout.exact[index]) {
+      // 未精排的行这一帧不画：估算位置上的字还没量过折行，画出来会是错的断句。
+      // 预热推进（宿主收到 `onFolded` 重绘）或用户拖到它时，下一帧就把它排上。
+      continue;
+    }
     final double y = top + tops[index] - resolved;
     final double rowHeight = heights[index];
     if (y + rowHeight < top - 12 || y > bottom + 12) {
@@ -825,6 +833,25 @@ void _lyricsRows(
       );
     }
   }
+}
+
+/// 当前视口大概覆盖哪几行（含两端，带余量），供渐进排版挑精排窗口。
+///
+/// follow 模式（[scroll] 为 null）以当前行为中心：`resolved` 一定把当前行摆到
+/// 阅读区中线，视口上下各约 `height / 2`。手动模式按回存的滚动量反查行号。
+/// 反查用的是估算行高，误差 ±几行 —— 窗口自己留了 `+6` 的余量兜住，
+/// 多排几行只是多花几毫秒，不影响正确性。
+PortraitLyricsExactRange _lyricsVisibleRange({
+  required int active,
+  required double height,
+  required double? scroll,
+}) {
+  const double estimate = portraitLyricsEstimatedRowHeight;
+  final int radius = (height / estimate).ceil() + 6;
+  final int center = scroll == null
+      ? (active >= 0 ? active : 0)
+      : ((scroll + height / 2) / estimate).round();
+  return (center - radius, center + radius);
 }
 
 /// 沉浸播放条：进度 + 两端时间 + 五键（heart / prev / play / next / queue）。

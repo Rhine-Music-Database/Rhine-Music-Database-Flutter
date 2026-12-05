@@ -1916,9 +1916,13 @@ class LibraryPortraitPanel {
         }
       }
       commands.add(const HudRestoreCommand());
+      // 先裁剪再回填：级联里 _clipHits(hits, …) 的实参在 clear() 之后求值，
+      // 直接写 hits..clear()..addAll(_clipHits(hits, …)) 会把空列表裁成空、清光所有命中。
+      final List<HudHit> clippedHits =
+          LibrarySavedPanel._clipHits(hits, firstRowHit, plan.viewport);
       hits
         ..clear()
-        ..addAll(LibrarySavedPanel._clipHits(hits, firstRowHit, plan.viewport));
+        ..addAll(clippedHits);
 
       final HudRectF track = HudRectF(
         plan.viewport.right - 8,

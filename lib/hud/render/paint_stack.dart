@@ -237,8 +237,13 @@ HudPaintResult paintHudCommands({
   HudPathLookupFn? path,
   HudImageLookupFn? image,
   HudPaintStateStack? state,
+  /// 纯绘制段的接管者：提供后，夹在状态命令之间的绘制命令不再逐条执行，
+  /// 而是整段交给它（可换成复用已录好的 Picture）。状态命令仍由本函数执行，
+  /// 所以画布的 save/restore 与 clip 配对不受影响。
+  void Function(ui.Canvas canvas, List<HudCommand> run, double opacity)? onDrawRun,
 }) {
   final HudPaintStateStack stack = state ?? HudPaintStateStack();
+  List<HudCommand> pendingRun = <HudCommand>[];
   final List<HudPaintIssue> issues = <HudPaintIssue>[];
   // Canvas saves opened by a `clip` op, attributed to the wire save scope they
   // belong to. `HudPainterStateStack` owns the Qt-visible state (opacity, clip
@@ -280,6 +285,14 @@ HudPaintResult paintHudCommands({
 
   for (final HudCommand command in commands) {
     final int index = command.index;
+    if (onDrawRun != null && !_isStateCommand(command)) {
+      pendingRun.add(command);
+      continue;
+    }
+    if (pendingRun.isNotEmpty) {
+      onDrawRun!(canvas, pendingRun, stack.opacity);
+      pendingRun = <HudCommand>[];
+    }
     switch (command) {
       case HudSave():
         stack.save();
@@ -646,6 +659,10 @@ HudPaintResult paintHudCommands({
     }
   }
 
+  if (pendingRun.isNotEmpty) {
+    onDrawRun!(canvas, pendingRun, stack.opacity);
+  }
+
   // A stream that ends with open save frames is a producer defect, but Qt does
   // not surface it: every item paint gets a fresh QPainter and Hud.cpp:151-166's
   // single trailing restore simply discards the rest. Flutter shares one
@@ -731,3 +748,10 @@ double _clampHudUnit(double value) {
   if (value > 1) return 1;
   return value;
 }
+
+/// 真会改画布或状态栈的命令；其余都是纯绘制，可以整段缓存。
+bool _isStateCommand(HudCommand command) => switch (command) {
+      HudSave() || HudRestore() || HudAlpha() => true,
+      HudTranslate() || HudScale() || HudRotate() || HudClip() => true,
+      _ => false,
+    };

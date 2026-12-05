@@ -138,13 +138,17 @@ void main() {
     expect(hitOf(s.hits, 'column-prev').y, 903);
   });
 
-  test('collection caption uses pad(sourceOrderIndex+1) / pad(kugou?4:5) (NativeHud.cpp:482)', () {
+  test('collection caption uses pad(sourceOrderIndex+1) / pad(laneCount) (NativeHud.cpp:482)', () {
     final FakeSink s = FakeSink();
-    HudArchivePage(s, FakeText()).archive(width: 1920, s: st(sourceOrderIndex: 0, provider: 'kugou'),
+    // 分母是平台真实列数 s.laneCount（lib/hud/pages/archive_page.dart:312-316）：早先按
+    // provider=='kugou' ? 4 : 5 写死，插件平台少一列时会写错；这里用酷狗 provider + 5 列，
+    // 若实现仍按 provider 取 4 就会失败。
+    final HudArchiveState state = st(sourceOrderIndex: 0, provider: 'kugou', laneCount: 5);
+    HudArchivePage(s, FakeText()).archive(width: 1920, s: state,
         drawTrackList: (double w, HudArchiveState x) {}, drawEmpty: (double w, HudArchiveState x) {},
         supportsTrackList: (HudArchiveState x) => false);
     final List<HudWireCommand> cap = textsAt(s.ops, 904);
-    expect(cap.single[1], 'COLLECTION 01 / 04');
+    expect(cap.single[1], 'COLLECTION 01 / ${state.laneCount.toString().padLeft(2, '0')}');
     expect(cap.single[2], 1920 * 0.5234375 + 70);
   });
 

@@ -16,6 +16,7 @@ import 'package:flutter/rendering.dart';
 
 import '../protocol/hud_command.dart';
 import '../protocol/hud_frame.dart';
+import 'clip_alpha.dart';
 import 'paint_stack.dart';
 
 /// Resource lookups for the four ops that need what the renderer cannot synthesise:
@@ -59,7 +60,15 @@ final class HudStagePainter extends CustomPainter {
     required this.ports,
     this.stage,
     this.onPainted,
+    this.layerSlots,
+    this.rawCommands,
   });
+
+  /// 缓存槽：非 null 时命令按状态 op 切片，逐块录 Picture 复用。
+  final List<HudLayerSlot>? layerSlots;
+
+  /// [layerSlots] 对应的原始命令数组（协议形状）；切片下标与解码结果一一对应。
+  final List<List<Object?>>? rawCommands;
 
   /// The decoder's output for one snapshot.
   ///
@@ -118,7 +127,6 @@ final class HudStagePainter extends CustomPainter {
   void paint(ui.Canvas canvas, ui.Size size) {
     final HudStage resolvedStage =
         stage ?? HudStage.fromLogicalSize(width: size.width, height: size.height);
-    final List<HudCommand> commands = envelope.commands.commands;
 
     canvas.save();
     // QQuickPaintedItem clips its content to the item geometry (Qt/src/Hud.cpp:17-20
@@ -144,17 +152,85 @@ final class HudStagePainter extends CustomPainter {
       canvas.clipRect(ui.Rect.zero);
     }
 
-    final HudPaintResult result = paintHudCommands(
+    final HudPaintResult result = _paintBody(canvas);
+
+    canvas.restore();
+    onPainted?.call(result);
+  }
+
+  HudPaintResult _paintBody(ui.Canvas canvas) {
+    final List<HudLayerSlot>? slots = layerSlots;
+    final List<List<Object?>>? raw = rawCommands;
+    if (slots == null || raw == null) {
+      return paintHudCommands(
+        canvas: canvas,
+        commands: envelope.commands.commands,
+        text: ports.text,
+        art: ports.art,
+        path: ports.path,
+        image: ports.image,
+      );
+    }
+    // 纯绘制段按内容缓存 Picture：播放推进时通常只有「时间/进度」那一段在变，
+    // 其余段直接复用上一帧录好的结果。状态命令仍由 paintHudCommands 执行，
+    // 画布的 save/clip 配对不受影响。
+    int chunk = 0;
+    return paintHudCommands(
       canvas: canvas,
-      commands: commands,
+      commands: envelope.commands.commands,
       text: ports.text,
       art: ports.art,
       path: ports.path,
       image: ports.image,
+      onDrawRun: (ui.Canvas target, List<HudCommand> run, double opacity) {
+        while (slots.length <= chunk) {
+          slots.add(HudLayerSlot());
+        }
+        final int first = run.first.index;
+        final int last = run.last.index;
+        final List<List<Object?>> rows = first >= 0 && last < raw.length
+            ? raw.sublist(first, last + 1)
+            : const <List<Object?>>[];
+        target.drawPicture(_chunkPicture(run, rows, slots[chunk], opacity));
+        chunk += 1;
+      },
     );
+  }
 
-    canvas.restore();
-    onPainted?.call(result);
+  /// 取本段缓存的 Picture；段内容、当时的 alpha、端口、舞台都没变就复用。
+  ui.Picture _chunkPicture(
+    List<HudCommand> chunkCommands,
+    List<List<Object?>> rows,
+    HudLayerSlot slot,
+    double opacity,
+  ) {
+    final List<List<Object?>>? cached = slot.commands;
+    if (cached != null &&
+        slot.opacity == opacity &&
+        identical(slot.ports, ports) &&
+        _sameStage(slot.stage, stage) &&
+        _sameCommands(cached, rows)) {
+      return slot.picture!;
+    }
+    final ui.PictureRecorder recorder = ui.PictureRecorder();
+    paintHudCommands(
+      canvas: ui.Canvas(recorder),
+      commands: chunkCommands,
+      text: ports.text,
+      art: ports.art,
+      path: ports.path,
+      image: ports.image,
+      state: HudPaintStateStack()..applyAlpha(opacity),
+    );
+    final ui.Picture picture = recorder.endRecording();
+    slot.picture?.dispose();
+    slot
+      ..commands = rows
+      ..opacity = opacity
+      ..ports = ports
+      ..stage = stage
+      ..picture = picture;
+    return picture;
   }
 
   /// Repaints when the snapshot, the ports or the stage change.
@@ -216,4 +292,40 @@ bool _sameStage(HudStage? a, HudStage? b) {
     return false;
   }
   return a.scale == b.scale && a.width == b.width && a.height == b.height;
+}
+
+
+/// 一段命令的 Picture 缓存槽：由持有它的宿主 State 跨帧保存。
+final class HudLayerSlot {
+  List<List<Object?>>? commands;
+  double? opacity;
+  HudPainterPorts? ports;
+  HudStage? stage;
+  ui.Picture? picture;
+}
+
+/// 命令行的值相等（数组元素只有 num / String / bool / null）。
+bool _sameCommands(List<List<Object?>> a, List<List<Object?>> b) {
+  if (identical(a, b)) {
+    return true;
+  }
+  if (a.length != b.length) {
+    return false;
+  }
+  for (int i = 0; i < a.length; i += 1) {
+    final List<Object?> left = a[i];
+    final List<Object?> right = b[i];
+    if (identical(left, right)) {
+      continue;
+    }
+    if (left.length != right.length) {
+      return false;
+    }
+    for (int j = 0; j < left.length; j += 1) {
+      if (left[j] != right[j]) {
+        return false;
+      }
+    }
+  }
+  return true;
 }

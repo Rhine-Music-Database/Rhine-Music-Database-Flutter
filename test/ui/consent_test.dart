@@ -455,7 +455,7 @@ void main() {
       recognizer.onTap!();
       await tester.pumpAndSettle();
 
-      expect(opened, <String>[link.text]);
+      expect(opened, <String>[link.text!]);
       expect(opened.single, startsWith('https://privacy.qq.com/document/preview/'));
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(g.log, isEmpty);

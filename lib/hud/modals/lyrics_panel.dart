@@ -14,6 +14,7 @@
 //
 // 命令是 Qt 的 flat JSON 形态：同代发布、不排序、不去重、不合并。
 
+import 'dart:async';
 import 'dart:math' as math;
 
 /// 面板动作接收器：宿主注入后，面板把「歌词来源 / 歌词偏移」按钮的 action 串
@@ -40,6 +41,9 @@ const double lyricsPanelLineHeight = 47.0;
 
 /// 译文行距（NativeHudDetail.cpp:272、312、325）。
 const double lyricsPanelTranslationHeight = 26.0;
+
+/// 译文字号（NativeHudDetail.cpp:272 的 17）。
+const double lyricsPanelTranslationSize = 17.0;
 
 /// 行间留白（NativeHudDetail.cpp:272 的 +32）。
 const double lyricsPanelRowGap = 32.0;
@@ -119,6 +123,7 @@ class LyricsPanelRow {
     required this.top,
     required this.text,
     required this.translation,
+    this.exact = true,
   });
 
   /// 该行相对布局原点的纵向偏移（Qt LyricRow::top）。
@@ -130,9 +135,23 @@ class LyricsPanelRow {
   /// 译文按 width-24、17、"regular" 换行后的行；无译文时为空。
   final List<String> translation;
 
+  /// 这一行的 [top]/[text]/[translation] 是否真的量过折行。
+  ///
+  /// 渐进排版里视口之外的行只按估算行高占位（`text`/`translation` 为空、
+  /// [top] 是下界），绘制必须跳过它们：拿估算位置画字会把断句画错。
+  final bool exact;
+
   /// 绘制高度（不含 +32 行距）：text*47 + translation*26（NativeHudDetail.cpp:312）。
+  ///
+  /// 估算行没有折行结果，高度记 0；它们本来就不参与绘制。
   double get height => text.length * lyricsPanelLineHeight + translation.length * lyricsPanelTranslationHeight;
 }
+
+/// 精排区间（行下标，闭区间）。
+///
+/// `null`（而不是空列表）表示**整篇精排**——这是既有行为，也是预热跑完之后的
+/// 唯一形态；空列表只会在「一行都不精排」时出现，绘制会是一张空面板。
+typedef LyricsPanelWindow = (int from, int to);
 
 /// 整份文档的排班（Qt m_lyricsLayout + 触发重排的缓存键）。
 class LyricsPanelLayout {
@@ -141,6 +160,7 @@ class LyricsPanelLayout {
     required this.width,
     required this.signature,
     required this.totalHeight,
+    required this.exactLines,
   });
 
   final List<LyricsPanelRow> rows;
@@ -154,6 +174,13 @@ class LyricsPanelLayout {
   /// 累计高度（最后一行 top + 该行步进）。
   final double totalHeight;
 
+  /// [rows] 里真正量过折行的行数。
+  final int exactLines;
+
+  /// 整篇是否都已精排。false 时这是一份「估算占位」布局，行数够画，但
+  /// 只有 [LyricsPanelRow.exact] 的行能画。
+  bool get complete => exactLines >= rows.length;
+
   /// 缓存命中判定：document 深等价且 width 相同（NativeHudDetail.cpp:254）。
   bool matches(Map<String, Object?> document, double width) =>
       this.width == width && signature == lyricsDocumentSignature(document);
@@ -163,25 +190,63 @@ class LyricsPanelLayout {
 ///
 /// 纯函数：同 document / width / glyphs 输入必得值等价的布局；缓存由调用方通过
 /// [LyricsPanelModel.layout] 回填，本函数不做任何隐藏状态。
+///
+/// [exactRanges] 为 null 时逐行精排（既有行为，也是预热完成后的形态）；给了区间
+/// 就只精排区间内的行，其余行按**估算行高**占位——正文一行 47、有译文再加 26、
+/// 行距 32，都不需要折行就能算出来。冷启动首帧因此不必等整篇折完。
+///
+/// 估算行是**下界**（一行正文至少 47 高）：`top` 会偏小，`totalHeight` 也是下界，
+/// 所以 `lyricsLastTop` 给出的滚动上界在预热补完前略短，补完即收敛到真值。
 LyricsPanelLayout buildLyricsLayout(
   Map<String, Object?> document,
   double width,
-  GlyphsPort glyphs,
-) {
+  GlyphsPort glyphs, {
+  String coordinateSpace = 'panel',
+  List<LyricsPanelWindow>? exactRanges,
+}) {
   final List<Map<String, Object?>> lines = lyricLines(document);
   final List<LyricsPanelRow> rows = <LyricsPanelRow>[];
   final double limit = width - lyricsPanelWrapInset;
   double height = 0;
-  for (final Map<String, Object?> line in lines) {
+  int exactLines = 0;
+  for (int index = 0; index < lines.length; index++) {
+    final Map<String, Object?> line = lines[index];
+    final bool precise = exactRanges == null || _inWindows(exactRanges, index);
     String original = stringOf(line['text']);
+    final String translation = stringOf(line['translation']);
+    if (!precise) {
+      // 不折行也能算出的那部分：一行正文 + 可选一行译文 + 行距。
+      final double step = lyricsPanelLineHeight +
+          (translation.isEmpty ? 0 : lyricsPanelTranslationHeight) +
+          lyricsPanelRowGap;
+      rows.add(
+        LyricsPanelRow(
+          top: height,
+          text: const <String>[],
+          translation: const <String>[],
+          exact: false,
+        ),
+      );
+      height += step;
+      continue;
+    }
     if (original.isEmpty) {
       original = lyricsPanelEmptyLine;
     }
-    final List<String> wrapped = glyphs.wrap(original, limit, lyricsPanelBodySize, 'bold');
-    final String translation = stringOf(line['translation']);
-    final List<String> translated =
-        translation.isEmpty ? const <String>[] : glyphs.wrap(translation, limit, 17.0, 'regular');
+    final List<String> wrapped =
+        lyricsPanelWrap(glyphs, coordinateSpace, original, limit, lyricsPanelBodySize, 'bold');
+    final List<String> translated = translation.isEmpty
+        ? const <String>[]
+        : lyricsPanelWrap(
+            glyphs,
+            coordinateSpace,
+            translation,
+            limit,
+            lyricsPanelTranslationSize,
+            'regular',
+          );
     rows.add(LyricsPanelRow(top: height, text: wrapped, translation: translated));
+    exactLines += 1;
     height += (wrapped.isEmpty ? 1 : wrapped.length) * lyricsPanelLineHeight +
         translated.length * lyricsPanelTranslationHeight +
         lyricsPanelRowGap;
@@ -191,7 +256,306 @@ LyricsPanelLayout buildLyricsLayout(
     width: width,
     signature: lyricsDocumentSignature(document),
     totalHeight: height,
+    exactLines: exactLines,
   );
+}
+
+/// [index] 是否落在任一精排区间内（[exactRanges] 已由调用方按文档长度收窄）。
+bool _inWindows(List<LyricsPanelWindow> exactRanges, int index) {
+  for (final LyricsPanelWindow window in exactRanges) {
+    if (index >= window.$1 && index <= window.$2) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// 布局记忆：同一字形端口 + 宽度 + 文档签名只排版一次。
+///
+/// 宿主的 `_lyricsModel` 从不回填 [LyricsPanelModel.layout]，没有这层记忆就相当于
+/// 每帧重排整首歌词（60 行约 40 ms，见 test/perf/hud_frame_baseline_test.dart）。
+/// 键里带字形端口身份：换一套度量必须重排，测试替身之间也不会互相污染。
+final Map<String, LyricsPanelLayout> _lyricsLayoutMemo =
+    <String, LyricsPanelLayout>{};
+const int _lyricsLayoutMemoLimit = 4;
+
+/// identityHashCode 不保证唯一、对象回收后还可能复用：撞上旧键会把别人的排版
+/// 结果画出来。Expando 只认活对象，且不强持字形端口。
+final Expando<int> _lyricsGlyphIds = Expando<int>('lyrics-layout-glyphs');
+int _lyricsGlyphCount = 0;
+
+int _lyricsGlyphId(GlyphsPort glyphs) => _lyricsGlyphIds[glyphs] ??= ++_lyricsGlyphCount;
+
+LyricsPanelLayout _cachedLyricsLayout(
+  Map<String, Object?> document,
+  double width,
+  GlyphsPort glyphs,
+  String coordinateSpace, {
+  List<LyricsPanelWindow>? exactRanges,
+}) {
+  final String baseKey =
+      '${_lyricsGlyphId(glyphs)}|$coordinateSpace|$width|${lyricsDocumentSignature(document)}';
+  // 整篇布局一旦存在就直接用：它每行的 top 都是真值，预热跑完（或之前整篇排过）
+  // 就落在这里。窗口化只是它缺席时的临时形态，不该反过来挡住它。
+  final LyricsPanelLayout? full = _lyricsLayoutMemo.remove(baseKey);
+  if (full != null) {
+    _lyricsLayoutMemo[baseKey] = full;
+    return full;
+  }
+  final String key = exactRanges == null
+      ? baseKey
+      : '$baseKey|w${exactRanges.map((LyricsPanelWindow r) => '${r.$1}-${r.$2}').join(',')}';
+  final LyricsPanelLayout? hit = _lyricsLayoutMemo.remove(key);
+  if (hit != null) {
+    _lyricsLayoutMemo[key] = hit;
+    return hit;
+  }
+  final LyricsPanelLayout layout = buildLyricsLayout(
+    document,
+    width,
+    glyphs,
+    coordinateSpace: coordinateSpace,
+    exactRanges: exactRanges,
+  );
+  if (_lyricsLayoutMemo.length >= _lyricsLayoutMemoLimit) {
+    _lyricsLayoutMemo.remove(_lyricsLayoutMemo.keys.first);
+  }
+  _lyricsLayoutMemo[key] = layout;
+  return layout;
+}
+
+/// 逐行折行记忆。键是「字形端口 + 限宽 + 字号 + 字重 + 原文」。
+///
+/// 比 [_lyricsLayoutMemo] 细一层：整份布局要等所有行折完才能拼出 top 序列，
+/// 而预热门只能按行推进，所以折行结果单独记一份。
+/// 折行只取决于文本与度量，与 coordinateSpace 无关；但缓存键仍带上它，
+/// 因为「换坐标空间必须重排」是面板的既有语义（见 test/hud/lyrics_layout_memo_test.dart）。
+final Map<String, List<String>> _lyricsWrapMemo = <String, List<String>>{};
+const int _lyricsWrapMemoLimit = 4096;
+
+/// 折行记忆的累计命中 / 填充次数（测试据此证明预热喂到了绘制路径）。
+int lyricsWrapMemoHits = 0;
+int lyricsWrapMemoFills = 0;
+
+List<String> lyricsPanelWrap(
+  GlyphsPort glyphs,
+  String coordinateSpace,
+  String value,
+  double limit,
+  double size,
+  String weight,
+) {
+  final String key =
+      '${_lyricsGlyphId(glyphs)}|$coordinateSpace|$limit|$size|$weight|$value';
+  final List<String>? hit = _lyricsWrapMemo[key];
+  if (hit != null) {
+    lyricsWrapMemoHits += 1;
+    return hit;
+  }
+  lyricsWrapMemoFills += 1;
+  final List<String> wrapped = glyphs.wrap(value, limit, size, weight);
+  if (_lyricsWrapMemo.length >= _lyricsWrapMemoLimit) {
+    _lyricsWrapMemo.remove(_lyricsWrapMemo.keys.first);
+  }
+  _lyricsWrapMemo[key] = wrapped;
+  return wrapped;
+}
+
+/// 清空两级歌词缓存。换文档时调用，避免旧文档的整篇排版一直占着内存。
+void clearLyricsPanelCaches() {
+  _lyricsLayoutMemo.clear();
+  _lyricsWrapMemo.clear();
+}
+
+/// 单个分片的时间预算（µs），口径与竖屏预热一致。
+const int lyricsPanelPrewarmBudgetMicros = 1000;
+
+/// 横屏歌词整篇排版的一行：正文 + 译文。
+typedef LyricsPanelPrewarmLine = (String text, String translation);
+
+/// 横屏歌词的整篇排版预热：按行分片折行，折完把整份布局写进 [_lyricsLayoutMemo]。
+///
+/// 只提前填缓存，不是绘制的前置条件：分片没跑完就进了歌词页，绘制照旧走自己的
+/// 完整计算（宁可慢一次，也不能画错半篇）。
+class LyricsPanelPrewarm {
+  LyricsPanelPrewarm({
+    required this.document,
+    required this.glyphs,
+    required this.width,
+    this.coordinateSpace = 'panel',
+    this.budgetMicros = lyricsPanelPrewarmBudgetMicros,
+    required this._lines,
+  });
+
+  final Map<String, Object?> document;
+  final GlyphsPort glyphs;
+  final double width;
+  final String coordinateSpace;
+  final int budgetMicros;
+  final List<LyricsPanelPrewarmLine> _lines;
+
+  Timer? _timer;
+  int _next = 0;
+  bool _running = false;
+  bool _cancelled = false;
+
+  /// 每折完一片回调一次，参数是已折行数。
+  ///
+  /// 宿主用它触发重绘：窗口化首帧只精排「已折前缀 + 视口」，进度推进意味着下一帧
+  /// 能补上更多行。留空则纯预热（不影响正确性）。
+  void Function(int folded)? onFolded;
+
+  /// 已折行数。**取消后仍然保留**：折好的结果在折行记忆里，绘制照样能命中，
+  /// 把它清零等于让面板重排一遍。
+  int get foldedLines => _next;
+
+  /// 是否还有分片在排队（或正在执行）。
+  bool get running => _running;
+
+  /// 还没折的行数。
+  int get pendingLines => _cancelled ? 0 : _lines.length - _next;
+
+  /// 全部折完（或已取消）时为 true。
+  bool get done => _cancelled || _next >= _lines.length;
+
+  void start() {
+    if (_running || _cancelled || _next >= _lines.length) {
+      return;
+    }
+    _running = true;
+    _scheduleNext();
+  }
+
+  void cancel() {
+    _timer?.cancel();
+    _timer = null;
+    _running = false;
+    _cancelled = true;
+  }
+
+  /// 执行一个分片，返回本片折了几行。测试可直接连续调用，不必等定时器。
+  int pumpChunk() {
+    if (_cancelled || _next >= _lines.length) {
+      return 0;
+    }
+    final Stopwatch watch = Stopwatch()..start();
+    final double limit = width - lyricsPanelWrapInset;
+    int handled = 0;
+    while (_next < _lines.length) {
+      // 预算在行首检查：保证一片最多多付一行，而不是把整篇塞进一帧。
+      if (handled > 0 && watch.elapsedMicroseconds >= budgetMicros) {
+        break;
+      }
+      final (String text, String translation) = _lines[_next];
+      _next += 1;
+      handled += 1;
+      lyricsPanelWrap(
+        glyphs,
+        coordinateSpace,
+        text.isEmpty ? lyricsPanelEmptyLine : text,
+        limit,
+        lyricsPanelBodySize,
+        'bold',
+      );
+      if (translation.isNotEmpty) {
+        lyricsPanelWrap(
+          glyphs,
+          coordinateSpace,
+          translation,
+          limit,
+          lyricsPanelTranslationSize,
+          'regular',
+        );
+      }
+    }
+    if (_next < _lines.length) {
+      if (_running) {
+        _scheduleNext();
+      }
+    } else {
+      _running = false;
+      _timer?.cancel();
+      _timer = null;
+      // 行都折好了，整份布局的拼装（top/height 累加）代价很小，一次落进布局记忆，
+      // 绘制首帧才真的不会重建。
+      _cachedLyricsLayout(document, width, glyphs, coordinateSpace);
+    }
+    if (handled > 0) {
+      onFolded?.call(_next);
+    }
+    return handled;
+  }
+
+  void _scheduleNext() {
+    _timer?.cancel();
+    _timer = Timer(Duration.zero, () {
+      _timer = null;
+      if (_running) {
+        pumpChunk();
+      }
+    });
+  }
+}
+
+/// 宿主侧的横屏预热驱动：按「歌词列表身份 + 页宽 + 坐标空间」决定要不要新建任务。
+class LyricsPanelPrewarmDriver {
+  Object? _source;
+  double? _width;
+  String? _space;
+  LyricsPanelPrewarm? _job;
+
+  /// 透传给新任务的分片回调：宿主在 `sync` 前设一次即可。
+  void Function(int folded)? onFolded;
+
+  LyricsPanelPrewarm? get job => _job;
+
+  /// 当前文档已折好的行数；没有任务（或已取消）时为 0。
+  ///
+  /// 注意 [cancel] 之后这里回到 0，这是**有意**的：`cancel` 只在换歌/换页宽时调用，
+  /// 那时旧的折行结果与当前文档无关，不能拿它当已折前缀。
+  int get foldedLines => _job?.foldedLines ?? 0;
+
+  void sync({
+    required Object source,
+    required Map<String, Object?> Function() document,
+    required GlyphsPort glyphs,
+    required double width,
+    String coordinateSpace = 'panel',
+    required List<LyricsPanelPrewarmLine> Function() lines,
+  }) {
+    // 身份命中时连行表都不构造：播放时每帧都会走到这里。
+    if (identical(_source, source) &&
+        _width == width &&
+        _space == coordinateSpace &&
+        _job != null) {
+      return;
+    }
+    cancel();
+    final List<LyricsPanelPrewarmLine> payload = lines();
+    if (payload.isEmpty) {
+      return;
+    }
+    _source = source;
+    _width = width;
+    _space = coordinateSpace;
+    _job = LyricsPanelPrewarm(
+      document: document(),
+      glyphs: glyphs,
+      width: width,
+      coordinateSpace: coordinateSpace,
+      lines: payload,
+    )
+      ..onFolded = onFolded
+      ..start();
+  }
+
+  void cancel() {
+    _job?.cancel();
+    _job = null;
+    _source = null;
+    _width = null;
+    _space = null;
+  }
 }
 
 /// 取出 document["lines"] 的对象列表；形状非法时按空处理（[LyricsController::validDocument] 已挡过一遍）。
@@ -488,6 +852,8 @@ class LyricsPanelModel {
     this.prevTarget,
     this.curve,
     this.layout,
+    this.prewarmedLines = -1,
+    this.coordinateSpace = 'panel',
     this.reducedMotion = false,
     this.frameTime = 0,
   });
@@ -567,6 +933,23 @@ class LyricsPanelModel {
   /// 上一帧缓存布局（Qt m_lyricsLayout + m_lyricsDocument/m_lyricsWidth）。
   final LyricsPanelLayout? layout;
 
+  /// 预热已经折好的行数；**-1 表示不走渐进排版**（整篇精排）。
+  ///
+  /// 宿主在歌词数据到达时就把整首折进缓存（`LyricsPanelPrewarm`），这里把它的
+  /// 进度接进来：已折的前缀 + 当前视口附近精排，其余行按估算行高占位。冷启动
+  /// 首帧因此不必等整篇折完（本机 400 行约 280 ms → 视口 30 行约 20 ms），预热
+  /// 推进时宿主重绘，未排的段落逐批补上；补完后 [LyricsPanelLayout.complete]
+  /// 为真，行为回到「整篇精排」。
+  ///
+  /// 默认 -1：所有既有调用点（含测试）保持整篇精排的旧行为，逐字节不变。
+  final int prewarmedLines;
+
+  /// 排版所用的坐标空间标记（默认横屏面板的舞台·面板单位）。
+  ///
+  /// [width] 只是个数值：393 网格宽与 393 面板宽的排版结果并不等价，缓存键必须
+  /// 带上这一维，否则两套版式同宽时会静默复用对方的排版。
+  final String coordinateSpace;
+
   /// 系统「减少动态效果」。
   final bool reducedMotion;
 
@@ -599,6 +982,8 @@ class LyricsPanelModel {
     double? prevTarget,
     ReelCurve? curve,
     LyricsPanelLayout? layout,
+    int? prewarmedLines,
+    String? coordinateSpace,
     bool? reducedMotion,
     double? frameTime,
   }) =>
@@ -627,6 +1012,8 @@ class LyricsPanelModel {
         prevTarget: prevTarget ?? this.prevTarget,
         curve: curve ?? this.curve,
         layout: layout ?? this.layout,
+        prewarmedLines: prewarmedLines ?? this.prewarmedLines,
+        coordinateSpace: coordinateSpace ?? this.coordinateSpace,
         reducedMotion: reducedMotion ?? this.reducedMotion,
         frameTime: frameTime ?? this.frameTime,
       );
@@ -941,6 +1328,30 @@ class _Painter {
 List<Object?> _withAlpha(List<Object?> color, double alpha) =>
     <Object?>[color[0], color[1], color[2], alpha, color[4]];
 
+/// 渐进排版要精排的行区间；`null` = 整篇精排（旧行为）。
+///
+/// 两段：预热已折的前缀（`0..prewarmed-1`）+ 当前行两侧的视口窗口。窗口半径按
+/// 「视口高 / 最小行步进」算，再加 6 行余量——正文折多行时行起点更稀，这个半径
+/// 只会更宽，不会漏掉可见行。
+List<LyricsPanelWindow>? _lyricsExactRanges(LyricsPanelModel model, int lineCount) {
+  final int prewarmed = model.prewarmedLines;
+  if (prewarmed < 0 || lineCount == 0) {
+    return null;
+  }
+  if (prewarmed >= lineCount) {
+    // 折完了就走整篇（也正是预热写进布局记忆的那一份），不必再造一个窗口键。
+    return null;
+  }
+  final int active = _clampInt(model.index, 0, lineCount - 1);
+  final double viewport = math.max(0.0, model.bounds.bottom - model.bounds.top);
+  final int radius =
+      (viewport / (lyricsPanelLineHeight + lyricsPanelRowGap)).ceil() + 6;
+  return <LyricsPanelWindow>[
+    (0, prewarmed - 1),
+    (active - radius, active + radius),
+  ];
+}
+
 /// 计算一帧视图状态（不含命令），便于宿主或测试单独观察状态推进。
 LyricsPanelView resolveLyricsView(
   LyricsPanelModel model,
@@ -993,7 +1404,18 @@ LyricsPanelView resolveLyricsView(
   final LyricsPanelLayout layout;
   if (cached == null || !cached.matches(model.document, model.width)) {
     // NativeHudDetail.cpp:254-281：重排并整体复位跟随状态。
-    layout = buildLyricsLayout(model.document, model.width, glyphs);
+    //
+    // 预热进度 >= 0 时只精排「已折前缀 + 视口附近」：布局记忆里有整份布局就会
+    // 直接命中（预热跑完即如此），窗口只是它缺席时的临时形态。当前行位于精确
+    // 窗口内，`y = focusY + rows[i].top - scroll` 里的 `rows[active].top` 与
+    // `scroll` 同源相减，可见区的位置不受窗口外估算行的误差影响。
+    layout = _cachedLyricsLayout(
+      model.document,
+      model.width,
+      glyphs,
+      model.coordinateSpace,
+      exactRanges: _lyricsExactRanges(model, lines.length),
+    );
     rebuilt = true;
     browse = null;
     lastIndex = model.index;
@@ -1096,6 +1518,11 @@ LyricsPanelDrawing paintLyricsPanel(
   painter.clip(x - 4, top, width + 8, bottom - top);
   for (int index = 0; index < lines.length; index++) {
     final LyricsPanelRow row = layout.rows[index];
+    if (!row.exact) {
+      // 估算行这一帧不画：位置还没量过折行，画出来断句是错的。预热推进（宿主收到
+      // `onFolded` 重绘）或当前行走到它附近时，下一帧就把它排上。
+      continue;
+    }
     final double y = lyricsPanelFocusY + row.top - scroll;
     final double height = row.height;
     if (y + height < top || y > bottom) {

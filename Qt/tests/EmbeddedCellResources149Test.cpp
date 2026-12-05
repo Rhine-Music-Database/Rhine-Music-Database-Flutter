@@ -351,6 +351,68 @@ bool clockRollback() {
     return ok;
 }
 
+// 10b. 整屏换代（点 tab／翻页）：可见集合整批换掉时不再熬滚动防抖，本帧就准入；
+// 真正的滚动（交集过半）门槛一字不动。这是"切 tab 先空半秒再逐张补图"的回归网。
+//
+// 判据来自可见集合交集而不是调用方传的上下文号：切 tab 时整批 key 全换、交集为 0，
+// 而滚动时相邻帧大半 key 不变。两者用同一份数据即可分开，不需要新增帧字段约定。
+bool screenSwitchSkipsScrollDelay() {
+    bool ok = true;
+    RhineRender::EmbeddedCellAdmission admission(500, 24, 8);
+    QStringList lane0;
+    QStringList lane1;
+    for (int index = 0; index < 8; ++index) {
+        lane0.append(QStringLiteral("siren:song:a%1").arg(index));
+        lane1.append(QStringLiteral("siren:song:b%1").arg(index));
+    }
+
+    // 第一屏：没有任何可继承的可见格，照常熬满 500ms 才准入。
+    admission.report(lane0, 1, false, 0);
+    auto report = admission.report(lane0, 1, false, 500);
+    ok &= check(report.admitted == 8, "first screen admitted after delay", "8",
+                num(report.admitted));
+    ok &= check(!report.swapped, "same keys are not a swap", "false", "true");
+    const quint64 beforeSwap = report.generation;
+    ok &= check(report.generation > 0, "generation counted", ">0", num(report.generation));
+
+    // 切 tab：整屏 8 格全换。不许熬 500ms，本帧就要准入。
+    report = admission.report(lane1, 1, false, 520);
+    ok &= check(report.swapped, "whole screen replaced is a swap", "true", "false");
+    ok &= check(admission.isAdmitted(QStringLiteral("siren:song:b0")),
+                "swapped key admitted in the same frame", "true", "false");
+    ok &= check(report.pending == 0, "no pending after a swap", "0", num(report.pending));
+    // admitted 是累计值：上一屏 8 格仍然保留，切回去就是热命中。
+    ok &= check(admission.admittedCount() == 16, "both screens stay admitted", "16",
+                num(admission.admittedCount()));
+    ok &= check(report.generation > beforeSwap, "swap bumps generation", ">",
+                num(report.generation));
+
+    // 滚动跨半屏（8 个里带过 6 个，交集过半）不算换代：仍按 500ms 门槛。
+    RhineRender::EmbeddedCellAdmission scrolled(500, 24, 8);
+    scrolled.report(lane0, 1, false, 0);
+    scrolled.report(lane0, 1, false, 500);
+    QStringList overlap;
+    for (int index = 0; index < 6; ++index) {
+        overlap.append(lane0.at(index));
+    }
+    overlap.append(QStringLiteral("siren:song:b0"));
+    overlap.append(QStringLiteral("siren:song:b1"));
+    report = scrolled.report(overlap, 1, false, 520);
+    ok &= check(!report.swapped, "partial scroll is not a swap", "false", "true");
+    ok &= check(!scrolled.isAdmitted(QStringLiteral("siren:song:b0")),
+                "scrolled-in key still waits for the delay", "false", "true");
+
+    // 滚动优先：滚动中即使整屏换代也不准入，否则边滑边建档的老问题会回来。
+    RhineRender::EmbeddedCellAdmission rolling(500, 24, 8);
+    rolling.report(lane0, 1, false, 0);
+    report = rolling.report(lane1, 1, true, 20);
+    ok &= check(report.admitted == 0, "no admission while scrolling", "0",
+                num(report.admitted));
+    ok &= check(!rolling.isAdmitted(QStringLiteral("siren:song:b0")),
+                "scrolling beats swap", "false", "true");
+    return ok;
+}
+
 // 11. draw id：每格每槽稳定且互不相同，且不会与 actor / 实例缓冲编号相撞。
 bool drawIdStable() {
     bool ok = true;
@@ -496,6 +558,7 @@ int main(int argc, char **argv) {
     ok &= hiddenParksAdmission();
     ok &= admissionBounds();
     ok &= clockRollback();
+    ok &= screenSwitchSkipsScrollDelay();
     ok &= drawIdStable();
     ok &= bindingCounts();
     ok &= sharedUrlSeparateIdentity();

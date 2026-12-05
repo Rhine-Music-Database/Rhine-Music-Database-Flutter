@@ -3571,7 +3571,14 @@ class Renderer {
         // 各 2 张/帧而不是一次补完，避免抬手那一帧堆出十几毫秒的 GUI 尖峰。
         //
         // 名字带 TopUp 是为了避开成员 `coverBudget`（同名局部变量会静默遮蔽它）。
-        const bool settled = musicTextures.value(currentMusicKey).admitted;
+        // 整屏换代（点 tab／翻页）也等于"手指已经停住"：这一帧可见格整批换了，不该
+        // 还等当前焦点熬过 500ms 准入才给视野内其它唱片补标签。换代判据由准入状态机
+        // 给出（可见集合交集），这里只读结果，不重复推导。
+        const bool switched = frame.value(QStringLiteral("embeddedCells"))
+                                  .toObject()
+                                  .value(QStringLiteral("swapped"))
+                                  .toBool();
+        const bool settled = musicTextures.value(currentMusicKey).admitted || switched;
         int labelTopUp = settled ? 2 : 0;
         int coverTopUp = settled ? 2 : 0;
 #endif

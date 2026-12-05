@@ -687,7 +687,7 @@ void main() {
   });
 
   group('openSongArtist', () {
-    test('在线要求 ID 匹配 ^[a-zA-Z0-9_-]{1,80}$（Qt Directory.cpp:236-253）', () async {
+    test('在线要求 ID 匹配 ^[a-zA-Z0-9_-]{1,80}\$（Qt Directory.cpp:236-253）', () async {
       final b = _build();
       final lib = b.library;
       lib.current = <String, Object?>{

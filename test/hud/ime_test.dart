@@ -81,10 +81,13 @@ void expectRect(Rect actual, Rect expected) {
 }
 
 /// Effect 的可读投影，便于失败信息直接指出是哪条迁移。
+///
+/// text 与 field 一样用 `-` 表示「无」：产品的 clear-text / focus 系列显式置 null
+/// （lib/hud/input/text_input_overlay.dart:459-470），不是空串。
 String describeEffect(TextInputEffect effect) {
   final String field =
       effect.field == null ? '-' : effect.field!.objectName;
-  return '${effect.kind}:$field:${effect.text ?? ''}';
+  return '${effect.kind}:$field:${effect.text ?? '-'}';
 }
 
 List<String> describeEffects(List<TextInputEffect> effects) =>
@@ -1353,8 +1356,12 @@ void main() {
       expect(editable.obscureText, isFalse);
       expect(editable.textInputAction, TextInputAction.done);
       // 未声明 maximumLength → Qt 默认 32767（Overlay.qml:519-562）。
+      // EditableText 在 maxLines == 1 时会自己前置 singleLineFormatter，所以按类型
+      // 取限长那一条，而不是假定列表只有一项。
       expect(
-        (editable.inputFormatters!.single as LengthLimitingTextInputFormatter)
+        editable.inputFormatters!
+            .whereType<LengthLimitingTextInputFormatter>()
+            .single
             .maxLength,
         32767,
       );
@@ -1366,14 +1373,18 @@ void main() {
 
     testWidgets('占位仅在提交文本为空且无组合时可见（Overlay.qml:555）', (WidgetTester tester) async {
       final SemanticsHandle semantics = tester.ensureSemantics();
-      addTearDown(semantics.dispose);
-      final RecordingPorts ports = RecordingPorts();
+      // 本版 flutter_test 在 addTearDown 之前就校验 handle，必须在本体内释放。
+      try {
+        final RecordingPorts ports = RecordingPorts();
       await tester.pumpWidget(
         _Host(
           ports: ports,
           initial: const TextInputStageState(
             stageScale: 0.5,
             modal: 'search',
+            // modalOpacity 默认 0：那一帧输入层不透明度为 0，RenderOpacity 会丢弃
+            // 子树语义（Overlay.qml:362 的父 opacity）。要断言语义就得让它真的可见。
+            modalOpacity: 1,
             inputX: 100,
             inputY: 200,
             inputWidth: 800,
@@ -1411,6 +1422,9 @@ void main() {
       await tester.pump();
       expect(ports.calls, <String>['query:中']);
       expect(find.text('搜索歌曲、歌手、专辑或歌单'), findsNothing);
+      } finally {
+        semantics.dispose();
+      }
     });
 
     testWidgets('Return 走 onSubmitted：searchAccepted(text, control=false)', (WidgetTester tester) async {
@@ -1555,12 +1569,18 @@ void main() {
       expect(fields[0].inputFormatters, isNotNull);
       expect(fields[1].inputFormatters, isNotNull);
       expect(
-        (fields[0].inputFormatters!.single as LengthLimitingTextInputFormatter)
+        fields[0]
+            .inputFormatters!
+            .whereType<LengthLimitingTextInputFormatter>()
+            .single
             .maxLength,
         11,
       );
       expect(
-        (fields[1].inputFormatters!.single as LengthLimitingTextInputFormatter)
+        fields[1]
+            .inputFormatters!
+            .whereType<LengthLimitingTextInputFormatter>()
+            .single
             .maxLength,
         8,
       );
@@ -1573,22 +1593,25 @@ void main() {
 
     testWidgets('按钮语义名逐字可被无障碍找到，点击触发提交并清空验证码', (WidgetTester tester) async {
       final SemanticsHandle handle = tester.ensureSemantics();
-      addTearDown(handle.dispose);
-
-      final RecordingPorts ports = RecordingPorts();
-      await tester.pumpWidget(
-        _Host(
-          ports: ports,
-          initial: const TextInputStageState(
-            stageScale: 1,
-            modal: 'login',
-            loginMethod: 'phone',
-            inputX: 0,
-            inputWidth: 400,
+      try {
+        final RecordingPorts ports = RecordingPorts();
+        await tester.pumpWidget(
+          _Host(
+            ports: ports,
+            initial: const TextInputStageState(
+              // 提交按钮在 scale 1 时落在 y≈611，超出 540 宿主与 800×600 测试视口，
+              // 点不到；用手机实际的 0.5 缩放。
+              stageScale: 0.5,
+              modal: 'login',
+              loginMethod: 'phone',
+              // opacity 为 0 的子树不进语义树（RenderOpacity 默认丢弃）。
+              modalOpacity: 1,
+              inputX: 0,
+              inputWidth: 400,
+            ),
           ),
-        ),
-      );
-      await tester.pump();
+        );
+        await tester.pump();
 
       expect(find.bySemanticsLabel('发送短信验证码'), findsOneWidget);
       expect(find.bySemanticsLabel('提交表单'), findsOneWidget);
@@ -1612,30 +1635,37 @@ void main() {
       expect(ports.calls, contains('submitForm::1234'));
       // Overlay.qml:375：提交后 captchaField.text = ""。
       expect(find.text('1234'), findsNothing);
+      } finally {
+        handle.dispose();
+      }
     });
 
     testWidgets('发送验证码按钮在账号不足 11 位时不可点（Overlay.qml:414、430-433）', (WidgetTester tester) async {
       final SemanticsHandle handle = tester.ensureSemantics();
-      addTearDown(handle.dispose);
-
-      final RecordingPorts ports = RecordingPorts();
-      await tester.pumpWidget(
-        _Host(
-          ports: ports,
-          initial: const TextInputStageState(
-            stageScale: 1,
-            modal: 'login',
-            loginMethod: 'phone',
-            inputX: 0,
-            inputWidth: 400,
+      try {
+        final RecordingPorts ports = RecordingPorts();
+        await tester.pumpWidget(
+          _Host(
+            ports: ports,
+            initial: const TextInputStageState(
+              stageScale: 1,
+              modal: 'login',
+              loginMethod: 'phone',
+              // 见上：opacity 为 0 的子树不进语义树。
+              modalOpacity: 1,
+              inputX: 0,
+              inputWidth: 400,
+            ),
           ),
-        ),
-      );
-      await tester.pump();
+        );
+        await tester.pump();
 
       await tester.tap(find.text('发送验证码'));
       await tester.pump();
       expect(ports.calls, isEmpty);
+      } finally {
+        handle.dispose();
+      }
     });
   });
 }

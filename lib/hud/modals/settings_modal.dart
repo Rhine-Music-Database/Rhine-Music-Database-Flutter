@@ -3517,12 +3517,24 @@ SettingsDefaultsResetPlan settingsDefaultsResetPlan({
       currentCanonical: row.value.canonical,
       isDarwin: context.isDarwin,
     );
+    // HudState 绑定的值活在宿主内存里，偏好快照与宿主状态可能不一致：契约 §10 的复位
+    // 遍历没有「已等于默认值就跳过」的例外，所以这组行即使 outcome 是 unchanged
+    // 也要带 action。用同一套映射算 action，只是不给它提前返回的机会。
+    final SettingsApplyPlan actionPlan =
+        descriptor.bindingKind == SettingsBindingKind.hudState
+        ? planSettingsApply(
+            descriptor: row,
+            target: target,
+            currentCanonical: '$target\u0000',
+            isDarwin: context.isDarwin,
+          )
+        : plan;
     steps.add(SettingsDefaultResetStep(
       id: descriptor.id,
       value: target,
       outcome: plan.outcome,
       preferenceKey: plan.preferenceKey ?? '',
-      action: plan.action ?? '',
+      action: actionPlan.action ?? '',
     ));
   }
   return SettingsDefaultsResetPlan(

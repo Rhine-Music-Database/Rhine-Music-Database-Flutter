@@ -519,6 +519,7 @@ void main() {
     late _FakeAudio audio;
     late _Server server;
     late BasicArtCache cache;
+    late BasicArtCacheWorkerCore core;
     late BasicController controller;
 
     setUp(() async {
@@ -527,9 +528,10 @@ void main() {
       port = _FakeMediaPort(directory: tempDir.path);
       audio = _FakeAudio();
       server = _Server();
+      core = BasicArtCacheWorkerCore(client: client);
       cache = BasicArtCache(
         directory: () async => tempDir.path,
-        worker: BasicArtCacheWorkerCore(client: client),
+        worker: core,
       );
       controller = BasicController(
         audio: audio,
@@ -539,9 +541,23 @@ void main() {
       );
       addTearDown(() async {
         controller.dispose();
+        // 迟到的封面抓取还在写文件时直接删目录，Windows 会报「另一个程序正在使用此文件」。
+        // 先关掉注入的 worker 内核收尾在飞/排队请求，再删临时目录。
+        await core.close();
         await _settle();
-        if (tempDir.existsSync()) {
-          tempDir.deleteSync(recursive: true);
+        // Windows 上刚写完的 .img 偶尔还被索引/扫描进程短暂占着，删目录重试几次再判失败。
+        for (int attempt = 0;; attempt += 1) {
+          try {
+            if (tempDir.existsSync()) {
+              tempDir.deleteSync(recursive: true);
+            }
+            break;
+          } on FileSystemException {
+            if (attempt >= 4) {
+              rethrow;
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
         }
       });
       await controller.boot();

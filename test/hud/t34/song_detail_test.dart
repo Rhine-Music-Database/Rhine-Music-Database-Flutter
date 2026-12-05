@@ -290,7 +290,9 @@ void main() {
       final Map<String, Object?> like = _hitByAction(hits, 'music:like');
       expect(play['width'], buttonWidth);
       expect(play['x'], x);
-      expect(like['x'], x + buttonWidth + 12);
+      // x + buttonWidth + 12 在 double 上是 1341.1333333333334，产品算得 …332：
+      // 只差末位，不是逻辑差异。
+      expect(like['x'], closeTo(x + buttonWidth + 12, 1e-9));
     });
   });
 

@@ -99,6 +99,9 @@ const List<String> unitFields = <String>[
   'session',
 ];
 
+/// `CaptureSpec` 有同名实例字段，factory 里那个名字被遮住，用这个别名引用上面的常量。
+const List<String> canonicalUnitFields = unitFields;
+
 /// Threshold statuses the slice doc defines.
 const List<String> thresholdStatuses = <String>[
   'FROZEN',
@@ -2074,8 +2077,8 @@ class CaptureSpec {
     final declaredFields = asTextList(map['unitFields'],
         'fixture.capture.unitFields', <String>[...path, 'unitFields']);
     final declaredSet = declaredFields.toSet();
-    if (declaredSet.length != unitFields.length ||
-        !declaredSet.containsAll(unitFields)) {
+    if (declaredSet.length != canonicalUnitFields.length ||
+        !declaredSet.containsAll(canonicalUnitFields)) {
       _fail(
         'fixture.capture.unitFields',
         'unitFields must equal the 13 fields of slice-unit/v1; found ${declaredFields.join(',')}',

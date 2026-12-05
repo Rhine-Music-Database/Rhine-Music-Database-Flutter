@@ -230,11 +230,22 @@ class _RecordingCanvas implements ui.Canvas {
   }
 }
 
+/// 4×4 占位栅格。
+///
+/// `createTestImage` 在 `testWidgets` 的假时钟里要等引擎出帧，永远等不到：整份文件
+/// 卡在它身上十分钟并让后续用例抱 `Guarded function conflict`。断言只需要一个
+/// `ui.Image` 句柄，`toImageSync` 同步出图即可。
+ui.Image testStageImage() {
+  final ui.PictureRecorder recorder = ui.PictureRecorder();
+  ui.Canvas(recorder).drawRect(const ui.Rect.fromLTWH(0, 0, 4, 4), ui.Paint());
+  return recorder.endRecording().toImageSync(4, 4);
+}
+
 void main() {
   group('frozen 17-op wire fixture', () {
     testWidgets('paints every op in order, without issues, without reordering',
         (WidgetTester tester) async {
-      final ui.Image stage = await createTestImage(width: 4, height: 4);
+      final ui.Image stage = testStageImage();
       final List<Object?> wire = frozenWireFixture();
       expect(wire.length, 17);
       expect(hudKnownOperationNames.length, 17);
@@ -697,8 +708,10 @@ void main() {
       expect(end0.position.dy, closeTo(150, 1e-6));
       final ui.PathMetric second = canvas.paths.last.computeMetrics().single;
       final ui.Tangent start1 = second.getTangentForOffset(0)!;
-      expect(start1.position.dx, closeTo(100 + 50 * math.cos(0.5), 1e-6));
-      expect(start1.position.dy, closeTo(100 + 50 * math.sin(0.5), 1e-6));
+      // 路径几何来自 Skia 的 float32：144 附近的 1 ULP ≈ 1.5e-5，1e-6 物理上不可达，
+      // 这里按 float32 精度给 1e-4（≈7 ULP），仍足以区分「角度用错」这类真错。
+      expect(start1.position.dx, closeTo(100 + 50 * math.cos(0.5), 1e-4));
+      expect(start1.position.dy, closeTo(100 + 50 * math.sin(0.5), 1e-4));
     });
 
     test('right-mask fills (start, 0, right - start, height) with the 16-step mask',
@@ -759,7 +772,7 @@ void main() {
 
     testWidgets('image draws into the wire rect and records a missing raster',
         (WidgetTester tester) async {
-      final ui.Image stage = await createTestImage(width: 4, height: 4);
+      final ui.Image stage = testStageImage();
       final _RecordingCanvas canvas = _RecordingCanvas();
       final HudPaintResult drawn = paintHudCommands(
         canvas: canvas,

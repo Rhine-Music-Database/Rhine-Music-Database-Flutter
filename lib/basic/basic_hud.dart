@@ -14,9 +14,6 @@ import '../hud/modals/lyrics_offset_modal.dart' as lyrics_offset;
 import '../hud/modals/modal_shell.dart';
 import '../hud/modals/modal_shell.dart' as modal_shell;
 import '../hud/modals/comments_modal.dart' as comments_modal;
-import '../hud/modals/login_modal.dart' as login_modal;
-import '../hud/modals/mv_modal.dart' as mv_modal;
-import '../hud/modals/provider_modal.dart' as provider_modal;
 import '../hud/modals/settings_modal.dart' show PlatformCapabilities;
 import '../hud/modals/queue_modal.dart' as queue_modal;
 import '../hud/modals/search_panel.dart' as search_panel;
@@ -25,6 +22,7 @@ import '../hud/pages/chrome.dart';
 import '../hud/pages/song_detail.dart' as detail;
 import '../hud/portrait/portrait_canvas.dart';
 import '../hud/portrait/portrait_layout.dart';
+import '../hud/portrait/portrait_lyrics_prewarm.dart';
 import '../hud/portrait/portrait_pages_library.dart';
 import '../hud/portrait/portrait_pages_provider.dart';
 import '../hud/portrait/portrait_playlist_picker.dart';
@@ -61,6 +59,12 @@ import '../ui/layout/portrait_stage.dart';
 import 'basic_hud_resources.dart';
 import 'basic_discover_mapper.dart';
 import 'basic_models.dart';
+import 'basic_view_context.dart';
+import 'basic_hud_sink.dart';
+import 'pages/queue_page.dart';
+import 'pages/search_page.dart';
+import 'basic_page_id.dart';
+import 'basic_page_registry.dart';
 import 'library_gesture_adapter.dart';
 import 'qt_scene_view.dart';
 
@@ -514,6 +518,9 @@ class BasicHudFrame {
     /// 自动跟随时用动画把当前行移到目标；用户一拖就置假，之后按 `m_scroll` 手动滚。
     /// 宿主在这里传 null 表示「还在跟随」，传具体值表示「用户已接管」。
     double? lyricsScroll,
+    /// 竖屏歌词折行预热已经折好的行数；**-1 = 不走渐进排版**（整篇精排）。
+    /// 只有宿主（`BasicHudSurface`）能给出真实进度，其它调用方保持默认。
+    int lyricsPrewarmedLines = -1,
     /// 发现页（`modal == 'discover'`）：tab chip、条目、状态行与「加载更多」。
     /// 发现页（`modal == 'discover'`）的一帧快照；null = 不进发现页。
     BasicDiscoverSnapshot? discover,
@@ -603,10 +610,11 @@ class BasicHudFrame {
         savedGalleryTiles: savedGalleryTiles,
         galleryScroll: galleryScroll,
         lyricsScroll: lyricsScroll,
+        lyricsPrewarmedLines: lyricsPrewarmedLines,
         prefetch: prefetch,
       );
     }
-    final _HudSink sink = _HudSink();
+    final BasicHudSink sink = BasicHudSink();
     // 本帧绑定：滚动标签与静态 hudText 走同一个 sink、同一发射顺序，
     // ink 取同一 hudInk(dark)，暗/亮主题不会画出两套颜色。
     ports.beginFrame(
@@ -636,126 +644,62 @@ class BasicHudFrame {
 
     // 歌手页是目录，不是曲目详情：`openArtistDirectory` 会把第一首放进 `state.song`，
     // 照 `songPage` 判会画成那首歌的详情卡。目录优先，横屏走资料库列表。
-    final bool artistDirectory = state.directory?.kind == 'artist';
-    final bool songPage = state.song != null &&
-        (state.phase == BasicPhase.lyrics ||
-            (!artistDirectory && state.phase == BasicPhase.detail));
-    if (songPage) {
-      final detail.SongDetailDrawing drawing = detail.renderSongDetail(
-        _detailState(
-          state,
-          providerId: providerId,
-          providerName: providerName,
-          isSiren: sirenPlatform,
-          commentsAvailable: commentsAvailable,
-          // 喜欢态与本机集合同源（Qt `NativeHud.cpp:472` 的 `selectedLiked`）：
-          // 端口没接上就当"未知/未喜欢"，不伪造已喜欢。
-          songLiked: state.song == null
-              ? false
-              : ports.songLiked?.call(state.song!.id) ?? false,
-          // 喜欢按钮的可点条件：有当前曲目且宿主的喜欢端口存在。平台不支持的
-          // 情况下宿主 `music:like` 会给可见提示（不静默），不会变成死按钮。
-          canMutateLike: state.song != null && ports.songLiked != null,
-        ),
-        width,
-        glyphs: ports,
-        images: const _NoImages(),
-      );
-      sink.addDrawing(_commandRows(drawing.commands), drawing.hits);
-      if (drawing.delegatedTo == detail.songDetailDelegateLyricsPanel) {
-        final double x = width * 0.56;
-        final double usable = width - x - 59;
-        final lyrics.LyricsPanelDrawing panel = lyrics.paintLyricsPanel(
-          _lyricsModel(state, x, usable),
-          ports,
-        );
-        sink.addDrawing(panel.commands, panel.hits);
-        if (lyricsOffsetOpen) {
-          // Qt `modal == "lyrics-offset"`：浮层是**面板之上的独立一层**
-          // （`NativeHudModal.cpp:83-119`），自带面板底色与六个命中，
-          // 不铺遮罩、不抢外部点击。几何全在 lyrics_offset_modal 里按 1080 舞台。
-          final lyrics_offset.LyricsOffsetModalFrame popover =
-              lyrics_offset.LyricsOffsetModal(
-            lyrics_offset.LyricsOffsetModalState(
-              width: width,
-              opacity: 1,
-              offset: 0,
-              offsetMs: state.lyricsOffsetMs,
-              globalOffsetMs: state.lyricsGlobalOffsetMs,
-              measureText: (String value, double size, String? weight, double tracking) =>
-                  ports.glyphWidth(value, size, weight ?? 'regular'),
-              dark: dark,
-            ),
-          ).build();
-          // popover.hits 是六字段命中行（x,y,w,h,action,label），
-          // `addDrawing` 的第二参要的是 Map 形式；这里按同一契约解码。
-          sink.addDrawing(
-            _commandRows(popover.commands),
-            <Map<String, Object?>>[
-              for (final List<Object?> row in popover.hits)
-                <String, Object?>{
-                  'x': row[0],
-                  'y': row[1],
-                  'width': row[2],
-                  'height': row[3],
-                  'action': row[4],
-                  'label': row[5],
-                },
-            ],
-          );
-        }
-      }
+    final BasicPageId pageId =
+        basicPageIdOf(state, portrait: portrait, modal: modal);
+    final BasicViewContext context = BasicViewContext(
+      state: state,
+      ports: ports,
+      width: width,
+      height: height,
+      portrait: portrait,
+      providerId: providerId,
+      providerName: providerName,
+      isSirenProvider: sirenPlatform,
+      accountUid: accountUid,
+      localPlatform: localPlatform,
+      localMusicEnabled: localMusicEnabled,
+      commentsAvailable: commentsAvailable,
+      lyricsOffsetOpen: lyricsOffsetOpen,
+      lyricsPrewarmedLines: lyricsPrewarmedLines,
+    );
+    if (pageId.kind == BasicPageKind.songDetail ||
+        pageId.kind == BasicPageKind.lyrics) {
+      _paintSongPage(context, sink);
     } else {
       _paintLibrary(
+        context,
         sink,
-        ports,
-        state,
-        width,
-        portrait: portrait,
         listPosition: listPosition,
         trackListMode: trackListMode,
-        providerId: providerId,
-        providerName: providerName,
-        isSirenProvider: isSirenProvider,
-        accountUid: accountUid,
-        localPlatform: localPlatform,
       );
     }
 
-    // 横屏播放队列面板（Qt `modal == "player"`）：宿主先画全舞台遮罩 + 836 面板底，
-    // 面板内容由 queue_modal 产出（NativeHudModal.cpp:163-186 对 player 不走标题区）。
-    if (modal == 'search') {
-      // Qt `modal == "search"` 走通用弹层路径（`Qt/src/NativeHudModal.cpp:163-202`）：
-      // 遮罩 + 贴右的面板 + 标题带，内容由 NativeHudSearch 在面板内画
-      // （工具栏 / 分类 / 分组 / 表头 / 列表 / 页脚）。这里把同一套内容交给
-      // search_panel，行数据复用竖屏检索页已移植的投影（见 _portraitSearchRows）。
-      _paintSearchModal(
-        sink,
-        ports,
-        state,
-        width,
-        dark,
-        searchScroll,
-        localMusicEnabled,
-      );
-    } else if (modal == 'queue') {
-      _paintQueueModal(sink, ports, state, width, height, dark, queueOffset);
-    } else if (modal == 'comments' && comments != null) {
-      _paintCommentsPanel(sink, ports, comments, width, height, dark, commentsScroll);
-    } else if (modal == 'mv' && mv != null) {
-      _paintMvModal(sink, ports, mv, width, mvPositionMs, dark);
-    } else if (modal == 'login' && loginState != null) {
-      _paintLoginModal(sink, ports, loginState, loginMethods, loginProviderName, loginScanHint,
-          loginDeviceNotice, loginCooldownLabel, width, dark);
-    } else if (modal == 'provider') {
-      _paintProviderModal(sink, ports, providers, providerId, providerAccounts, width, dark,
-          localMusicEnabled);
-    } else if (modal == 'discover') {
-      // 横屏发现页走 Qt 的桌面弹层：`discoverModalBounds` 外框里由 `DiscoverCard`
-      // 自己画面板、tabs、档案网格与页脚；按竖屏稿整屏拉伸会让页头与标题重叠。
-      // 方向只由这一页自己的像素滚动量推（横屏 DiscoverCard 的 scroll 就是舞台
-      // px，与竖屏网格滚动量单位不同，不能混用）。
-      final int direction = prefetch == null
+    // 横屏弹层页面走注册表（`lib/basic/basic_page_registry.dart`）：表里查不到的 kind
+    // 说明这一页在命令流里没有追加内容。`portraitOverlay` 的负载是二十多个独立参数，
+    // 仍留在下面单独分支。
+    final BasicPagePaintScope pageScope = BasicPagePaintScope(
+      context: context,
+      sink: sink,
+      searchScroll: searchScroll,
+      queueOffset: queueOffset,
+      comments: comments,
+      commentsScroll: commentsScroll,
+      commentsContentBottom: _commentsContentBottom,
+      mv: mv,
+      mvPositionMs: mvPositionMs,
+      loginState: loginState,
+      loginMethods: loginMethods,
+      loginProviderName: loginProviderName,
+      loginScanHint: loginScanHint,
+      loginDeviceNotice: loginDeviceNotice,
+      loginCooldownLabel: loginCooldownLabel,
+      providers: providers,
+      providerAccounts: providerAccounts,
+      discover: discover,
+      discoverScroll: discoverScroll,
+      // 方向只由发现页自己的像素滚动量推（横屏 DiscoverCard 的 scroll 就是舞台 px，
+      // 与竖屏网格滚动量单位不同，不能混用）；延迟到命中发现页那一次才算。
+      discoverScrollDirectionOf: () => prefetch == null
           ? 0
           : prefetch.sample(
               identity: basicDiscoverPrefetchIdentity(
@@ -763,49 +707,58 @@ class BasicHudFrame {
                 columns: archiveColumns,
               ),
               scroll: discoverScroll,
-            );
-      _paintDiscoverPanel(
-        sink,
-        ports,
-        width,
-        height,
-        dark,
-        discover,
-        discoverScroll,
-        scrollDirection: direction,
-        onPrefetchImage: prefetch?.add,
-      );
-    } else if (modal == 'playlist-picker' || modal == 'saved') {
-      // 我的音乐 / 发现页 / 加入歌单只有 393 网格的竖屏排版；横屏用同一套 painter
-      // 按舞台高重采样（unit = 高度 / 852），保证内容与动作都可达。
-      _paintPortraitPageInLandscape(
-        sink,
-        ports: ports,
-        state: state,
-        width: width,
-        height: height,
-        dark: dark,
-        modal: modal,
-        savedLane: savedLane,
-        savedOverview: savedOverview,
-        likedRows: likedRows,
-        playlistRows: playlistRows,
-        savedNotice: savedNotice,
-        savedProviderName: savedProviderName,
-        savedUserName: savedUserName,
-        savedOverviewRows: savedOverviewRows,
-        savedShowArtists: savedShowArtists,
-        savedScroll: savedScroll,
-        savedTitle: savedTitle,
-        savedGalleryTiles: savedGalleryTiles,
-        galleryScroll: galleryScroll,
-        discover: discover,
-        pickerPlaylists: pickerPlaylists,
-        pickerNotice: pickerNotice,
-        canCreatePlaylist: canCreatePlaylist,
-        pickerScroll: pickerScroll,
-        prefetch: prefetch,
-      );
+            ),
+      onPrefetchImage: prefetch?.add,
+    );
+    final BasicPageBuilder? pageBuilder = basicPageBuilders[pageId.kind];
+    if (pageBuilder != null) {
+      pageBuilder(pageScope);
+      // 评论页把本帧内容底写回作用域，宿主接手存进跨帧字段（其余页面原值不动）。
+      _commentsContentBottom = pageScope.commentsContentBottom;
+    }
+    switch (pageId.kind) {
+      case BasicPageKind.portraitOverlay:
+        // 我的音乐 / 发现页 / 加入歌单只有 393 网格的竖屏排版；横屏用同一套 painter
+        // 按舞台高重采样（unit = 高度 / 852），保证内容与动作都可达。
+        _paintPortraitPageInLandscape(
+          sink,
+          ports: ports,
+          state: state,
+          width: width,
+          height: height,
+          dark: dark,
+          modal: modal,
+          savedLane: savedLane,
+          savedOverview: savedOverview,
+          likedRows: likedRows,
+          playlistRows: playlistRows,
+          savedNotice: savedNotice,
+          savedProviderName: savedProviderName,
+          savedUserName: savedUserName,
+          savedOverviewRows: savedOverviewRows,
+          savedShowArtists: savedShowArtists,
+          savedScroll: savedScroll,
+          savedTitle: savedTitle,
+          savedGalleryTiles: savedGalleryTiles,
+          galleryScroll: galleryScroll,
+          discover: discover,
+          pickerPlaylists: pickerPlaylists,
+          pickerNotice: pickerNotice,
+          canCreatePlaylist: canCreatePlaylist,
+          pickerScroll: pickerScroll,
+          prefetch: prefetch,
+        );
+      case BasicPageKind.library:
+      case BasicPageKind.songDetail:
+      case BasicPageKind.lyrics:
+      case BasicPageKind.settings:
+      case BasicPageKind.plugin:
+      case BasicPageKind.emptyModal:
+        // 页面主体已经画过；设置窗与插件页是 widget 层，命令流里没有内容。
+        break;
+      // 检索 / 队列 / 评论 / MV / 登录 / 平台 / 发现 已由上面的注册表分发。
+      default:
+        break;
     }
 
     // 输出音量块读 `PlatformCapabilities.forTarget`：移动端该特性恒假，只剩「系统音量」。
@@ -862,6 +815,90 @@ class BasicHudFrame {
   ///
   /// 换行只取决于 `PortraitCanvas.wrappedLines`，但这里没有画布，只能按「每行
   /// 约 N 个字符折一行」粗估——宁可比实际多一点（多出来的部分只是拖不到底）。
+  /// 横屏「曲目详情 / 歌词」页：详情卡 +（歌词页时）横屏歌词面板与歌词偏移浮层。
+  static void _paintSongPage(BasicViewContext context, BasicHudSink sink) {
+    final BasicViewState state = context.state;
+    final BasicGlyphPorts ports = context.ports;
+    final double width = context.width;
+    final bool dark = context.dark;
+    final String providerId = context.providerId;
+    final String providerName = context.providerName;
+    final bool sirenPlatform = context.isSirenProvider;
+    final bool commentsAvailable = context.commentsAvailable;
+    final bool lyricsOffsetOpen = context.lyricsOffsetOpen;
+    final detail.SongDetailDrawing drawing = detail.renderSongDetail(
+      _detailState(
+        state,
+        providerId: providerId,
+        providerName: providerName,
+        isSiren: sirenPlatform,
+        commentsAvailable: commentsAvailable,
+        // 喜欢态与本机集合同源（Qt `NativeHud.cpp:472` 的 `selectedLiked`）：
+        // 端口没接上就当"未知/未喜欢"，不伪造已喜欢。
+        songLiked: state.song == null
+            ? false
+            : ports.songLiked?.call(state.song!.id) ?? false,
+        // 喜欢按钮的可点条件：有当前曲目且宿主的喜欢端口存在。平台不支持的
+        // 情况下宿主 `music:like` 会给可见提示（不静默），不会变成死按钮。
+        canMutateLike: state.song != null && ports.songLiked != null,
+      ),
+      width,
+      glyphs: ports,
+      images: const _NoImages(),
+    );
+    sink.addDrawing(_commandRows(drawing.commands), drawing.hits);
+    if (drawing.delegatedTo != detail.songDetailDelegateLyricsPanel) {
+      return;
+    }
+    final double x = width * 0.56;
+    final double usable = width - x - 59;
+    final lyrics.LyricsPanelDrawing panel = lyrics.paintLyricsPanel(
+      _lyricsModel(
+        state,
+        x,
+        usable,
+        lyricsPrewarmedLines: context.lyricsPrewarmedLines,
+      ),
+      ports,
+    );
+    sink.addDrawing(panel.commands, panel.hits);
+    if (!lyricsOffsetOpen) {
+      return;
+    }
+    // Qt `modal == "lyrics-offset"`：浮层是**面板之上的独立一层**
+    // （`NativeHudModal.cpp:83-119`），自带面板底色与六个命中，
+    // 不铺遮罩、不抢外部点击。几何全在 lyrics_offset_modal 里按 1080 舞台。
+    final lyrics_offset.LyricsOffsetModalFrame popover =
+        lyrics_offset.LyricsOffsetModal(
+      lyrics_offset.LyricsOffsetModalState(
+        width: width,
+        opacity: 1,
+        offset: 0,
+        offsetMs: state.lyricsOffsetMs,
+        globalOffsetMs: state.lyricsGlobalOffsetMs,
+        measureText: (String value, double size, String? weight, double tracking) =>
+            ports.glyphWidth(value, size, weight ?? 'regular'),
+        dark: dark,
+      ),
+    ).build();
+    // popover.hits 是六字段命中行（x,y,w,h,action,label），
+    // `addDrawing` 的第二参要的是 Map 形式；这里按同一契约解码。
+    sink.addDrawing(
+      _commandRows(popover.commands),
+      <Map<String, Object?>>[
+        for (final List<Object?> row in popover.hits)
+          <String, Object?>{
+            'x': row[0],
+            'y': row[1],
+            'width': row[2],
+            'height': row[3],
+            'action': row[4],
+            'label': row[5],
+          },
+      ],
+    );
+  }
+
   static double _wikiContentHeight(BasicWikiPageModel? page) {
     if (page == null || page.lines.isEmpty) {
       return 0;
@@ -878,60 +915,12 @@ class BasicHudFrame {
     return total;
   }
 
-  /// 检索行的明细口径（Qt `NativeHudSearch.cpp:196-202` 的 `searchRowDetail`）：
-  /// 优先艺人，否则专辑；有条目播放数时追加 ` / N 次播放`。
-  static String _searchRowDetail(Map<String, Object?> item) {
-    final String artist = (item['artist'] ?? '').toString();
-    final String detail = artist.isNotEmpty
-        ? artist
-        : (item['album'] ?? '').toString();
-    final Object? playCount = item['playCount'];
-    if (playCount is num && playCount > 0) {
-      return '$detail / ${playCount.round()} 次播放';
-    }
-    return detail;
-  }
-
-  /// 检索行的动作串（Qt `NativeHudSearch.cpp:208-211` 的 `music:result` 分派，
-  /// 本仓库用语义动作替代 lane/index 二元组）。
-  static String _searchRowAction(BasicViewState state, Map<String, Object?> item, int index) {
-    final String kind = (item['kind'] ?? '').toString();
-    final String title = (item['title'] ?? '').toString();
-    return switch (kind) {
-      // 远端（插件平台）的行不在本地 lane 里：`music:index:<i>` 会指到塞壬曲库，
-      // 所以换成专用动作，由宿主向插件要播放地址再打开。
-      'song' => state.searchRemote
-          ? 'music:search-open:$index'
-          : 'music:index:$index',
-      'album' => 'music:search-album:${Uri.encodeComponent(title)}',
-      'playlist' => 'music:search-playlist:${Uri.encodeComponent(item['id']?.toString() ?? '')}',
-      _ => 'music:search-artist:${Uri.encodeComponent(title)}',
-    };
-  }
-
-  /// 横屏检索面板的行：Qt 的列式口径（编号 / 标题 / 分类标签 / 明细 / 查看），
-  /// 见 `Qt/src/NativeHudSearch.cpp:176-214` 的 `resultListRow`。
-  static List<search_panel.SearchPanelRow> _searchPanelRows(BasicViewState state) {
-    final List<search_panel.SearchPanelRow> rows = <search_panel.SearchPanelRow>[];
-    for (final Map<String, Object?> item in state.searchRows) {
-      final String kind = (item['kind'] ?? '').toString().toUpperCase();
-      rows.add((
-        id: (item['id'] ?? '').toString(),
-        title: (item['title'] ?? '').toString(),
-        detail: _searchRowDetail(item),
-        kind: kind.isEmpty ? 'SONG' : kind,
-        action: _searchRowAction(state, item, rows.length),
-      ));
-    }
-    return rows;
-  }
-
   static List<PortraitSearchKindsRow> _portraitSearchRows(BasicViewState state) {
     final List<PortraitSearchKindsRow> rows = <PortraitSearchKindsRow>[];
     for (final Map<String, Object?> item in state.searchRows) {
       final String kind = (item['kind'] ?? '').toString();
       final String title = (item['title'] ?? '').toString();
-      final String detail = _searchRowDetail(item);
+      final String detail = searchPageRowDetail(item);
       // 曲目行右侧是时长（Qt `MusicData::time(value)`），专辑/歌手是曲目数，
       // 歌单没有右列（参考图 m13779 的 `03:21` 就是这一列）。
       final String stamp = switch (kind) {
@@ -943,7 +932,7 @@ class BasicHudFrame {
       // 行点击按分类分派：曲目只选中（`music:index:<i>`，与 Qt 的行下标同义）；
       // 专辑进专辑列（Qt `selectResult(open=true)` 对非 song 走 enterDirectory）；
       // 歌手/歌单本仓库还没有详情页，给可见反馈而不是静默吞掉。
-      final String action = _searchRowAction(state, item, rows.length);
+      final String action = searchPageRowAction(state, item, rows.length);
       rows.add((title: title, artist: detail, stamp: stamp, action: action));
     }
     return rows;
@@ -1047,13 +1036,18 @@ class BasicHudFrame {
     /// 移到目标位置）。用户拖动一次后宿主写成具体值，页面按它画，直到重新进入
     /// 歌词页（Qt 在 `newScope` 里把 `m_followLyrics` 复位成真）。
     double? lyricsScroll,
+    /// 竖屏歌词折行预热已经折好的行数；**-1 = 不走渐进排版**（整篇精排）。
+    ///
+    /// 传进绘制用来挑「这一帧精排哪几行」：已折的前缀 + 视口附近精排，其余行
+    /// 按估算行高占位。预热推进时宿主重绘，未排的段落逐批补上（见 `onFolded`）。
+    int lyricsPrewarmedLines = -1,
     /// 相邻行封面收集器；null = 不预热。
     BasicHudPrefetch? prefetch,
     /// 发现页（`modal == 'discover'`）：tab chip、条目、状态行与「加载更多」。
     /// 发现页（`modal == 'discover'`）的一帧快照；null = 不进发现页。
     BasicDiscoverSnapshot? discover,
   }) {
-    final _HudSink sink = _HudSink();
+    final BasicHudSink sink = BasicHudSink();
     ports.beginFrame(sink: sink, time: animationTime, ink: hudInk(dark), animate: animateText);
     final PortraitMetrics metrics = _portraitMetrics(ports);
     final double unit = portraitUnit(width, stageScale: stageScale);
@@ -1263,6 +1257,7 @@ class BasicHudFrame {
         ports,
         commentsAvailable: commentsAvailable,
         lyricsScroll: lyricsScroll,
+        lyricsPrewarmedLines: lyricsPrewarmedLines,
       );
     } else if (modal == 'provider') {
       // Qt compact `providerPage`（ResponsiveHudPages.cpp:612-701）：通用页头
@@ -1637,7 +1632,7 @@ class BasicHudFrame {
   /// 本仓库只实现了 compact 稿。横屏按 852 参考高度等比重采样，页面宽度跟随舞台，
   /// 右缘元素仍然贴边（painter 都读 `canvas.gridWidth`）。
   static void _paintPortraitPageInLandscape(
-    _HudSink sink, {
+    BasicHudSink sink, {
     required BasicGlyphPorts ports,
     required BasicViewState state,
     required double width,
@@ -1785,7 +1780,7 @@ class BasicHudFrame {
         scroll: savedScroll,
       );
     }
-    sink.shifted(panel.left, panel.top, (_HudSink target) {
+    sink.shifted(panel.left, panel.top, (BasicHudSink target) {
       target.commands.addAll(canvas.commands);
       target.hits.addAll(canvas.hits);
     });
@@ -1853,6 +1848,7 @@ class BasicHudFrame {
     BasicGlyphPorts ports, {
     bool commentsAvailable = false,
     double? lyricsScroll,
+    int lyricsPrewarmedLines = -1,
   }) {
     // 详情页曲目与播放曲目是**两个身份**（Qt compact `song()` 的
     // `selectedSongIsCurrent`，ResponsiveHudPages.cpp:165）：打开另一首的详情时，
@@ -1884,6 +1880,9 @@ class BasicHudFrame {
         // 字形端口，详情页/歌词页/沉浸条三处不会出现两套答案。
         liked: ports.songLiked?.call((playingTrack ?? song).id) ?? false,
         scroll: lyricsScroll,
+        // 渐进冷排版：只精排「预热已折到的前缀 + 当前视口」，其余行这一帧留白，
+        // 预热推进后由宿主重绘补上。预热已完成时等价于整篇精排。
+        prewarmedLines: lyricsPrewarmedLines,
         onLayout: (double resolved, double maximum) {
           // 回存绘制真值：拖动起手与夹取都读同一份，页面自己算的视口才算数。
           // 宿主不能再按 `行数 × 行高` 估算，否则短歌词被判成可滑、长歌词被判成
@@ -1936,117 +1935,10 @@ class BasicHudFrame {
           title: song.title,
           artist: song.artist,
           // Qt queue() 用 MusicData::time(track)：毫秒 → mm:ss，<= 0 显示「暂无」。
-          stamp: queue_modal.queueModalTime(_queueModalTrack(song)),
+          stamp: queue_modal.queueModalTime(queuePageTrackOf(song)),
           image: song.cover,
         ),
     ];
-  }
-
-  /// [SirenSong] → 横屏面板条目（时长取毫秒，供 `queueModalTime` 同口径取整）。
-  static queue_modal.QueueModalTrack _queueModalTrack(SirenSong song) =>
-      queue_modal.QueueModalTrack(
-        title: song.title,
-        artist: song.artist,
-        duration: song.durationMs,
-      );
-
-  /// 横屏播放队列面板：外壳（遮罩 + 836 面板底 + 返回按钮）走共享 [ModalShell]，
-  /// 内容走 `queue_modal.renderQueueModal`。
-  ///
-  /// Qt 对应 NativeHudModal.cpp:163-186 的 `modal == "player"` 分支：全舞台遮罩 +
-  /// `{left,122,width,836}` 面板底，然后 `playerPanel()` 直接画卡片，**不走标题区**。
-  static void _paintQueueModal(
-    _HudSink sink,
-    BasicGlyphPorts ports,
-    BasicViewState state,
-    double width,
-    double height,
-    bool dark,
-    int queueOffset,
-  ) {
-    final int count = state.queue.length;
-    final int offset = queueOffset.clamp(0, queue_modal.queueModalMaximumOffset(count));
-    final SirenSong? playing = state.playingTrack;
-    final _QueueModalGlyphs glyphs = _QueueModalGlyphs(ports);
-    // 外壳（遮罩 + 面板底 + 返回按钮）走共享 ModalShell；面板矩形由它算
-    // （Qt NativeHud::modalBounds 通用分支 = 顶 122 / 高 836 / 居中 1260）。
-    // 内容用真实矩形重算卡片：queue_modal 内部再按 bounds.x+53 / width-106 收缩。
-    final ModalShellResult result = ModalShell(
-      sink: sink,
-      text: ports,
-      spec: ModalShellSpec(
-        modalId: kModalShellPlayerModal,
-        stageWidth: width,
-        stageHeight: kModalShellStageHeight,
-        dark: dark,
-        content: (ModalShellBody body) {
-          final ModalShellBounds bounds = body.bounds;
-          final queue_modal.QueueModalDrawing drawing = queue_modal.renderQueueModal(
-            queue_modal.QueueModalState(
-              bounds: queue_modal.QueueModalRect(
-                bounds.left,
-                bounds.top,
-                bounds.width,
-                bounds.height,
-              ),
-              tracks: <queue_modal.QueueModalTrack>[
-                for (final SirenSong song in state.queue) _queueModalTrack(song),
-              ],
-              // Qt 的 current 是空对象时才显示「暂无播放歌曲」（PlaybackQueueCard.cpp:51）。
-              current: playing == null ? null : _queueModalTrack(playing),
-              cover: playing?.cover ?? '',
-              mode: state.queueMode,
-              status: state.playerStatus,
-              currentIndex: state.queueIndex,
-              offset: offset,
-              playing: state.playing,
-              dark: dark,
-            ),
-            glyphs,
-          );
-          for (final List<Object?> command in drawing.commands) {
-            body.sink.op(command);
-          }
-          // 卡片命中是六键 map（无 fixed）：解码成 HudHit 后并入外壳的命中表，
-          // 保持与 Qt hits 相同的 append 顺序。
-          for (final HudHit hit in decodeHudHits(drawing.hits).hits) {
-            body.hits.hit(hit);
-          }
-        },
-      ),
-    ).build();
-    sink.hits.addAll(result.hits);
-  }
-
-  /// 横屏评论面板（Qt `NativeHudComments.cpp` 的 `commentsPanel(x, usable)`，
-  /// 唯一调用点 `Qt/src/NativeHudDetail.cpp:45-100`：x = width*0.56、
-  /// usable = width - x - 59，走 save/alpha/.../restore 自己管透明度）。
-  static void _paintCommentsPanel(
-    _HudSink sink,
-    BasicGlyphPorts ports,
-    PortraitCommentsModel model,
-    double width,
-    double height,
-    bool dark,
-    double scroll,
-  ) {
-    final double x = width * 0.56;
-    final double usable = width - x - 59;
-    // 评论态先把详情卡整块底色铺掉再画评论面板，否则文字与底下 TRACK RECORD 互相透叠。
-    // Qt 的卡片本就 return，我们是叠画，所以用不透明纸色。
-    final List<Object?> paper = dark
-        ? <Object?>[0.08, 0.095, 0.09, 1]
-        : <Object?>[0.973, 0.969, 0.933, 1];
-    sink.addDrawing(<List<Object?>>[
-      <Object?>['fill', paper, x - 24, 200, usable + 48, height - 200],
-    ], const <Map<String, Object?>>[]);
-    final comments_modal.CommentPanelDrawing drawing = comments_modal.paintCommentsPanel(
-      _commentPanelModel(model, x: x, width: usable, dark: dark),
-      _CommentPanelGlyphs(ports),
-      scroll: comments_modal.cmtClampPanelScroll(scroll, _commentsContentBottom),
-    );
-    _commentsContentBottom = drawing.contentBottom;
-    sink.addDrawing(drawing.commands, drawing.hits);
   }
 
   /// 上一帧评论内容的总高（Qt 成员 `commentsContentBottom`，每帧由面板回存，
@@ -2139,185 +2031,6 @@ class BasicHudFrame {
   /// 拖动起手必须从这个值接续，否则按住的第一帧会跳回 0。
   static double _portraitQueueScroll = 0;
 
-  /// 领域层的竖屏视图模型 → 横屏面板模型（字段一一同名，只是面板多了
-  /// x/width/dark 三个宿主上下文）。
-  static comments_modal.CommentPanelModel _commentPanelModel(
-    PortraitCommentsModel model, {
-    required double x,
-    required double width,
-    required bool dark,
-  }) {
-    return comments_modal.CommentPanelModel(
-      x: x,
-      width: width,
-      dark: dark,
-      status: model.status,
-      message: model.message,
-      sort: model.sort,
-      totalLabel: model.totalLabel,
-      hasMore: model.hasMore,
-      loadingMore: model.loadingMore,
-      sourceName: model.sourceName,
-      sourceLabel: model.sourceLabel,
-      providerId: model.providerId,
-      items: <comments_modal.CommentPanelItem>[
-        for (final PortraitCommentRow row in model.items)
-          comments_modal.CommentPanelItem(
-            id: row.id,
-            nickname: row.nickname,
-            content: row.content,
-            avatarKey: row.avatarKey,
-            timeLabel: row.timeLabel,
-            likedLabel: row.likedLabel,
-            replyCount: row.replyCount,
-            expanded: row.expanded,
-            inlineReplies: <comments_modal.CommentPanelReply>[
-              for (final PortraitCommentReply reply in row.inlineReplies)
-                _commentPanelReply(reply),
-            ],
-            replies: <comments_modal.CommentPanelReply>[
-              for (final PortraitCommentReply reply in row.replies) _commentPanelReply(reply),
-            ],
-            repliesExpanded: row.repliesExpanded,
-            repliesHasMore: row.repliesHasMore,
-            repliesLoading: row.repliesLoading,
-            repliesError: row.repliesError,
-          ),
-      ],
-    );
-  }
-
-  static comments_modal.CommentPanelReply _commentPanelReply(PortraitCommentReply reply) =>
-      comments_modal.CommentPanelReply(
-        id: reply.id,
-        nickname: reply.nickname,
-        content: reply.content,
-        replyTo: reply.replyTo,
-      );
-
-  /// 横屏 MV 弹层（Qt 移动端从不进 MV，几何按桌面 `MvWindow.qml` 的等价实现）。
-  static void _paintMvModal(
-    _HudSink sink,
-    BasicGlyphPorts ports,
-    MvPanelModel model,
-    double width,
-    double positionMs,
-    bool dark,
-  ) {
-    final ModalShellResult result = mv_modal.MvModal(
-      width: width,
-      dark: dark,
-      model: model,
-      position: positionMs,
-      pictureOffsetMs: positionMs.round(),
-    ).build(sink, ports);
-    sink.hits.addAll(result.hits);
-  }
-
-  /// 横屏检索弹层：面板外壳 + 检索条 + 分类/分组 tab + 结果行 + 页脚。
-  ///
-  /// 行来自 [BasicViewState.searchRows]（竖屏检索页同一份投影），因此横屏不再依赖
-  /// `basicLibraryItems` 的 lane 投影——远端检索时 lane 里没有命中行，这就是之前
-  /// 横屏检索列表恒空的原因。
-  static void _paintSearchModal(
-    _HudSink sink,
-    BasicGlyphPorts ports,
-    BasicViewState state,
-    double width,
-    bool dark,
-    double scroll,
-    bool localMusicEnabled,
-  ) {
-    final List<search_panel.SearchPanelRow> rows = _searchPanelRows(state);
-    final ModalShellResult result = search_panel.SearchPanel(
-      width: width,
-      dark: dark,
-      query: state.query,
-      searchKind: state.searchKind,
-      groupBy: state.searchGroup,
-      status: state.searchStatus,
-      total: state.searchTotal,
-      rows: rows,
-      localMusic: localMusicEnabled,
-      // Qt `NativeHudSearch.cpp:85-88`：只有结果里含曲目才画分组 tab。
-      hasSongs: state.searchRows.any((Map<String, Object?> item) =>
-          (item['kind'] ?? '').toString() == 'song'),
-      scroll: scroll,
-    ).build(sink, ports);
-    sink.hits.addAll(result.hits);
-  }
-
-  /// 横屏登录弹层（Qt `NativeHud::loginPanel`，`NativeHudLibrary.cpp:271-330`）。
-  static void _paintLoginModal(
-    _HudSink sink,
-    BasicGlyphPorts ports,
-    LoginState state,
-    List<ProviderLoginMethod> methods,
-    String providerName,
-    String scanHint,
-    String deviceNotice,
-    String cooldownLabel,
-    double width,
-    bool dark,
-  ) {
-    final login_modal.LoginModalFrame frame = login_modal.LoginModal(
-      textPort: ports,
-      stageWidth: width,
-      state: state,
-      text: <String, String>{
-        if (scanHint.isNotEmpty) 'scanHint': scanHint,
-        if (deviceNotice.isNotEmpty) 'deviceNotice': deviceNotice,
-      },
-      methods: methods,
-      cooldownLabel: cooldownLabel,
-      title: login_modal.loginModalTitle(providerName),
-      subtitle: login_modal.loginModalSubtitle(scanHint),
-      dark: dark,
-    ).build();
-    sink.commands.addAll(frame.commands);
-    sink.hits.addAll(frame.hits);
-  }
-
-  /// 横屏平台弹层（Qt `NativeHud::platformPanel`，`NativeHudModal.cpp:400-419`）。
-  static void _paintProviderModal(
-    _HudSink sink,
-    BasicGlyphPorts ports,
-    List<ProviderDescriptor> providers,
-    String providerId,
-    Map<String, ProviderAccount?> accounts,
-    double width,
-    bool dark,
-    bool localMusicEnabled,
-  ) {
-    final provider_modal.ProviderModalFrame frame = provider_modal.ProviderModal(
-      textPort: ports,
-      stageWidth: width,
-      dark: dark,
-      opacity: 1,
-      offset: 0,
-      currentProvider: providerId,
-      credentials: <String>{
-        for (final MapEntry<String, ProviderAccount?> entry in accounts.entries)
-          if (entry.value?.loggedIn ?? false) entry.key,
-      },
-      localMusicEnabled: localMusicEnabled,
-      entries: providers.isEmpty
-          ? null
-          : <provider_modal.ProviderModalEntry>[
-              for (final ProviderDescriptor descriptor in providers)
-                if (localMusicEnabled || descriptor.id != 'local')
-                  provider_modal.ProviderModalEntry(
-                    id: descriptor.id,
-                    name: descriptor.name,
-                    label: descriptor.label,
-                    detail: descriptor.detail,
-                  ),
-            ],
-    ).build();
-    sink.commands.addAll(frame.commands);
-    sink.hits.addAll(frame.hits);
-  }
-
   /// 竖屏序号（Qt 的 `pad()`：两位，超过 99 自然变三位）。
   static String _portraitStamp(int index, int total) {
     final String left = (index + 1).toString().padLeft(2, '0');
@@ -2370,20 +2083,21 @@ class BasicHudFrame {
   }
 
   static void _paintLibrary(
-    _HudSink sink,
-    BasicGlyphPorts ports,
-    BasicViewState state,
-    double width, {
-    required bool portrait,
+    BasicViewContext context,
+    BasicHudSink sink, {
     double? listPosition,
     bool trackListMode = true,
-    String providerId = sirenProvider,
-    String providerName = basicLibraryName,
-    bool isSirenProvider = true,
-    String accountUid = '',
-    bool localPlatform = false,
   }) {
-    final bool sirenPlatform = basicIsSirenPlatform(isSirenProvider, providerName);
+    final BasicGlyphPorts ports = context.ports;
+    final BasicViewState state = context.state;
+    final double width = context.width;
+    final bool portrait = context.portrait;
+    final String providerId = context.providerId;
+    final String providerName = context.providerName;
+    final String accountUid = context.accountUid;
+    final bool localPlatform = context.localPlatform;
+    final bool sirenPlatform =
+        basicIsSirenPlatform(context.isSirenProvider, context.providerName);
     // 横屏与竖屏共用同一份列表真值：[BasicViewState.currentLaneItems]。索引未就绪
     // 时它恒空，于是这一帧画「正在更新…」空态而不是上一代次的行。
     final List<BasicListItem> items = state.currentLaneItems;
@@ -2480,7 +2194,7 @@ class BasicHudFrame {
     // 「真实形式切换」。专辑/歌单等非曲目条目在 Qt 里本来就只走单条面板，
     // 曲目列照旧绘制，不因这个开关消失（否则专辑列会整块变空）。
     final bool singleItemForm = !trackListMode && items[selected].kind == 'song';
-    void drawList(_HudSink target) {
+    void drawList(BasicHudSink target) {
       ruler.HudTrackRuler(target, ports, dark: state.dark, glyphBounds: ports).archiveTrackList(
         x: basicNavigationLeft(width),
         width: width,
@@ -2603,6 +2317,7 @@ class BasicHudFrame {
     double x,
     double usable, {
     String providerId = sirenProvider,
+    int lyricsPrewarmedLines = -1,
   }) {
     final SirenSong? song = state.song;
     final BasicLyricsDocument document = BasicLyricsDocument(
@@ -2628,6 +2343,7 @@ class BasicHudFrame {
       provider: providerId,
       isLocal: false,
       dark: state.dark,
+      prewarmedLines: lyricsPrewarmedLines,
     );
   }
 
@@ -3374,6 +3090,51 @@ class _BasicHudSurfaceState extends State<BasicHudSurface>
   /// 上一页的相邻行任务排进封面队列。
   _PendingPrefetch? _pendingPrefetch;
 
+  /// 竖屏歌词折行预热：歌词数据一到就分片折好，用户进歌词页时首帧不必再付整篇成本。
+  ///
+  /// 只填折行缓存，绘制不依赖它；文档换歌/换页宽先取消旧任务，避免算过期歌词。
+  late final PortraitLyricsPrewarmDriver _lyricsPrewarm = PortraitLyricsPrewarmDriver(
+    metrics: () => basicPortraitMetrics(widget.ports),
+  );
+
+  /// 上一次已经画进画面的预热行数（`_handleLyricsFolded` 的节流门槛）。
+  ///
+  /// 换文档时进度倒退，门槛跟着归零（见 `_syncLyricsPrewarm` 收尾那段）。
+  int _lyricsFoldPainted = 0;
+
+  /// 横屏歌词面板（`paintLyricsPanel`）的整篇排版预热：与竖屏那条缓存无关，
+  /// 单独一套行级折行记忆，进歌词页前把整篇折好。
+  final lyrics.LyricsPanelPrewarmDriver _lyricsPanelPrewarm =
+      lyrics.LyricsPanelPrewarmDriver();
+
+  /// HUD 分层的 Picture 缓存槽：一帧的命令按 [BasicHudFrame.layers] 切成若干段，
+  /// 每段独占一个槽，段内容不变时直接复用上一帧录好的 Picture。
+  final List<HudLayerSlot> _layerSlots = <HudLayerSlot>[];
+
+  /// 绘制 HUD：命令按 [BasicHudFrame.layers] 分段，每段 Picture 单独缓存，
+  /// 内容没变的段不再 replay（文字轮廓是绘制成本的大头）。
+  Widget _hudPaint(BasicHudFrame frame, HudStage stage) {
+    return CustomPaint(
+      painter: HudStagePainter(
+        envelope: HudFrameEnvelope.decode(<String, Object?>{
+          'generation': frame.generation,
+          'frame': <String, Object?>{},
+          'commands': frame.commands,
+          'hits': <Object?>[for (final HudHit hit in frame.hits) hit.toJson()],
+          'state': <String, Object?>{},
+        }),
+        ports: HudPainterPorts(
+          text: widget.ports.draw,
+          path: widget.ports.pathFor,
+          image: widget.ports.imageFor,
+        ),
+        stage: stage,
+        layerSlots: _layerSlots,
+        rawCommands: frame.commands,
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -3383,6 +3144,13 @@ class _BasicHudSurfaceState extends State<BasicHudSurface>
     // 而空转 ticker。接上端口的当前帧时钟，保证同一时间基准。
     _animationTime = widget.ports.rollingText.time;
     _rollingTicker = createTicker(_onRollingTick);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 页宽/方向来自 InheritedWidget，initState 里还不能读。
+    _syncLyricsPrewarm();
   }
 
   @override
@@ -3414,6 +3182,78 @@ class _BasicHudSurfaceState extends State<BasicHudSurface>
       _scrollLastMotionMs = -1e100;
       _scrollLastDelta = 0;
     }
+    _syncLyricsPrewarm();
+  }
+
+  /// 歌词文档或页宽变了就重排预热任务；同一份歌词重复调用不新建任务。
+  ///
+  /// 触发点是「歌词到达」而不是「进入歌词页」：预热必须在用户点进去之前就排上，
+  /// 否则等于把卡顿挪到首帧。
+  ///
+  /// **进页后不 cancel，两个方向都一样**：首帧只精排「已折前缀 + 视口」，剩下的
+  /// 行要靠预热补完再重绘上来（竖屏走 `PortraitLyricsPrewarm.onFolded`，横屏走
+  /// `LyricsPanelPrewarm.onFolded`），提前取消等于把未排的行永远留成空白。
+  void _syncLyricsPrewarm() {
+    final StageGeometry geometry = widget.geometry ?? StageGeometryScope.of(context);
+    final HudStage stage = widget.stage ?? HudStageScope.of(context);
+    final List<BasicLyricLine> lines = widget.state.lyrics;
+    _lyricsPrewarm.onFolded = _handleLyricsFolded;
+    _lyricsPanelPrewarm.onFolded = _handleLyricsFolded;
+    if (lines.isEmpty) {
+      _lyricsPrewarm.cancel();
+      _lyricsPanelPrewarm.cancel();
+      _lyricsFoldPainted = 0;
+      return;
+    }
+    if (widget.geometry != null) {
+      // 横屏：宽度口径与 paintLyricsPanel 的调用点一致（本文件 `usable = width - x - 59`，
+      // x = width * 0.56），预热与绘制必须同源，否则喂进的是另一份布局。
+      final double usable = stage.width * 0.44 - 59;
+      _lyricsPrewarm.cancel();
+      _lyricsPanelPrewarm.sync(
+        source: lines,
+        document: () => BasicHudFrame._lyricsModel(widget.state, 0, usable).document,
+        glyphs: widget.ports,
+        width: usable,
+        lines: () => <lyrics.LyricsPanelPrewarmLine>[
+          for (final BasicLyricLine line in lines) (line.text, line.translation),
+        ],
+      );
+      // 换歌时进度会倒退（driver 已经 cancel 并重建）：重绘门槛跟着归零，否则新歌词
+      // 要折到旧进度才肯重绘。
+      if (_lyricsPanelPrewarm.foldedLines < _lyricsFoldPainted) {
+        _lyricsFoldPainted = _lyricsPanelPrewarm.foldedLines;
+      }
+      return;
+    }
+    _lyricsPanelPrewarm.cancel();
+    _lyricsPrewarm.sync(
+      source: lines,
+      gridWidth: portraitGridWidth(stage.width, stageScale: geometry.stageScale),
+      lines: () => <PortraitPrewarmLine>[
+        for (final BasicLyricLine line in lines) (line.text, line.translation),
+      ],
+    );
+    // 进度倒退说明换了文档（driver 已经 cancel 并重建了任务）：重绘门槛跟着归零，
+    // 否则新歌词要折到旧进度才肯重绘，中间那一段会一直是空白。
+    if (_lyricsPrewarm.foldedLines < _lyricsFoldPainted) {
+      _lyricsFoldPainted = _lyricsPrewarm.foldedLines;
+    }
+  }
+
+  /// 预热每折完一片回调一次：停在歌词页时要重绘，新排好的行才能补上来。
+  ///
+  /// 按 [portraitLyricsRepaintStep] 行一档节流；不在歌词页时直接跳过——进度不进
+  /// widget，绘制首帧自己会实时读 `foldedLines`，提前重绘没有意义。
+  void _handleLyricsFolded(int folded) {
+    if (!mounted || widget.state.phase != BasicPhase.lyrics) {
+      return;
+    }
+    if (folded - _lyricsFoldPainted < portraitLyricsRepaintStep) {
+      return;
+    }
+    _lyricsFoldPainted = folded;
+    setState(() {});
   }
 
   /// Tab Mode：翻转右栏形式。Qt 侧等价的守卫是 supportsTrackList()（当前条目
@@ -3457,6 +3297,13 @@ class _BasicHudSurfaceState extends State<BasicHudSurface>
     _modalVelocity = 0;
     _modalDragActive = false;
     _modalSamples.clear();
+    // 未完成的分片必须随组件一起收掉，否则 dispose 之后定时器还在折过期歌词。
+    _lyricsPrewarm.cancel();
+    _lyricsPanelPrewarm.cancel();
+    for (final HudLayerSlot slot in _layerSlots) {
+      slot.picture?.dispose();
+      slot.picture = null;
+    }
     super.dispose();
   }
 
@@ -3660,6 +3507,15 @@ class _BasicHudSurfaceState extends State<BasicHudSurface>
       savedShowArtists: widget.savedShowArtists,
       savedScroll: widget.savedScroll,
       lyricsScroll: widget.lyricsScroll,
+      // 歌词渐进排版进度：预热折到哪一行，绘制就精排到哪一行。竖屏读
+      // `PortraitLyricsPrewarm`，横屏读 `LyricsPanelPrewarm`——两个方向不会同时用，
+      // 由同一个参数穿到 `BasicHudFrame.build`，再按需分给页面/面板。
+      //
+      // 没有预热任务时给 -1（= 整篇精排）：`foldedLines` 的 0 在那种场景里不代表
+      // 「一行都没折好」，而是「根本没有任务」，拿它走窗口化只会把画面留成空白。
+      lyricsPrewarmedLines: portrait
+          ? (_lyricsPrewarm.job == null ? -1 : _lyricsPrewarm.foldedLines)
+          : (_lyricsPanelPrewarm.job == null ? -1 : _lyricsPanelPrewarm.foldedLines),
       discover: widget.discover,
       mv: widget.mv,
       mvPositionMs: widget.mvPositionMs,
@@ -3674,13 +3530,6 @@ class _BasicHudSurfaceState extends State<BasicHudSurface>
     // 共享滚动文字有字符槽还在 kReelDuration 内 -> 续帧；静止后停 ticker。
     // 松手惯性期间也必须续帧（同一个 ticker 兼职推进列表动量）。
     _scheduleRollingTicker(frame.animating || _scrollAnimating || _modalAnimating);
-    final HudFrameEnvelope envelope = HudFrameEnvelope.decode(<String, Object?>{
-      'generation': frame.generation,
-      'frame': <String, Object?>{},
-      'commands': frame.commands,
-      'hits': <Object?>[for (final HudHit hit in frame.hits) hit.toJson()],
-      'state': <String, Object?>{},
-    });
     final Rect? sceneRect = basicSceneStageRect(
       portrait: portrait,
       width: stage.width,
@@ -3934,17 +3783,7 @@ class _BasicHudSurfaceState extends State<BasicHudSurface>
       children: <Widget>[
         ?scene,
         Positioned.fill(
-          child: CustomPaint(
-            painter: HudStagePainter(
-              envelope: envelope,
-              ports: HudPainterPorts(
-                text: widget.ports.draw,
-                path: widget.ports.pathFor,
-                image: widget.ports.imageFor,
-              ),
-              stage: stage,
-            ),
-          ),
+          child: _hudPaint(frame, stage),
         ),
         Positioned.fill(
           // 唯一一条指针消费路径：外层 [QtSceneRawPointerLayer] 在 down 时用 HUD
@@ -5041,7 +4880,7 @@ const Set<String> _textFieldNames = <String>{
 };
 
 /// song_detail 的累加器按 Qt op 顺序把每条命令（本身是 List<Object?>）
-/// 追加进 List<Object?>，静态类型比 [_HudSink] 的命令表宽一层。
+/// 追加进 List<Object?>，静态类型比 [BasicHudSink] 的命令表宽一层。
 /// 这里按原序逐条还原成命令表：不改顺序、不去重、不丢项；
 /// 元素不是命令数组说明上游破坏契约，抛错而不是静默跳过。
 List<List<Object?>> _commandRows(List<Object?> commands) {
@@ -5089,201 +4928,3 @@ class _ScrollSample {
   final double value;
 }
 
-/// 横屏发现页弹层（Qt `NativeHudDiscover` + `NativeHudModal`）。
-///
-/// 只做两件事：全舞台遮罩（Qt `NativeHudModal.cpp:163` 非检索弹层先铺一层暗罩），
-/// 以及把 [BasicDiscoverSnapshot] 折成 [DiscoverModel] 交给 [DiscoverCard] 画。
-/// 面板内的几何、配色、截断、命中全部由 `discover_card.dart` 负责，本函数不复制。
-void _paintDiscoverPanel(
-  _HudSink sink,
-  BasicGlyphPorts ports,
-  double width,
-  double height,
-  bool dark,
-  BasicDiscoverSnapshot? snapshot,
-  double scroll, {
-  /// 相邻行预热方向（-1/0/1）；0 = 不动，不报任何 key。
-  int scrollDirection = 0,
-  /// 收集相邻行封面 key 的回调；null = 不预热。
-  void Function(String key)? onPrefetchImage,
-}) {
-  final BasicDiscoverSnapshot page = snapshot ?? BasicDiscoverSnapshot.empty;
-  final Rect bounds = discoverModalBounds(width);
-  // 遮罩：Qt 桌面端 0.42 黑，横屏点「发现音乐」后底下的资料库仍在原处。
-  hudFill(sink, const <Object?>[0.0, 0.0, 0.0, 0.42], 0, 0, width, height);
-  final int total = page.entries.length;
-  final DiscoverLayout geometry = DiscoverCard.layout(bounds, total);
-  final double offset = scroll.clamp(0.0, geometry.maximumScroll).toDouble();
-  final List<DiscoverEntry> entries = <DiscoverEntry>[];
-  for (final int index in DiscoverCard.visibleIndices(bounds, total, offset)) {
-    if (index < 0 || index >= total) {
-      continue;
-    }
-    final PortraitDiscoverEntry entry = page.entries[index];
-    entries.add(DiscoverEntry(
-      title: entry.title,
-      artist: entry.artist,
-      kind: entry.kind,
-      image: entry.image,
-      index: index,
-    ));
-  }
-  DiscoverCard.paint(
-    DiscoverModel(
-      bounds: bounds,
-      dark: dark,
-      tab: page.tab,
-      status: page.status,
-      loading: page.loadingMore,
-      more: page.more,
-      tabs: _discoverChoices(page.tabs),
-      tools: _discoverChoices(page.tools),
-      categories: _discoverChoices(page.categories),
-      entries: entries,
-      scroll: offset,
-      categoryPicker: page.categoryPicker,
-      loadedCount: total,
-    ),
-    _DiscoverCanvas(sink, ports, dark),
-  );
-  // 相邻行预热：横屏面板的分页几何（特殊卡 + 五列常规行）由 DiscoverCard 自己算，
-  // 这里只把「可见行之外的那一行」的封面 key 报给宿主，不画、不发命令。
-  if (scrollDirection != 0 && onPrefetchImage != null) {
-    final Set<String> seen = <String>{};
-    for (final int index
-        in DiscoverCard.adjacentIndices(bounds, total, offset, scrollDirection)) {
-      if (index < 0 || index >= total) {
-        continue;
-      }
-      final String key = page.entries[index].image;
-      if (key.isNotEmpty && seen.add(key)) {
-        onPrefetchImage(key);
-      }
-    }
-  }
-}
-
-List<DiscoverChoice> _discoverChoices(List<PortraitDiscoverChip> chips) {
-  return <DiscoverChoice>[
-    for (final PortraitDiscoverChip chip in chips)
-      DiscoverChoice(label: chip.label, action: chip.action, selected: chip.selected),
-  ];
-}
-
-/// 把 [DiscoverCanvas] 接到 HUD 命令流：所有几何原样落 op，命中原样落 hit，
-/// 所以绘制与点击共用同一份坐标（Qt 的 `NativeHud::fill/text/hit/op` 语义）。
-class _DiscoverCanvas implements DiscoverCanvas {
-  _DiscoverCanvas(this.sink, this.ports, this.dark);
-
-  final _HudSink sink;
-  final BasicGlyphPorts ports;
-  final bool dark;
-
-  List<Object?> _color(List<double> value) => <Object?>[for (final double v in value) v];
-
-  @override
-  void fill(double x, double y, double width, double height, List<double> color) =>
-      hudFill(sink, _color(color), x, y, width, height, dark: dark);
-
-  @override
-  void text(String value, double x, double y, double size, String weight, List<double> color) =>
-      hudText(sink, value, x, y, size, weight: weight, color: _color(color), dark: dark);
-
-  @override
-  String fit(String value, double size, double available, String weight) =>
-      ports.fit(value, size, available, weight);
-
-  @override
-  List<String> wrap(String value, double width, double size, String weight) =>
-      ports.wrap(value, width, size, weight);
-
-  @override
-  void hit(double x, double y, double width, double height, String action, String label) =>
-      hudHitRegion(sink, x, y, width, height, action, label);
-
-  @override
-  void image(String key, double x, double y, double width, double height) {
-    if (key.isEmpty) {
-      return;
-    }
-    sink.op(<Object?>['image', key, x, y, width, height]);
-  }
-
-  @override
-  void circle(double cx, double cy, double radius, List<double> color) =>
-      sink.op(<Object?>['ellipse', _color(color), cx - radius, cy - radius, radius * 2, radius * 2]);
-
-  @override
-  double measure(String value, double size, String weight) => ports.glyphWidth(value, size, weight);
-
-  @override
-  void command(List<Object?> command) => sink.op(command);
-}
-
-class _HudSink implements HudSurfaceSink {
-  final List<List<Object?>> commands = <List<Object?>>[];
-  final List<HudHit> hits = <HudHit>[];
-
-  @override
-  void op(List<Object?> command) => commands.add(command);
-
-  @override
-  void hit(HudHit hit) => hits.add(hit);
-
-  /// 把页面/播放条产出的命令与命中并入本帧；命中地图走协议解码。
-  void addDrawing(List<List<Object?>> drawn, List<Map<String, Object?>> rawHits) {
-    commands.addAll(drawn);
-    hits.addAll(decodeHudHits(rawHits).hits);
-  }
-
-  /// 竖屏重排：同一套 1080 设计的命令整体下移，命中同步平移，
-  /// 绘制与命中仍是同一份坐标（不各自推导）。
-  void shifted(double dx, double dy, void Function(_HudSink sink) draw) {
-    final _HudSink inner = _HudSink();
-    draw(inner);
-    if (inner.commands.isEmpty) {
-      return;
-    }
-    op(<Object?>['save']);
-    if (dx != 0 || dy != 0) {
-      op(<Object?>['translate', dx, dy]);
-    }
-    commands.addAll(inner.commands);
-    op(<Object?>['restore']);
-    for (final HudHit hit in inner.hits) {
-      hits.add(HudHit(
-        x: hit.x + dx,
-        y: hit.y + dy,
-        width: hit.width,
-        height: hit.height,
-        action: hit.action,
-        label: hit.label,
-        fixed: hit.fixed,
-      ));
-    }
-  }
-}
-
-/// `queue_modal.QueueModalGlyphs` 适配：队列卡片只量宽度（Qt Canvas::fit）。
-class _CommentPanelGlyphs implements comments_modal.CommentPanelGlyphs {
-  const _CommentPanelGlyphs(this.ports);
-
-  final BasicGlyphPorts ports;
-
-  @override
-  double width(String value, double size, String weight) => ports.width(value, size, weight);
-
-  @override
-  List<String> wrap(String value, double limit, double size, String weight) =>
-      ports.wrap(value, limit, size, weight);
-}
-
-class _QueueModalGlyphs implements queue_modal.QueueModalGlyphs {
-  const _QueueModalGlyphs(this.ports);
-
-  final BasicGlyphPorts ports;
-
-  @override
-  double width(String value, double size, String weight) =>
-      ports.width(value, size, weight);
-}

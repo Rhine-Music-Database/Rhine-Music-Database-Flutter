@@ -844,14 +844,20 @@ void main() {
       ));
       expect(_text(recorder, '＋').y, closeTo(414.0, _epsilon));
       expect(_text(recorder, '＋').size, 24.0);
-      final _TextRecord daily = _text(recorder, '每日推荐');
+      // 标签行里也有「每日推荐」；取卡片内那条（Qt :307 的 y=365 加 bounds.top 122 = 487）。
+      final _TextRecord daily = recorder.texts.firstWhere(
+          (_TextRecord record) => record.value == '每日推荐' && _eq(record.y, 487.0),
+          orElse: () => throw StateError('missing daily invite'));
       expect(daily.x, closeTo(1170.76, _epsilon));
       expect(daily.y, closeTo(487.0, _epsilon));
       expect(daily.size, 23.0);
       expect(daily.weight, 'demibold');
       expect(daily.color, _white);
       expect(_text(recorder, '进入推荐 ↗').y, closeTo(548.0, _epsilon));
-      final _HitRecord hit = _hitAction(recorder, 'discover:tab:daily');
+      // 标签按钮也发 discover:tab:daily；按卡片内容区的 y=352（QML bounds.top 122 + 230）取。
+      final _HitRecord hit = recorder.hits.firstWhere(
+          (_HitRecord record) => record.action == 'discover:tab:daily' && _eq(record.y, 352.0),
+          orElse: () => throw StateError('missing daily invite hit'));
       expect(hit.x, closeTo(1150.76, _epsilon));
       expect(hit.y, closeTo(352.0, _epsilon));
       expect(hit.width, closeTo(386.24, _epsilon));

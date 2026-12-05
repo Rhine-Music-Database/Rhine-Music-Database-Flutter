@@ -24,7 +24,7 @@ double landscapeStageScale(num logicalHeight) => logicalHeight / _stageHeight;
 double landscapeStageWidth(num logicalWidth, num scale) => logicalWidth / scale;
 double portraitStageScale(num logicalWidth) => logicalWidth / _stageHeight;
 double portraitStageHeight(num logicalHeight, num scale) => logicalHeight / scale;
-double physicalPerStage(num scale, num dpr) => scale * dpr;
+double physicalPerStage(num scale, num dpr) => (scale * dpr).toDouble();
 int portraitBandCount(num stageHeight) => (stageHeight / 1080.0).ceil();
 
 Map<String, dynamic> _loadFixture() {

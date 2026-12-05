@@ -43,8 +43,9 @@ class _Cancel implements Cancelable {
 class _Host implements LibraryHostPort {
   _Host({
     this.localEnabled = false,
-  }) : authenticated = false : @override
-  offline = false : saveCredentialError = '';
+    this.offline = false,
+  })  : authenticated = false,
+        saveCredentialError = '';
 
   @override
   final bool localEnabled;
@@ -640,7 +641,7 @@ void main() {
   });
 
   group('Qt MusicApi::safeFailure 白名单（MusicApi.cpp:26-58）', () {
-    test('字符串键只留白名单且必须匹配 ^[a-z.-]{1,80}$', () {
+    test('字符串键只留白名单且必须匹配 ^[a-z.-]{1,80}\$', () {
       final failure = MusicApiClient.safeFailure(<String, Object?>{
         'failureStage': 'request',
         'failureReason': 'Bad Thing',

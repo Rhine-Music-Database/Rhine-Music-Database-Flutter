@@ -411,14 +411,17 @@ String qtSceneLaneIdentity(List<BasicListItem> lane) {
 
 /// 场景的身份签名：决定 Qt 侧"这一份交互上下文"是否还是同一个。
 ///
-/// 只放**目录/集合身份**（页面、目录、专辑、列、搜索词、每列完整有序身份），不放滚动
-/// 位置、不放 cells 窗口、不放播放/音频状态：拖动/惯性/切歌本身就是合法变化，每帧换代次
-/// 会把它们全判成旧事件，惯性就被自己的代次切换掐死了。
+/// 只放**目录/集合身份**（页面、目录、专辑、搜索词、每列完整有序身份），不放滚动位置、
+/// 不放 cells 窗口、不放播放/音频状态：拖动/惯性/切歌本身就是合法变化，每帧换代次会把
+/// 它们全判成旧事件，惯性就被自己的代次切换掐死了。
+///
+/// **也不放 `state.selectedLane`**：切 tab 只是换一个窗口去看同样的五列，集合身份并没有
+/// 变。把它算进签名会让每次切 tab 都换代次，Qt 侧的准入计时被重置、已经热的封面被打回
+/// 待定，整屏先空再逐张补 —— "切 tab 卡一下、然后一片空白慢慢填"就是这么来的。当前是
+/// 第几列由快照自己的 `lane` 字段单独下发，不占身份。
 String qtSceneIdentitySignature(BasicViewState state) {
   final StringBuffer buffer = StringBuffer()
     ..write(state.phase.name)
-    ..write('|')
-    ..write(state.selectedLane)
     ..write('|')
     ..write(state.query.trim())
     ..write('|')
@@ -470,8 +473,6 @@ class QtSceneIdentityTracker {
   String signature(BasicViewState state) {
     final StringBuffer buffer = StringBuffer()
       ..write(state.phase.name)
-      ..write('|')
-      ..write(state.selectedLane)
       ..write('|')
       ..write(state.query.trim())
       ..write('|')

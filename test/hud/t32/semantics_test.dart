@@ -404,76 +404,86 @@ void main() {
 
   group('语义树 widget（只断言 finder 可定位，不遍历内部结构）', () {
     testWidgets('每个 hit 一个带 identifier 的节点，label 可被 bySemanticsLabel 命中', (WidgetTester tester) async {
+      // addTearDown 在 _endOfTestVerifications 之后才跑，SemanticsHandle 必须 try/finally 释放。
       final SemanticsHandle handle = tester.ensureSemantics();
-      addTearDown(handle.dispose);
-      final List<HudHit> hits = navHits();
-      await tester.pumpWidget(
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: RhineSemanticsLayer.fromHits(
-            layer: stageLayer(),
-            hits: hits,
-            child: const SizedBox.expand(),
+      try {
+        final List<HudHit> hits = navHits();
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: RhineSemanticsLayer.fromHits(
+              layer: stageLayer(),
+              hits: hits,
+              child: const SizedBox.expand(),
+            ),
           ),
-        ),
-      );
-      for (int i = 0; i < hits.length; i++) {
-        expect(find.bySemanticsIdentifier('hit:$i'), findsOneWidget);
+        );
+        for (int i = 0; i < hits.length; i++) {
+          expect(find.bySemanticsIdentifier('hit:$i'), findsOneWidget);
+        }
+        expect(find.bySemanticsLabel('发现音乐 ↗'), findsOneWidget);
+        expect(find.bySemanticsLabel('音乐检索  /'), findsOneWidget);
+      } finally {
+        handle.dispose();
       }
-      expect(find.bySemanticsLabel('发现音乐 ↗'), findsOneWidget);
-      expect(find.bySemanticsLabel('音乐检索  /'), findsOneWidget);
     });
 
     testWidgets('语义层不抢触摸：点击命中矩形不会触发 onActivate', (WidgetTester tester) async {
       final SemanticsHandle handle = tester.ensureSemantics();
-      addTearDown(handle.dispose);
-      final List<HudSemanticsNode> activated = <HudSemanticsNode>[];
-      final HudHit hit =
-          const HudHit(x: 100, y: 100, width: 200, height: 54, action: 'discover', label: '发现音乐 ↗');
-      await tester.pumpWidget(
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: RhineSemanticsLayer.fromHits(
-            layer: stageLayer(android: false),
-            hits: <HudHit>[hit],
-            onActivate: activated.add,
-            child: const SizedBox.expand(),
+      try {
+        final List<HudSemanticsNode> activated = <HudSemanticsNode>[];
+        final HudHit hit =
+            const HudHit(x: 100, y: 100, width: 200, height: 54, action: 'discover', label: '发现音乐 ↗');
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: RhineSemanticsLayer.fromHits(
+              layer: stageLayer(android: false),
+              hits: <HudHit>[hit],
+              onActivate: activated.add,
+              child: const SizedBox.expand(),
+            ),
           ),
-        ),
-      );
-      await tester.tapAt(const Offset(200, 127));
-      await tester.pump();
-      expect(activated, isEmpty);
+        );
+        await tester.tapAt(const Offset(200, 127));
+        await tester.pump();
+        expect(activated, isEmpty);
+      } finally {
+        handle.dispose();
+      }
     });
 
     testWidgets('includeTextFieldNodes 打开后才铺 text-field 节点', (WidgetTester tester) async {
       final SemanticsHandle handle = tester.ensureSemantics();
-      addTearDown(handle.dispose);
-      final HudSemanticsNode field = inputNodes(logic, searchState, accountLength: 0).single;
+      try {
+        final HudSemanticsNode field = inputNodes(logic, searchState, accountLength: 0).single;
 
-      await tester.pumpWidget(
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: RhineSemanticsLayer(
-            nodes: <HudSemanticsNode>[field],
-            child: const SizedBox.expand(),
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: RhineSemanticsLayer(
+              nodes: <HudSemanticsNode>[field],
+              child: const SizedBox.expand(),
+            ),
           ),
-        ),
-      );
-      expect(find.bySemanticsIdentifier('input:musicSearchInput'), findsNothing);
+        );
+        expect(find.bySemanticsIdentifier('input:musicSearchInput'), findsNothing);
 
-      await tester.pumpWidget(
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: RhineSemanticsLayer(
-            nodes: <HudSemanticsNode>[field],
-            includeTextFieldNodes: true,
-            child: const SizedBox.expand(),
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: RhineSemanticsLayer(
+              nodes: <HudSemanticsNode>[field],
+              includeTextFieldNodes: true,
+              child: const SizedBox.expand(),
+            ),
           ),
-        ),
-      );
-      expect(find.bySemanticsIdentifier('input:musicSearchInput'), findsOneWidget);
-      expect(find.bySemanticsLabel('搜索歌曲、歌手、专辑或歌单'), findsOneWidget);
+        );
+        expect(find.bySemanticsIdentifier('input:musicSearchInput'), findsOneWidget);
+        expect(find.bySemanticsLabel('搜索歌曲、歌手、专辑或歌单'), findsOneWidget);
+      } finally {
+        handle.dispose();
+      }
     });
   });
 

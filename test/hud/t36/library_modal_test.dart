@@ -277,7 +277,8 @@ void main() {
 
     test('savedScrollMaximum（NativeHudLibrary.cpp:252-254）', () {
       expect(LibraryGeometry.savedScrollMaximum(0), 0);
-      expect(LibraryGeometry.savedScrollMaximum(6.0), 0); // 432-430
+      // 6*72-430 = 2（Qt NativeHudLibrary.cpp:253-254 是 max(0, content - viewport)）。
+      expect(LibraryGeometry.savedScrollMaximum(6.0), 2); // 432-430
       expect(LibraryGeometry.savedScrollMaximum(10.0), 720 - 430);
     });
   });
@@ -531,7 +532,13 @@ void main() {
       expect(login.width, 300);
       expect(login.height, 44);
 
-      final HudTextCommand empty = textCommand(f.commands, '');
+      // 空文案会同时命中页脚等处的空标签：按字号 18（空态正文）唯一定位。
+      final List<HudTextCommand> empties = f.commands
+          .whereType<HudTextCommand>()
+          .where((HudTextCommand c) => c.value == '' && c.size == 18)
+          .toList();
+      expect(empties, hasLength(1), reason: '空态正文应恰好一条 18 号空文案');
+      final HudTextCommand empty = empties.single;
       expect(empty.y, closeTo(328 + 92, 1e-9));
       expect(empty.size, 18);
       expect(empty.weight, 'demibold');
@@ -579,9 +586,11 @@ void main() {
       expect(clip.rect.height, 430);
 
       // 2 行 * 72 = 144 < 430 → rail 不可见
+      // 3 宽的填充不止 rail：搜索框光标也是 3 宽，按 rail 的 x（1920-24）定位。
       final List<HudFillCommand> railFills = f.commands
           .whereType<HudFillCommand>()
-          .where((HudFillCommand c) => c.rect.width == 3)
+          .where((HudFillCommand c) =>
+              c.rect.width == 3 && c.rect.left >= 1920 - 24 - 1e-9)
           .toList();
       expect(railFills, hasLength(1)); // 只有 track
       final HudHit row0 = onlyHit(f.hits, 'music:row:0');
@@ -600,11 +609,11 @@ void main() {
       );
       expect(f.savedRowCount, 10);
       expect(f.savedScrollMaximum, closeTo(720 - 430, 1e-9));
+      // 同上一组：3 宽的光标不是 rail，按 x 过滤掉。
       final List<HudFillCommand> railFills = f.commands
           .whereType<HudFillCommand>()
           .where((HudFillCommand c) =>
-              c.rect.width == 3 ||
-              (c.rect.width == 3 && c.rect.height > 0))
+              c.rect.width == 3 && c.rect.left >= 1920 - 24 - 1e-9)
           .toList();
       expect(railFills, hasLength(2)); // track + thumb
       final HudFillCommand track = railFills.first;
@@ -954,6 +963,29 @@ void main() {
       }
     });
 
+    test('竖屏有行时命中不被裁剪切清空（回归）', () {
+      // 曾经写成 hits..clear()..addAll(LibrarySavedPanel._clipHits(hits, …))：
+      // 实参在 clear() 之后求值，等于拿空列表裁剪，竖屏有行时全部命中被清空。
+      const LibraryPortraitPanel portrait =
+          LibraryPortraitPanel(metrics: metrics);
+      final LibraryModalFrame f = portrait.build(
+        s: snapshot(
+          provider: 'qq',
+          activeGroup: 'g',
+          groupBy: 'artist',
+          rows: <LibraryRowRef>[songRow(0)],
+          laneHasSong: true,
+        ),
+        x: 0,
+        y: 0,
+        width: 400,
+        height: 800,
+      );
+      expect(f.hits, isNotEmpty);
+      expect(f.hitsFor('music:refresh-personal'), hasLength(1));
+      expect(f.hitsFor('music:collection:1'), hasLength(1));
+      expect(f.hitsFor('music:group-back'), hasLength(1));
+    });
     test('竖屏空集合给同语义登录入口', () {
       const LibraryPortraitPanel portrait =
           LibraryPortraitPanel(metrics: metrics);

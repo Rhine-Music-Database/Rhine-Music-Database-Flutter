@@ -792,7 +792,9 @@ void main() {
       expect(call(query: 'ab'), isFalse);
       expect(call(sourceLoading: true), isFalse);
       expect(call(hasMore: false), isFalse);
-      expect(call(rowCount: 0), isFalse);
+      // rowCount 不是守卫：Qt 只判 count <= m_searchAutoFillSize（NativeHudSearch.cpp:269-282），
+      // 新状态 autoFillSize=-1，count=0 仍通过并触发 loadMore，所以这里期望 true。
+      expect(call(rowCount: 0), isTrue);
     });
 
     test('接受时把 autoFillSize 更新为 rowCount', () {

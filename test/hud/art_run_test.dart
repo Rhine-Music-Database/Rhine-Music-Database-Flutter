@@ -158,7 +158,9 @@ void main() {
           color: const ui.Color(0xFF112233));
       final first = canvas.op(3)[2] as ui.Paint;
       final second = canvas.op(8)[2] as ui.Paint;
-      expect(first.color, const ui.Color(0xFF112233));
+      // 实测两边 ARGB 相同、colorSpace 同为 sRGB，但 Color.== 仍为 false（Paint.color 回读
+      // 走了不同的 double 构造路径），故按 ARGB 位比。
+      expect(first.color.toARGB32(), const ui.Color(0xFF112233).toARGB32());
       expect(identical(first, second), isTrue);
     });
 

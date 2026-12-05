@@ -979,8 +979,10 @@ void main() {
       );
       final List<List<Object?>> fills = commandsOf(drawing, 'fill');
       expect(fills.first, <Object?>['fill', paperDark, 0.0, 600.0, 1000.0, 96.0]);
-      expect(fills, contains(<Object?>['fill', lineDark, 0.0, 600.0, 1000.0, 3.0]));
-      expect(fills, contains(<Object?>['fill', amber, 0.0, 600.0, 500.0, 3.0]));
+      // contains() 在 Iterable 上走 List.contains（==，对 List 是同一性），
+      // 嵌套命令必须用 anyElement 才会按深度相等比较。
+      expect(fills, anyElement(<Object?>['fill', lineDark, 0.0, 600.0, 1000.0, 3.0]));
+      expect(fills, anyElement(<Object?>['fill', amber, 0.0, 600.0, 500.0, 3.0]));
       expect(indexOfCommand(drawing, <Object?>['fill', inkDark, 498.5, 596.0, 3.0, 11.0]),
           isNonNegative);
       expect(

@@ -197,6 +197,9 @@ class EmbeddedCellAdmission {
         // 一直醒着等：它们只能等窗口变化，调用方据此排除出唤醒/休眠判据。
         int starved = 0;
         quint64 generation = 0;
+        // 本帧是"整屏换代"（点 tab／翻页）而不是连续滚动：调用方据此让新一屏的内容
+        // 立刻出资源，不必再等滚动防抖。
+        bool swapped = false;
     };
 
     /** 与选中通道同一档延迟（Android 500ms、其它 100ms），可用环境变量压到 0 做排查。 */
@@ -236,6 +239,10 @@ class EmbeddedCellAdmission {
     }
     quint64 context() const {
         return m_context;
+    }
+    /// 最近一次 report 是不是"整屏换代"（点 tab／翻页），见 [Report::swapped]。
+    bool swapped() const {
+        return m_swapped;
     }
 
     bool isAdmitted(const QString &key) const {
@@ -302,6 +309,22 @@ class EmbeddedCellAdmission {
                 dropPending();
             }
         }
+        // 整屏换代判定：只看上一帧可见集合与本帧的交集。滚动时相邻帧大半 key 不变；
+        // 点 tab／翻页时整批 key 全换。换代的意图明确、内容会停留，不该按"快速滚动"
+        // 的门槛熬计时——否则每次切换都先空半秒再逐张补图。
+        // 真正的滚动（交集过半）门槛完全不变；隐藏恢复时上一帧为空，也不算换代。
+        int carried = 0;
+        const int previousVisible = m_visibleKeys.size();
+        for (const auto &key : visibleKeys) {
+            if (m_visibleKeys.contains(key)) {
+                ++carried;
+            }
+        }
+        m_swapped = previousVisible > 0 && carried * 2 < previousVisible;
+        result.swapped = m_swapped;
+        if (m_swapped) {
+            ++m_generation;
+        }
         m_visibleKeys.clear();
         QStringList ordered;
         ordered.reserve(visibleKeys.size());
@@ -343,11 +366,16 @@ class EmbeddedCellAdmission {
                 auto entry = m_entries.value(key);
                 if (entry.sinceMs < 0 || entry.sinceMs > nowMs) {
                     // 时钟回退（上下文重建）时同样重新起算，绝不用一个未来的起点。
-                    entry.sinceMs = nowMs;
+                    // 整屏换代（点 tab／翻页）：这批 key 是新一屏的内容，用户点了才会来，
+                    // 起点直接回退一个延迟让本帧就到期，不再等滚动防抖。真正的滚动里
+                    // 仍然从当前时刻起算，500ms 门槛一字不变。
+                    entry.sinceMs = m_swapped ? nowMs - m_delayMs : nowMs;
                     m_entries.insert(key, entry);
                     ++result.started;
-                    ++pending;
-                    continue;
+                    if (!m_swapped) {
+                        ++pending;
+                        continue;
+                    }
                 }
                 if (nowMs - entry.sinceMs >= m_delayMs) {
                     if (admit(key)) {
@@ -462,6 +490,7 @@ class EmbeddedCellAdmission {
     int m_maxPending = EmbeddedCellMaxPending;
     bool m_visible = true;
     bool m_scrolling = false;
+    bool m_swapped = false;
     quint64 m_generation = 1;
     quint64 m_context = 0;
     QHash<QString, Entry> m_entries;

@@ -16,7 +16,7 @@
 ///     `searchKindLabels / searchKindAction / searchActiveKind`（`NativeHudSearch.cpp:63-83`）；
 ///   - 分组 tab 的三个键 `none / artist / album` 与动作 `music:group:<下标>`
 ///     来自 `NativeHudSearch.cpp:85-113`（只有结果里含曲目时才出现）；
-///   - 结果行动作串由宿主投影好（`basic_hud.dart` 的 `_searchPanelRows`）：
+///   - 结果行动作串由宿主投影好（`lib/basic/pages/search_page.dart` 的 `searchPageRows`）：
 ///     曲目 `music:index:<i>` / `music:search-open:<i>`、专辑 / 歌手 / 歌单走各自的语义动作。
 ///
 /// 本文件只画、不解释状态：滚动位置由调用方传入，点击后的状态迁移全归宿主与 HUD 分派。

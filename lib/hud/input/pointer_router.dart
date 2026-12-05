@@ -332,6 +332,9 @@ class PointerRouter {
       _layer = PointerLayer.shield;
       if (!_shielded) {
         _shielded = true;
+        // 与 _leave/_cancel 同一面：forwards 只是报告，真正下发靠 ports.pointer。
+        ports.pointer(PointerPhase.cancel, 0, 0);
+        ports.pointer(PointerPhase.leave, 0, 0);
         return PointerOutcome(
             consumed: true, layer: PointerLayer.shield, forwards: _shield(flushed));
       }
@@ -404,6 +407,8 @@ class PointerRouter {
     // Overlay.qml:262 —— onReleased 无条件把 pressed 清掉（dragged 留到下一次 press 再归零）。
     _dragRouter.release(closing: searchScroll.closing);
     // Overlay.qml:134-137 —— 一次手势结束后允许下一次按入重新取消（触屏没有 hover 离开）。
+    // 已知偏差（不处理）：桌面 hover 在点击后会再发一对 cancel/leave——内容幂等、
+    // 目标状态已被前一对清空，且 Android 无 hover，不属于出包路径。
     _shielded = false;
 
     switch (layer) {
@@ -507,6 +512,9 @@ class PointerRouter {
       if (!_shielded) {
         _shielded = true;
         final flushed = flush();
+        // 同上：forwards 不变，端口补 cancel → leave 两条下发。
+        ports.pointer(PointerPhase.cancel, 0, 0);
+        ports.pointer(PointerPhase.leave, 0, 0);
         return PointerOutcome(
             consumed: true, layer: PointerLayer.shield, forwards: _shield(flushed));
       }

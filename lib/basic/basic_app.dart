@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 
+import '../data/storage/preference_store.dart' show PreferencePort;
 import '../domain/collection/local_collection_store.dart';
 import '../domain/mv/mv_controller.dart';
 import '../app/consent_gate.dart';
@@ -104,7 +105,6 @@ import '../provider/provider_gateway.dart'
         UnavailableProviderGateway;
 import '../provider/platform_switcher.dart' show PlatformSwitcher;
 import '../provider/plugin_bridge.dart';
-import '../provider/plugin_cookies.dart';
 import '../provider/plugin_gateway.dart';
 import '../provider/provider_service.dart';
 import '../provider/qt_plugin_descriptors.dart';
@@ -329,7 +329,7 @@ class _BasicAppState extends State<BasicApp> {
   /// 异步 `PreferencePort`（read/write/remove），而设置端口只按 `panel/` 前缀
   /// 直接落盘，所以要包一层把键拼成 `panel/collections/<provider>.json`。
   late final LocalCollectionStore _collections = LocalCollectionStore(
-    port: BasicPanelPreferencePort(_settingsStore.port, qualified: false),
+    port: _BasicSettingsPreferencePort(_settingsStore),
   );
 
   BasicHudResources? _resources;
@@ -796,7 +796,35 @@ class _BasicShellState extends State<_BasicShell>
   ///
   /// 只有 '' 与 'search'：登录表单 / 歌单表单 / 设置编辑在本预览里没有入口
   /// （账号三平台暂停、设置页未接入），不伪造第三态。
-  String _modal = '';
+  /// 当前弹层：`''` 表示没有弹层，其余是层名（`search` / `settings` / …）。
+  ///
+  /// 一律经 `_modal` 的 setter 写入：它在值真的变了时推进 [_modalGeneration]，
+  /// 所以「换层」和「换代」被绑成同一个动作，不可能再写漏（早期写法靠各调用点
+  /// 自己 `+= 1`，将来新增一处直接赋值就会静默失效）。
+  String _modalValue = '';
+
+  String get _modal => _modalValue;
+
+  set _modal(String modal) {
+    if (_modalValue == modal) {
+      return;
+    }
+    _modalValue = modal;
+    _modalGeneration += 1;
+  }
+
+  /// 弹层层世代：每次 `_modal` **真正换层**时自增。
+  ///
+  /// 用来给「异步完成后改弹层」的回调做归属校验：`openRemoteSong` 之类的动作中间
+  /// 有一次网络请求（`siren_controller.dart:2114`），等待期内用户可能关掉再重开
+  /// 同一个弹层。那时 `_modal` 的值会**重新变回**发起时的字符串，单看字符串分不出
+  /// 「还是原来那一层」还是「用户关掉后又开了一层」，迟到的回调就会把用户刚打开
+  /// 的页面收掉——现象是底栏跳回「资料库」（底栏高亮由 `_modal` 间接决定，
+  /// 见 `basic_hud.dart:1493/1576`）。
+  ///
+  /// 判据取世代而不是字符串：setter 只在「值真的变了」时自增，所以
+  /// 「世代相同」严格等价于「这期间一层都没换过」。
+  int _modalGeneration = 0;
 
   /// 资料库列表形式（Qt `NativeHud::trackListMode`）：Tab Mode 按钮与 Tab 键
   /// 共用这一份真值。surface 内部翻转后经 `onTrackListModeChanged` 回写；
@@ -1003,6 +1031,42 @@ class _BasicShellState extends State<_BasicShell>
   /// 顺序与 `ProviderAssetLoader.load` 一致：读 assets → `ProviderRegistry.load`。
   /// 失败不阻断启动：平台页退回空表（画空态），原因进动作槽。
   /// 读回持久化的插件会话 cookie（JSON 对象 `{name: value}`；坏数据当空）。
+  static Map<String, String> _decodePluginCookies(String raw) {
+    if (raw.isEmpty) {
+      return const <String, String>{};
+    }
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return <String, String>{
+          for (final MapEntry<Object?, Object?> entry in decoded.entries)
+            '${entry.key}': '${entry.value}',
+        };
+      }
+      if (decoded is List) {
+        // 兼容早期版本写下的 `Set-Cookie` 行数组：解析成 `name -> value`。
+        final Map<String, String> jar = <String, String>{};
+        for (final Object? line in decoded) {
+          final RegExpMatch? match = RegExp(r'^\s*([^=;]+)=([^;]*)')
+              .firstMatch('$line');
+          if (match == null) {
+            continue;
+          }
+          final String name = match.group(1)!.trim();
+          if ('$line'.toLowerCase().contains('max-age=0')) {
+            jar.remove(name);
+          } else {
+            jar[name] = match.group(2) ?? '';
+          }
+        }
+        return jar;
+      }
+    } on FormatException {
+      return const <String, String>{};
+    }
+    return const <String, String>{};
+  }
+
   Future<void> _loadProviders() async {
     try {
       // 平台来源有两类：内置 descriptor（assets 里的 siren.json）与插件
@@ -1116,7 +1180,7 @@ class _BasicShellState extends State<_BasicShell>
           return PluginGateway(
             descriptor: descriptor,
             bridge: _pluginBridge,
-            cookies: decodePluginCookies(
+            cookies: _decodePluginCookies(
               widget.playerPreferences.read(cookieKey),
             ),
             // 会话 cookie 落偏好：重启后 `account()` 仍能认出已登录（Qt 用钥匙串）。
@@ -3423,6 +3487,10 @@ class _BasicShellState extends State<_BasicShell>
       _setModal('settings');
       return;
     }
+    // 从这里开始要等设置写盘（`_settings.apply` 是异步的），期间用户可能已经关掉
+    // 设置面板去了别的层。下面凡是 await 之后改弹层的地方都先比世代（见
+    // _modalGeneration）：迟到的设置结果不该把用户当前页面换成风险窗、也不该收掉它。
+    final int appliedAt = _modalGeneration;
     final BasicSettingsApplyResult result = await _settings.apply(
       action,
       context: _settingsContext(),
@@ -3431,7 +3499,9 @@ class _BasicShellState extends State<_BasicShell>
       return;
     }
     if (result.requiresWarning) {
-      _setModal(DiscWarningModal.kind);
+      if (_modalGeneration == appliedAt) {
+        _setModal(DiscWarningModal.kind);
+      }
       return;
     }
     // 风险确认的**成功**分支：退回打开它的设置面板（关闭风险窗），让用户立刻看到
@@ -3449,7 +3519,9 @@ class _BasicShellState extends State<_BasicShell>
       // 先收掉设置面板：Qt 侧 replay 就是场景相位切换（NativeHudController.cpp:698
       // → `m_scene.mode("boot")`），面板留在最上层会把整页初始化盖住——用户看不到
       // "重新显示"发生，就会以为这一项还是没反应。
-      _setModal('');
+      if (_modalGeneration == appliedAt) {
+        _setModal('');
+      }
       _hudFocusNode.requestFocus();
       _replayStartup();
       return;
@@ -3992,6 +4064,9 @@ class _BasicShellState extends State<_BasicShell>
         _setNotice('歌单已不在当前结果里');
         return;
       }
+      // `enterRemotePlaylist` 同样要等插件返回（网络），等待期内的层切换受同一套
+      // 世代校验保护：迟到的歌单打开结果不许收掉用户此刻正开的页面。
+      final int openedAt = _modalGeneration;
       unawaited(() async {
         final String notice = await controller.enterRemotePlaylist(
           BasicLocalPlaylist(id: id, title: title, trackCount: trackCount),
@@ -3999,6 +4074,10 @@ class _BasicShellState extends State<_BasicShell>
         if (!mounted) return;
         // 打开成功时 controller 已经把 `directory` 建好，状态串是「已打开：<标题>」——
         // 那也是非空 notice，不能拿它当失败信号；只有真没进目录才留在检索页。
+        // 期间换过层就不再往下：成功不该收掉用户当前的层，失败提示也不该挂过去。
+        if (_modalGeneration != openedAt) {
+          return;
+        }
         if (controller.state.directory == null) {
           _setNotice(notice.isEmpty ? '歌单暂无可播放曲目' : notice);
           return;
@@ -4078,6 +4157,10 @@ class _BasicShellState extends State<_BasicShell>
         _setNotice('这首歌没有关联专辑');
         return;
       }
+      // `openAlbumInfo` 要向插件取专辑详情（网络），等待期内用户可能已经从详情页
+      // 退回或进了别的层。迟到回调只允许在自己发起时那一层还开着的情况下换页，
+      // 否则会把用户当前的页面强行换成专辑信息页。
+      final int openedAt = _modalGeneration;
       unawaited(
         controller
             .openAlbumInfo(
@@ -4088,6 +4171,10 @@ class _BasicShellState extends State<_BasicShell>
             )
             .then((_) {
               if (!mounted) {
+                return;
+              }
+              // 期间换过层：成功不该抢占用户当前页面，失败提示也不该挂过去。
+              if (_modalGeneration != openedAt) {
                 return;
               }
               if (controller.albumInfoActive) {
@@ -4504,6 +4591,7 @@ class _BasicShellState extends State<_BasicShell>
     // 开弹层时旧的动作反馈必须收起，否则「尚未接入」的提示会挂在搜索框上。
     // 资源失败横幅是另一槽（_resourceNotice），与弹层无关，不跟着清。
     setState(() {
+      // 换层即换代：`_modal` 的 setter 顺带推进 `_modalGeneration`。
       _modal = modal;
       // 换页/关弹层时歌词偏移浮层必须跟着收：它只属于歌词面板那一层，
       // 留在其它页面上会变成一个没有主人的浮块。
@@ -5165,9 +5253,19 @@ class _BasicShellState extends State<_BasicShell>
     if (action.startsWith(basicSearchOpenPrefix)) {
       final int index =
           int.tryParse(action.substring(basicSearchOpenPrefix.length)) ?? -1;
+      // `openRemoteSong` 中间要等插件返回播放地址（siren_controller.dart:2114），
+      // 等待期内用户可能关掉再重开检索页。迟到回调只允许收起自己发起时那一层，
+      // 否则会把用户回来之后打开的那一层一起收掉（底栏会跳回「资料库」）。
+      final int openedAt = _modalGeneration;
       unawaited(
         controller.openRemoteSong(index).then((String notice) {
           if (!mounted) {
+            return;
+          }
+          // 期间换过层：这一步已经不是用户眼前的动作了，成功和失败都不该落到他
+          // 现在的页面上——成功会收掉那一层（底栏跳回「资料库」），失败提示会挂
+          // 在别的页面顶部，看起来像新页面自己的错误。
+          if (_modalGeneration != openedAt) {
             return;
           }
           if (notice.isNotEmpty) {
@@ -5842,5 +5940,35 @@ class _PlaylistFormPortAdapter implements PlaylistFormPort {
     return ok
         ? PlaylistFormResult.accepted(verifiedTitle: name.trim())
         : PlaylistFormResult.rejected(status: status);
+  }
+}
+
+class _BasicSettingsPreferencePort implements PreferencePort {
+  _BasicSettingsPreferencePort(this._store);
+
+  final BasicSettingsStore _store;
+
+  static const String _prefix = 'panel/';
+
+  @override
+  Future<String?> read(String key) async {
+    final Map<String, String> all = await _store.port.readAll();
+    final String? value = all['$_prefix$key'];
+    return (value == null || value.isEmpty) ? null : value;
+  }
+
+  @override
+  Future<void> write(String key, String value) async {
+    // 收藏是整份 JSON，不在 `PreferenceStore` 的白名单里，会被静默丢弃；
+    // 这里直接落端口层，与 Qt 把收藏存成独立文件同构。
+    final bool written = await _store.port.write('$_prefix$key', value);
+    if (!written) {
+      throw StateError('settings write rejected: $_prefix$key');
+    }
+  }
+
+  @override
+  Future<void> remove(String key) async {
+    await _store.port.remove('$_prefix$key');
   }
 }

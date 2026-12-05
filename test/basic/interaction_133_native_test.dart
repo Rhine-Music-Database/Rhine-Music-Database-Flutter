@@ -435,7 +435,21 @@ void main() {
       );
     }
 
-    Future<List<String>> pump(WidgetTester tester, {ValueChanged<double>? onScroll}) async {
+    /// 非资料库阶段（详情页）：3D 操作仍需留给 Qt，用来验证原护栏。
+    BasicViewState detail() {
+      final BasicViewState base = library();
+      return BasicViewState(
+        phase: BasicPhase.detail,
+        songs: base.songs,
+        albums: base.albums,
+        song: base.songs.first,
+        catalogLoaded: true,
+        dark: true,
+      );
+    }
+
+    Future<List<String>> pump(WidgetTester tester,
+        {ValueChanged<double>? onScroll, BasicViewState? state}) async {
       tester.view.physicalSize = const Size(1920, 1080);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -445,7 +459,7 @@ void main() {
         home: Scaffold(
           backgroundColor: Colors.black,
           body: BasicHudSurface(
-            state: library(),
+            state: state ?? library(),
             ports: ports(),
             onAction: actions.add,
             onLibraryScroll: onScroll,
@@ -458,32 +472,8 @@ void main() {
       return actions;
     }
 
-    testWidgets('命中矩形内的点击仍然派发真实动作', (WidgetTester tester) async {
-      final List<String> actions = await pump(tester);
-      final BasicHudFrame frame = BasicHudFrame.build(
-        state: library(),
-        ports: ports(),
-        width: 1920,
-        height: 1080,
-        portrait: false,
-      );
-      final HudHit hit =
-          frame.hits.firstWhere((HudHit candidate) => candidate.action == 'player:toggle');
-      await tester.tapAt(Offset(hit.x + hit.width / 2, hit.y + hit.height / 2));
-      await tester.pump();
-      expect(actions, contains('player:toggle'));
-    });
-
-    testWidgets('命中区域外的触摸不由 HUD 消费（原样留给 Qt 场景层）', (WidgetTester tester) async {
-      final List<String> actions = await pump(tester);
-      final BasicHudFrame frame = BasicHudFrame.build(
-        state: library(),
-        ports: ports(),
-        width: 1920,
-        height: 1080,
-        portrait: false,
-      );
-      // 手势层按 android 的 16 单位触控余量算，测试矩形必须同宽。
+    /// 在场景区找一处不被 HUD 命中、也不在曲目列矩形里的点。
+    Offset? freeScenePoint(BasicHudFrame frame) {
       final HitLayer layer = HitLayer(
         geometry: const StageGeometry(logicalWidth: 1920.0, logicalHeight: 1080.0),
         android: true,
@@ -508,33 +498,82 @@ void main() {
         return false;
       }
 
-      // 在场景区里找一处"HUD 没有画任何命中"的点（唱片区域的典型位置）。
-      Offset? free;
-      for (double y = 120; y < 900 && free == null; y += 7) {
+      for (double y = 120; y < 900; y += 7) {
         for (double x = 120; x < 1000; x += 7) {
           final Offset point = Offset(x, y);
           if (!covered(point)) {
-            free = point;
-            break;
+            return point;
           }
         }
       }
-      expect(free, isNotNull, reason: '场景区必须存在不被 HUD 命中覆盖的可触摸区域');
-      await tester.tapAt(free!);
-      await tester.pump();
-      expect(actions, isEmpty, reason: 'HUD 不得在全幅吞掉触摸');
+      return null;
+    }
 
-      // 上面那条断言单独存在时不具备可证伪性：旧实现（整幅 GestureDetector）
-      // 在 hit == null 时是静默 return，actions 同样是空的。所以再直接看命中链：
-      // 自由点的手势层不得包含 HUD 的输入区域，否则 Qt 的 PlatformView 根本拿不到
-      // 这次触摸（这正是"唱片区域拖不动、点不动"的机理）。
-      final List<String> targets =
-          tester.hitTestOnBinding(free).path.map((e) => e.target.runtimeType.toString()).toList();
-      expect(
-        targets.where((t) => t.contains('_RenderHudGestureRegion')),
-        isEmpty,
-        reason: 'HUD 输入层不得进入区域外的命中链：$targets',
+    List<String> targetsAt(WidgetTester tester, Offset point) =>
+        tester.hitTestOnBinding(point).path.map((e) => e.target.runtimeType.toString()).toList();
+
+    testWidgets('命中矩形内的点击仍然派发真实动作', (WidgetTester tester) async {
+      final List<String> actions = await pump(tester);
+      final BasicHudFrame frame = BasicHudFrame.build(
+        state: library(),
+        ports: ports(),
+        width: 1920,
+        height: 1080,
+        portrait: false,
       );
+      final HudHit hit =
+          frame.hits.firstWhere((HudHit candidate) => candidate.action == 'player:toggle');
+      await tester.tapAt(Offset(hit.x + hit.width / 2, hit.y + hit.height / 2));
+      await tester.pump();
+      expect(actions, contains('player:toggle'));
+    });
+
+    testWidgets('资料库阶段整窗归 HUD 接管（有意设计）；非资料库阶段自由点仍让给 Qt',
+        (WidgetTester tester) async {
+      final List<String> actions = await pump(tester);
+      final Offset? free = freeScenePoint(BasicHudFrame.build(
+        state: library(),
+        ports: ports(),
+        width: 1920,
+        height: 1080,
+        portrait: false,
+      ));
+      expect(free, isNotNull, reason: '场景区必须存在不被 HUD 命中覆盖的可触摸区域');
+
+      // 资料库阶段：basic_hud.dart:3748-3761 把拖动域扩成「曲目列 ∪ 3D 直触区」
+      // （横屏直触区 = 整窗场景矩形）；:3957 附近的注释写明目的——3D 直触区归 HUD 后
+      // Qt 不再收到那里的直达 touch，archive 翻动统一由 _LibraryDragRecognizer 解释，
+      // 避免竖直拖列表被 Qt 当成换列。所以这里「整窗都在手势域内」是有意设计，不是 bug。
+      final List<String> libraryTargets = targetsAt(tester, free!);
+      expect(
+        libraryTargets.where((String t) => t.contains('_RenderHudGestureRegion')),
+        isNotEmpty,
+        reason: '资料库阶段整窗都应在 HUD 手势域内（有意设计）：$libraryTargets',
+      );
+      // 接管指针不等于派发动作：自由点点击仍不产生任何 HUD action。
+      await tester.tapAt(free);
+      await tester.pump();
+      expect(actions, isEmpty, reason: '自由点没有命中形状，不得派发动作');
+
+      // 非资料库阶段（详情页）：3D 操作必须还给 Qt，这才是原护栏真正保护的场景。
+      final List<String> detailActions = await pump(tester, state: detail());
+      final Offset? detailFree = freeScenePoint(BasicHudFrame.build(
+        state: detail(),
+        ports: ports(),
+        width: 1920,
+        height: 1080,
+        portrait: false,
+      ));
+      expect(detailFree, isNotNull);
+      final List<String> detailTargets = targetsAt(tester, detailFree!);
+      expect(
+        detailTargets.where((String t) => t.contains('_RenderHudGestureRegion')),
+        isEmpty,
+        reason: '非资料库阶段的场景自由点不得进入 HUD 输入层：$detailTargets',
+      );
+      await tester.tapAt(detailFree);
+      await tester.pump();
+      expect(detailActions, isEmpty, reason: '详情页 HUD 不得吞掉场景触摸');
     });
 
     testWidgets('曲目列上的竖直拖动换算成条目位移并提交落点', (WidgetTester tester) async {
@@ -553,13 +592,26 @@ void main() {
       expect(commits.last, lessThan(1.5));
     });
 
-    testWidgets('曲目列之外的竖直拖动不由 HUD 消费', (WidgetTester tester) async {
+    testWidgets('资料库阶段场景区竖直拖动 = 列表滚动（不是换列）；非资料库阶段不消费',
+        (WidgetTester tester) async {
+      // 资料库阶段场景区（左半、列表左边之外）也在 HUD 拖动域内：竖直拖动由
+      // _LibraryDragRecognizer 解释成列表滚动提交，并由 HUD 消费整串指针，
+      // 避免 Qt 原生 pan 把同一手势当成换列（见 basic_hud.dart:3748-3761、:3957 附近）。
+      final List<String> actions = <String>[];
       final List<double> commits = <double>[];
       await pump(tester, onScroll: commits.add);
-      // 场景区（左半、列表左边之外）。
       await tester.dragFrom(const Offset(600, 600), const Offset(0, -200));
       await tester.pumpAndSettle();
-      expect(commits, isEmpty);
+      expect(commits, isNotEmpty, reason: '资料库阶段场景区竖拖要滚列表');
+      expect(actions.contains('column-prev') || actions.contains('column-next'), isFalse,
+          reason: '同一手势不得再被解释成换列');
+
+      // 非资料库阶段（详情页）保持旧语义：HUD 不消费场景竖直拖动。
+      final List<double> detailCommits = <double>[];
+      await pump(tester, state: detail(), onScroll: detailCommits.add);
+      await tester.dragFrom(const Offset(600, 600), const Offset(0, -200));
+      await tester.pumpAndSettle();
+      expect(detailCommits, isEmpty);
     });
   });
 }

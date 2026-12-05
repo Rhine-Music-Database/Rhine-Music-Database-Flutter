@@ -12,7 +12,8 @@ import 'dart:ui' show Rect;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rhine_music_database/hud/modals/search_modal.dart';
-import 'package:rhine_music_database/hud/modals/search_results.dart';
+import 'package:rhine_music_database/hud/modals/search_results.dart'
+    hide kSearchTitleX, kSearchActionWidth;
 
 void main() {
   group('frozen cross-module constants (search_results.dart, W2 owned)', () {

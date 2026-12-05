@@ -369,6 +369,9 @@ class Engine : public QObject {
     qint64 m_embeddedCellScrollingUntilMs = 0;
     int m_embeddedCellAdmitted = 0;
     int m_embeddedCellPending = 0;
+    // 最近一次准入上报是不是"整屏换代"（点 tab／翻页）：渲染侧据此在换代后立刻给
+    // 视野内其它唱片补标签，而不是等当前焦点熬过准入延迟。见 EmbeddedCellResources.h。
+    bool m_embeddedCellSwapped = false;
     // 其中到期却因为名额被可见格占满而进不来的那些：它们只能等窗口变化，
     // 不该让引擎为它们一直醒着（否则归档页永远睡不着）。
     int m_embeddedCellStarved = 0;

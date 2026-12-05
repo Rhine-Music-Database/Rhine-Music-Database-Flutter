@@ -343,7 +343,12 @@ void main() {
         const PointerForward(PointerPhase.move, 130, 80),
         const PointerForward(PointerPhase.up, 130, 80),
       ]);
-      expect(ports.pointers, out.forwards);
+      // 端口是跨调用累计的记录（这里含之前的 pointerdown），本断言只关心本次调用
+      // 产生的尾巴；out.forwards 是单次调用的结果。
+      expect(
+        ports.pointers.sublist(ports.pointers.length - out.forwards.length),
+        out.forwards,
+      );
     });
 
     test('cancel 前同样先 flush', () {
@@ -761,7 +766,15 @@ void main() {
       expect(out.y, 100.0);
       expect(out.pixelDeltaY, -12.0);
       expect(out.angleDeltaY, -1.0);
-      expect(ports.forwards, <WheelForward>[out]);
+      // 端口只传 x/y/两条 delta（wheel_router.dart:205-208），surface 由 router 自己带在
+      // 返回值上；桩统一记 'raw'，所以逐字段比，不整体比对象。
+      expect(ports.forwards, hasLength(1));
+      final WheelForward forwarded = ports.forwards.single;
+      expect(forwarded.surface, 'raw');
+      expect(forwarded.x, out.x);
+      expect(forwarded.y, out.y);
+      expect(forwarded.pixelDeltaY, out.pixelDeltaY);
+      expect(forwarded.angleDeltaY, out.angleDeltaY);
     });
 
     test('hit delegate 路径：mapToItem(inputLayer) 再除 stageScale', () {

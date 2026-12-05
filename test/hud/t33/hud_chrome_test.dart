@@ -52,7 +52,9 @@ void main() {
     expect(HudChrome.stageHeight, 1080);
     expect(HudChrome.maskClipHeight, 984);
     expect(HudChrome.archiveMaskFadeWidth, 300);
-    expect(HudChrome.defaultArchiveMaskStrength, 50);
+    // 本项目出厂关闭遮罩：lib/hud/pages/chrome.dart:127 是 0（原生 Qt 默认 50，
+    // 见 lib/hud/modals/settings_modal.dart:2716-2718 的说明）。
+    expect(HudChrome.defaultArchiveMaskStrength, 0);
   });
 
   test('archiveMask: save/clip/right-mask/restore, FadeWidth 300, height 984, opacity strength/100', () {
@@ -198,7 +200,8 @@ void main() {
     expect(texts.where((HudWireCommand c) => c[3] == 132).length, 4);
     expect(texts.last[1], 'POWERED BY RHINE LAB');
     expect(texts.last[3], 967);
-    final int searchAt = s.ops.indexWhere((HudWireCommand c) => c[1] == '音乐检索  /');
+    // 'save' / 'restore' 是单字段命令，先按 c[0] 过滤再取 c[1]，否则越界。
+    final int searchAt = s.ops.indexWhere((HudWireCommand c) => c[0] == 'text' && c[1] == '音乐检索  /');
     final int footerSwatch = s.ops.indexWhere((HudWireCommand c) => c[0] == 'fill' && c[4] == 5 && c[5] == 5);
     expect(footerSwatch, greaterThan(searchAt));
   });

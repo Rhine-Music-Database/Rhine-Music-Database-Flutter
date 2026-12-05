@@ -493,9 +493,13 @@ void main() {
       expect(motion.duration, 0.2);
       expect(motion.finished, isFalse);
 
-      motion.sample(0.35);
-      expect(motion.opacity, 0);
-      expect(motion.offset, 8);
+      // 0.35 是 0.15 + 0.2 的二进制近似（实际 0.19999999999999998），进度仍 <1，
+      // 和 Qt 一样不会把 duration 归零；取 0.36 才是真正的末端。
+      motion.sample(0.36);
+      // 曲线末端留浮点残差（实测 2.55e-15），不是可见不透明度。
+      expect(motion.opacity, closeTo(0, 1e-9));
+      // 曲线末端同样只剩 double 末位（实测 7.99999999999998），不是逻辑差异。
+      expect(motion.offset, closeTo(8, 1e-9));
       expect(motion.finished, isTrue);
     });
 
@@ -652,8 +656,11 @@ void main() {
       final ModalShellResult b = modal.build(second, const _Metrics());
       expect(second.commands, first.commands);
       expect(b.hits.length, a.hits.length);
-      expect(a.bounds.left, 50);
-      expect(a.bounds.width, 1100);
+      // detail-sort 不是居中 1260 弹层，走 Qt NativeHud.cpp:143 的小矩形：
+      // containerLayout(1200) => sidebar clamp(1200*0.23-40=236 → 250)、x=40+250+36=326，
+      // 再加 leftShift 195 = 521；宽高是固定 240/184（:59-62），与舞台宽无关。
+      expect(a.bounds.left, 521);
+      expect(a.bounds.width, 240);
     });
   });
 
@@ -955,10 +962,16 @@ void main() {
       expect(_texts(frame.commands), contains('QQ MUSIC / ACTIVE'));
       expect(_texts(frame.commands), isNot(contains('NETEASE / ACTIVE')));
       final List<List<Object?>> fills = _ofType(frame.commands, 'fill');
-      // fills: scrim, panel, card1..card5, selected bar, login tint.
-      expect(fills[2][1], <Object?>[0.44, 0.49, 0.36, 0.09]);
+      // fills 顺序是 scrim、panel、关闭按钮 tint(167x54)、card1..card5、选中条、登录 tint，
+      // 所以只能按卡片矩形（y=380 高 190）取，不能按固定下标。
+      final List<List<Object?>> cards = fills
+          .where((List<Object?> command) =>
+              command[3] == 380.0 && command[5] == 190.0 && command[4] != 3.0)
+          .toList();
+      expect(cards.length, 5);
+      expect(cards[0][1], <Object?>[0.44, 0.49, 0.36, 0.09]);
       // Qt NativeHudModal.cpp:267-268: light selected alpha is 0.23.
-      expect(fills[4][1], <Object?>[0.44, 0.49, 0.36, 0.23]);
+      expect(cards[2][1], <Object?>[0.44, 0.49, 0.36, 0.23]);
       final List<Object?> bar = fills.firstWhere(
         (List<Object?> command) =>
             command[4] == 3 && command[5] == 190,
@@ -1036,8 +1049,13 @@ void main() {
       expect(frame.commands[2][1],
           <Object?>[17 / 255, 24 / 255, 27 / 255, 0.6]);
       final List<List<Object?>> fills = _ofType(frame.commands, 'fill');
-      expect(fills[2][1], <Object?>[0.55, 0.59, 0.46, 0.12]);
-      expect(fills[4][1], <Object?>[0.55, 0.59, 0.46, 0.3]);
+      final List<List<Object?>> cards = fills
+          .where((List<Object?> command) =>
+              command[3] == 380.0 && command[5] == 190.0 && command[4] != 3.0)
+          .toList();
+      expect(cards.length, 5);
+      expect(cards[0][1], <Object?>[0.55, 0.59, 0.46, 0.12]);
+      expect(cards[2][1], <Object?>[0.55, 0.59, 0.46, 0.3]);
       expect(_texts(frame.commands), contains('QQ MUSIC / ACTIVE'));
     });
   });

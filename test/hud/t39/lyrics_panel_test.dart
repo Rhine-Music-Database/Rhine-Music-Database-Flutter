@@ -572,7 +572,7 @@ void main() {
       expect(texts[4][5], 'regular');
       expect(alphaOf(texts[4]), 0.65);
       // 译文 y = 行 y + textRows*47。
-      expect(texts[4][3], texts[3][3] + 47);
+      expect(texts[4][3], (texts[3][3]! as double) + 47);
       expect(texts[5][1], 'b');
       expect(alphaOf(texts[5]), closeTo(0.28, 1e-12));
       expect(alphaOf(texts[6]), closeTo(0.28 * 0.65, 1e-12));
@@ -1210,7 +1210,10 @@ void main() {
           .curve(from: 0, target: 100, velocity: cap, start: 0, duration: duration);
       for (int i = 0; i <= 48; i++) {
         expect(huge.points[i], closeTo(atCap.points[i], 1e-9));
-        expect(huge.points[i], closeTo(pointOf(0, 100, cap, duration, i), 1e-9));
+        // i == 48 是硬落 target（见上一条用例），不走公式，与 pointOf 必然差一个尾项。
+        if (i < 48) {
+          expect(huge.points[i], closeTo(pointOf(0, 100, cap, duration, i), 1e-9));
+        }
       }
       final ReelCurve belowCap = const ReelMotion()
           .curve(from: 0, target: 100, velocity: -1e9, start: 0, duration: duration);

@@ -124,8 +124,14 @@ String _fieldText(WidgetTester tester) {
   return field.controller.text;
 }
 
-void main() {
-  group('逐字常量（禁止同义改写）', () {
+/// 宿主是 1920×1080：默认 800×600 测试视口下右侧控件落在视口外，tap 会打空气。
+void _fullViewport(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1920, 1080);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+void main() {  group('逐字常量（禁止同义改写）', () {
     test('action / 文案 / 上限逐字对齐 Qt 源', () {
       expect(PlaylistFormSpec.modalKind, 'playlist-form');
       expect(PlaylistFormKind.create.wire, 'create');
@@ -418,6 +424,7 @@ void main() {
     });
 
     testWidgets('空名提交：不调用端口，回显 1–100 文案，浮层不关闭', (WidgetTester tester) async {
+      _fullViewport(tester);
       final _FakePort port = _FakePort();
       int closed = 0;
       await tester.pumpWidget(_harness(
@@ -433,6 +440,7 @@ void main() {
     });
 
     testWidgets('纯空白名提交：同样被校验拦下', (WidgetTester tester) async {
+      _fullViewport(tester);
       final _FakePort port = _FakePort();
       await tester.pumpWidget(_harness(
         view: const PlaylistFormView(formKind: PlaylistFormKind.create, provider: 'netease'),
@@ -477,6 +485,7 @@ void main() {
     testWidgets('create 成功：端口收到 trimmed 名，表格 upsert + syncTotals，onCommitted 与关闭', (
       WidgetTester tester,
     ) async {
+      _fullViewport(tester);
       final _FakePort port = _FakePort(
         createResult: const PlaylistFormResult.accepted(
           row: PlaylistFormRow(id: 'p1', title: '我的歌单', creatorId: 'u1'),
@@ -506,6 +515,7 @@ void main() {
     });
 
     testWidgets('rename 成功：端口收到 formPID，表格按 verifiedTitle 改名', (WidgetTester tester) async {
+      _fullViewport(tester);
       final _FakePort port = _FakePort(
         renameResult: const PlaylistFormResult.accepted(verifiedTitle: '新名字'),
       );
@@ -536,6 +546,7 @@ void main() {
     testWidgets('siren 分支：走本地集合重载 + syncTotals，不做 upsert（MusicMutation.cpp:432/441）', (
       WidgetTester tester,
     ) async {
+      _fullViewport(tester);
       final _FakePort port = _FakePort(
         createResult: const PlaylistFormResult.accepted(
           row: PlaylistFormRow(id: 'l1', title: '本地歌单', creatorId: 'local', provider: 'siren'),
@@ -554,6 +565,7 @@ void main() {
     });
 
     testWidgets('失败回显模型原文，表格不动、浮层不关', (WidgetTester tester) async {
+      _fullViewport(tester);
       final _FakePort port = _FakePort(
         renameResult: const PlaylistFormResult.rejected(status: '只能编辑自己创建的歌单'),
       );
@@ -581,6 +593,7 @@ void main() {
     testWidgets('writeLoading：门在端口，层仍调用端口并回显 Qt 状态', (
       WidgetTester tester,
     ) async {
+      _fullViewport(tester);
       final _FakePort port = _FakePort(
         createResult: const PlaylistFormResult.rejected(
           status: PlaylistFormSpec.statusQqFeatureClosed,
@@ -608,6 +621,7 @@ void main() {
     testWidgets('writeLoading + siren create：siren 分支先于远端门，仍创建成功', (
       WidgetTester tester,
     ) async {
+      _fullViewport(tester);
       final _FakePort port = _FakePort(
         createResult: const PlaylistFormResult.accepted(
           row: PlaylistFormRow(id: 'l1', title: '本地歌单', creatorId: 'local', provider: 'siren'),
@@ -637,6 +651,7 @@ void main() {
     testWidgets('writeLoading + 非 owner rename：所有权门先于远端门，回显 Qt 文案', (
       WidgetTester tester,
     ) async {
+      _fullViewport(tester);
       final _FakePort port = _FakePort(
         renameResult: const PlaylistFormResult.rejected(
           status: PlaylistFormSpec.statusRenameNotOwned,
@@ -666,6 +681,7 @@ void main() {
     });
 
     testWidgets('在飞期间重复提交被吞（只发一次）', (WidgetTester tester) async {
+      _fullViewport(tester);
       final _FakePort port = _FakePort();
       final Completer<PlaylistFormResult> pending = Completer<PlaylistFormResult>();
       port.pending = pending;

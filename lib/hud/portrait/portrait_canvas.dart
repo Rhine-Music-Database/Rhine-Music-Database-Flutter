@@ -23,11 +23,22 @@ const double portraitFooterBarHeight = 110;
 /// 注入而不是自己量：HUD 的文字宽度必须与绘制用同一套字形，
 /// 否则折行/截断/居中会和实际像素错开（Qt/src/ResponsiveHudCanvas.cpp:83-101）。
 class PortraitMetrics {
-  const PortraitMetrics({required this.width, required this.wrap, required this.bounds});
+  const PortraitMetrics({
+    required this.width,
+    required this.wrap,
+    required this.bounds,
+    this.owner,
+  });
 
   final double Function(String value, double size, String weight) width;
   final List<String> Function(String value, double width, double size, String weight) wrap;
   final PortraitGlyphBounds Function(String value, double size, String weight) bounds;
+
+  /// 折行缓存的身份：同一套字形端口必须是同一个值。
+  ///
+  /// 生产路径每次重建都会用 [basicPortraitMetrics] 现造一份闭包，闭包身份每次
+  /// 都不同，拿它当键等于缓存永远不命中；这里由构造方传入底层字形端口。
+  final Object? owner;
 }
 
 /// `Glyphs::bounds` 的返回值（Qt 的 x/y 是相对基线的墨迹原点）。
@@ -164,7 +175,7 @@ class PortraitCanvas {
   }
 
   List<String> wrap(String v, double width, double size, [String weight = 'regular']) =>
-      _metrics.wrap(v, width, size, weight);
+      _memoWrap(_metrics, v, width, size, weight);
 
   double measure(String v, double size, [String weight = 'regular']) =>
       _metrics.width(v, size, weight);
@@ -175,7 +186,7 @@ class PortraitCanvas {
   /// [`_metrics.wrap`]，所以这里与它同源，不会出现「估的高度和画出来的不一样」。
   int wrappedLines(String v, double width, double size,
       [String weight = 'regular']) =>
-      _metrics.wrap(v, width, size, weight).length;
+      wrap(v, width, size, weight).length;
 
   double paragraph(
     String v,
@@ -469,6 +480,49 @@ class PortraitCanvas {
     commands.add(<Object?>['restore']);
     _scaled = false;
   }
+}
+
+/// 折行结果记忆：同一套字形、同一段文字、同一宽度只量一次。
+///
+/// 竖屏歌词页每次重建都会把整首歌词逐行折一遍（修复前 60 行约 40 ms，见
+/// test/perf/hud_frame_baseline_test.dart），而折行只取决于这套字形与这四个入参。
+final Map<(int, String, double, double, String), List<String>> _wrapMemo =
+    <(int, String, double, double, String), List<String>>{};
+const int _wrapMemoLimit = 8192;
+
+/// identityHashCode 不保证唯一、对象回收后还可能复用：撞上旧键就会画出别人的
+/// 折行结果。Expando 只认活对象，且不强持 owner，不会把字形资源永久留活。
+final Expando<int> _wrapOwnerIds = Expando<int>('portrait-wrap-owner');
+int _wrapOwnerCount = 0;
+
+int _wrapOwnerId(Object owner) => _wrapOwnerIds[owner] ??= ++_wrapOwnerCount;
+
+List<String> _memoWrap(
+  PortraitMetrics metrics,
+  String value,
+  double width,
+  double size,
+  String weight,
+) {
+  final (int, String, double, double, String) key = (
+    _wrapOwnerId(metrics.owner ?? metrics),
+    value,
+    width,
+    size,
+    weight,
+  );
+  final List<String>? hit = _wrapMemo[key];
+  if (hit != null) {
+    return hit;
+  }
+  final List<String> wrapped = List<String>.unmodifiable(
+    metrics.wrap(value, width, size, weight),
+  );
+  if (_wrapMemo.length >= _wrapMemoLimit) {
+    _wrapMemo.remove(_wrapMemo.keys.first);
+  }
+  _wrapMemo[key] = wrapped;
+  return wrapped;
 }
 
 Rect _intersect(Rect a, Rect b) {

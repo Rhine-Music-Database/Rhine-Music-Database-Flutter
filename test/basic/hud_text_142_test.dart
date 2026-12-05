@@ -136,9 +136,9 @@ BasicHudFrame _settle(BasicGlyphPorts ports, BasicViewState state, {double? list
   BasicHudFrame.build(
     state: state,
     ports: ports,
-    width: 1080,
-    height: 1920,
-    portrait: true,
+    width: 1920,
+    height: 1080,
+    portrait: false,
     listPosition: listPosition,
     animationTime: 0,
     animateText: true,
@@ -146,9 +146,9 @@ BasicHudFrame _settle(BasicGlyphPorts ports, BasicViewState state, {double? list
   return BasicHudFrame.build(
     state: state,
     ports: ports,
-    width: 1080,
-    height: 1920,
-    portrait: true,
+    width: 1920,
+    height: 1080,
+    portrait: false,
     listPosition: listPosition,
     animationTime: 1.2,
     animateText: true,
@@ -182,9 +182,9 @@ void main() {
       final BasicHudFrame frame = BasicHudFrame.build(
         state: _library(),
         ports: ports,
-        width: 1080,
-        height: 1920,
-        portrait: true,
+        width: 1920,
+        height: 1080,
+        portrait: false,
         animationTime: 0,
         animateText: true,
       );
@@ -208,9 +208,9 @@ void main() {
       final BasicHudFrame atZero = BasicHudFrame.build(
         state: _library(),
         ports: ports,
-        width: 1080,
-        height: 1920,
-        portrait: true,
+        width: 1920,
+        height: 1080,
+        portrait: false,
         animationTime: 0,
         animateText: true,
       );
@@ -221,9 +221,9 @@ void main() {
       final BasicHudFrame numberMid = BasicHudFrame.build(
         state: _library(selected: 1),
         ports: ports,
-        width: 1080,
-        height: 1920,
-        portrait: true,
+        width: 1920,
+        height: 1080,
+        portrait: false,
         animationTime: 0.2,
         animateText: true,
       );
@@ -243,9 +243,9 @@ void main() {
       final BasicHudFrame brandMid = BasicHudFrame.build(
         state: _library(lane: 4),
         ports: ports,
-        width: 1080,
-        height: 1920,
-        portrait: true,
+        width: 1920,
+        height: 1080,
+        portrait: false,
         animationTime: 0.2,
         animateText: true,
       );
@@ -261,9 +261,9 @@ void main() {
       final BasicHudFrame settled = BasicHudFrame.build(
         state: _library(lane: 4),
         ports: ports,
-        width: 1080,
-        height: 1920,
-        portrait: true,
+        width: 1920,
+        height: 1080,
+        portrait: false,
         animationTime: 1.2,
         animateText: true,
       );
@@ -283,9 +283,9 @@ void main() {
       final BasicHudFrame frame = BasicHudFrame.build(
         state: _library(),
         ports: ports,
-        width: 1080,
-        height: 1920,
-        portrait: true,
+        width: 1920,
+        height: 1080,
+        portrait: false,
         animateText: false,
       );
       expect(frame.animating, isFalse);
@@ -303,9 +303,9 @@ void main() {
         final BasicHudFrame frame = BasicHudFrame.build(
           state: _library(dark: dark),
           ports: ports,
-          width: 1080,
-          height: 1920,
-          portrait: true,
+          width: 1920,
+          height: 1080,
+          portrait: false,
           animationTime: 0,
           animateText: true,
         );
@@ -441,18 +441,18 @@ void main() {
       BasicHudFrame.build(
         state: _library(),
         ports: ports,
-        width: 1080,
-        height: 1920,
-        portrait: true,
+        width: 1920,
+        height: 1080,
+        portrait: false,
         animationTime: 0,
         animateText: true,
       );
       final BasicHudFrame frame = BasicHudFrame.build(
         state: _library(lane: 4),
         ports: ports,
-        width: 1080,
-        height: 1920,
-        portrait: true,
+        width: 1920,
+        height: 1080,
+        portrait: false,
         animationTime: 0.25,
         animateText: true,
       );

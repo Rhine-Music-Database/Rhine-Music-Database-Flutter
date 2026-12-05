@@ -541,6 +541,30 @@ void main() {
       );
     });
 
+    test('换列（切 tab）不换代：选中第几列不是集合身份', () {
+      const BasicListItem a =
+          BasicListItem(title: 'a', kind: 'song', index: 0, id: 'a');
+      const List<List<BasicListItem>> lanes = <List<BasicListItem>>[
+        <BasicListItem>[a],
+      ];
+      // 同一份集合，只是当前看的是第 0 列还是第 3 列 —— 切 tab 就是这么变的。
+      final BasicViewState onFirst = _state(selectedLane: 0, laneItems: lanes);
+      final BasicViewState onFourth = _state(selectedLane: 3, laneItems: lanes);
+      expect(onFirst.selectedLane, isNot(onFourth.selectedLane));
+
+      // 换列不换代：否则 Qt 侧每次切 tab 都重置准入计时，整屏封面先空再逐张补。
+      expect(qtSceneIdentitySignature(onFirst),
+          qtSceneIdentitySignature(onFourth));
+
+      // 增量版必须与纯函数同一结论，两处口径不许分叉。
+      final QtSceneIdentityTracker tracker = QtSceneIdentityTracker();
+      expect(tracker.signature(onFirst), qtSceneIdentitySignature(onFirst));
+      expect(tracker.signature(onFourth), qtSceneIdentitySignature(onFirst));
+
+      // 代次不再表达"第几列"，这件事改由快照自己的 lane 字段承担。
+      expect(qtSceneStateSnapshot(onFourth), contains('"lane":3'));
+    });
+
     test('中间条目对调（条数、首末都不变）必须换代', () {
       const BasicListItem a = BasicListItem(title: 'a', kind: 'song', index: 0, id: 'a');
       const BasicListItem b = BasicListItem(title: 'b', kind: 'song', index: 1, id: 'b');

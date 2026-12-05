@@ -139,6 +139,8 @@ class BasicHudResources {
 /// 必须和横屏同一份端口，否则同一段文字在两种版式下行数不一样。
 PortraitMetrics basicPortraitMetrics(BasicGlyphPorts ports) {
   return PortraitMetrics(
+    // 闭包每次重建都是新对象，折行缓存只能按底层端口认身份。
+    owner: ports,
     width: (String value, double size, String weight) =>
         ports.width(value, size, weight),
     wrap: (String value, double limit, double size, String weight) =>

@@ -39,14 +39,6 @@ mixin ProviderGatewayStub implements ProviderGateway {
       throw UnimplementedError('lyricsByTrack');
 
   @override
-  Future<Map<String, Object?>> wiki({required String trackId}) =>
-      throw UnimplementedError('wiki');
-
-  @override
-  Future<Map<String, Object?>> albumInfo({required String albumId}) =>
-      throw UnimplementedError('albumInfo');
-
-  @override
   Future<Map<String, Object?>> mutate(String route, Map<String, Object?> values) =>
       throw UnimplementedError('mutate');
 
@@ -76,4 +68,12 @@ mixin ProviderGatewayStub implements ProviderGateway {
     int limit = 60,
   }) =>
       throw UnimplementedError('likedAlbums');
+
+  @override
+  Future<Map<String, Object?>> wiki({required String trackId}) =>
+      throw UnimplementedError('wiki');
+
+  @override
+  Future<Map<String, Object?>> albumInfo({required String albumId}) =>
+      throw UnimplementedError('albumInfo');
 }

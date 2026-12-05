@@ -22,7 +22,7 @@ String fixtureText() {
   if (!file.existsSync()) {
     fail('missing fixture: $fixturePath');
   }
-  return file.readAsString();
+  return file.readAsStringSync();
 }
 
 Map<String, Object?> fixtureJson() =>
@@ -310,7 +310,7 @@ void main() {
 
     test('identical payloads compare equal regardless of object key order', () {
       expect(
-        tokenEquals(<Object?>{'a': 1, 'b': 2}, <Object?>{'b': 2, 'a': 1}),
+        tokenEquals(<String, Object?>{'a': 1, 'b': 2}, <String, Object?>{'b': 2, 'a': 1}),
         isTrue,
       );
       expect(
@@ -324,8 +324,8 @@ void main() {
       expect(numberDiff, isNotNull);
       expect(numberDiff!.kind, 'numberType');
       final missing = firstTokenDifference(
-        <Object?>[<Object?>{'x': 1}],
-        <Object?>[<Object?>{'x': 1, 'fixed': true}],
+        <Object?>[<String, Object?>{'x': 1}],
+        <Object?>[<String, Object?>{'x': 1, 'fixed': true}],
       );
       expect(missing, isNotNull);
       expect(missing!.kind, 'missingLeft');

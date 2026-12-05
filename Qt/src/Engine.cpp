@@ -824,6 +824,7 @@ void Engine::pumpEmbeddedCells(const QSet<QString> &retained, bool scrolling) {
     m_embeddedCellAdmitted = report.admitted;
     m_embeddedCellPending = report.pending;
     m_embeddedCellStarved = report.starved;
+    m_embeddedCellSwapped = report.swapped;
     if (moving || !m_visible) {
         return;
     }
@@ -934,7 +935,8 @@ void Engine::publishEmbeddedCells(const QSet<QString> &retained) {
                                            {"pending", m_embeddedCellPending},
                                            {"starved", m_embeddedCellStarved},
                                            {"context", double(m_embeddedCellContext)},
-                                           {"scrolling", m_embeddedCellScrolling}};
+                                           {"scrolling", m_embeddedCellScrolling},
+                                           {"swapped", m_embeddedCellSwapped}};
 }
 #endif
 
