@@ -844,14 +844,22 @@ void main() {
       ));
       expect(_text(recorder, '＋').y, closeTo(414.0, _epsilon));
       expect(_text(recorder, '＋').size, 24.0);
-      final _TextRecord daily = _text(recorder, '每日推荐');
+      // tab 条里也有「每日推荐」，按 23 号字取次级卡里的入口标题。
+      final _TextRecord daily = recorder.texts.firstWhere(
+        (_TextRecord record) => record.value == '每日推荐' && record.size == 23.0,
+        orElse: () => throw StateError('missing invite label 每日推荐'),
+      );
       expect(daily.x, closeTo(1170.76, _epsilon));
       expect(daily.y, closeTo(487.0, _epsilon));
       expect(daily.size, 23.0);
       expect(daily.weight, 'demibold');
       expect(daily.color, _white);
       expect(_text(recorder, '进入推荐 ↗').y, closeTo(548.0, _epsilon));
-      final _HitRecord hit = _hitAction(recorder, 'discover:tab:daily');
+      // tab 条与入口卡共用 'discover:tab:daily'，按卡的宽度（386.24）取入口卡那条。
+      final _HitRecord hit = recorder.hits.firstWhere(
+        (_HitRecord record) => record.action == 'discover:tab:daily' && record.width > 300.0,
+        orElse: () => throw StateError('missing invite hit'),
+      );
       expect(hit.x, closeTo(1150.76, _epsilon));
       expect(hit.y, closeTo(352.0, _epsilon));
       expect(hit.width, closeTo(386.24, _epsilon));

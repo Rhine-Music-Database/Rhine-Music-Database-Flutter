@@ -811,7 +811,9 @@ void main() {
       expect(h.transport.state, EngineProcessState.starting);
       h.link.emit(_frame(EngineWire.started, second));
       expect(h.transport.state, EngineProcessState.running);
-      expect(h.startedEvents.length, 1);
+      // 两次成功的 start→started 各发一次事件；旧会话那次已在上面被丢掉，
+      // 所以这里是 2，不是 1（第一次 start 的 started 也发生在本次用例内）。
+      expect(h.startedEvents.length, 2);
     });
 
     test('完整生命周期：start → started → output → kill → 新会话（集成契约同构）', () {

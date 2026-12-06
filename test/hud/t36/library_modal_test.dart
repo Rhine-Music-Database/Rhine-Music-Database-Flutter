@@ -204,12 +204,15 @@ HudHit onlyHit(List<HudHit> hits, String action) {
   return matched.single;
 }
 
-HudTextCommand textCommand(List<HudCommand> commands, String value) {
-  final Iterable<HudTextCommand> all =
-      commands.whereType<HudTextCommand>();
-  final List<HudTextCommand> matched =
-      all.where((HudTextCommand c) => c.value == value).toList();
-  expect(matched, hasLength(1), reason: '文案 $value 应恰好一条 text 命令');
+HudTextCommand textCommand(List<HudCommand> commands, String value,
+    {double? size}) {
+  final List<HudTextCommand> matched = commands
+      .whereType<HudTextCommand>()
+      .where((HudTextCommand c) => c.value == value)
+      .where((HudTextCommand c) => size == null || c.size == size)
+      .toList();
+  expect(matched, hasLength(1),
+      reason: '文案 $value${size == null ? '' : '（$size 号）'} 应恰好一条 text 命令');
   return matched.single;
 }
 
@@ -277,7 +280,7 @@ void main() {
 
     test('savedScrollMaximum（NativeHudLibrary.cpp:252-254）', () {
       expect(LibraryGeometry.savedScrollMaximum(0), 0);
-      expect(LibraryGeometry.savedScrollMaximum(6.0), 0); // 432-430
+      expect(LibraryGeometry.savedScrollMaximum(6.0), 2); // 6*72-430 = 2
       expect(LibraryGeometry.savedScrollMaximum(10.0), 720 - 430);
     });
   });
@@ -531,7 +534,7 @@ void main() {
       expect(login.width, 300);
       expect(login.height, 44);
 
-      final HudTextCommand empty = textCommand(f.commands, '');
+      final HudTextCommand empty = textCommand(f.commands, '', size: 18);
       expect(empty.y, closeTo(328 + 92, 1e-9));
       expect(empty.size, 18);
       expect(empty.weight, 'demibold');
@@ -581,8 +584,9 @@ void main() {
       // 2 行 * 72 = 144 < 430 → rail 不可见
       final List<HudFillCommand> railFills = f.commands
           .whereType<HudFillCommand>()
-          .where((HudFillCommand c) => c.rect.width == 3)
+          .where((HudFillCommand c) => c.rect.width == 3 && c.rect.left >= 1800)
           .toList();
+
       expect(railFills, hasLength(1)); // 只有 track
       final HudHit row0 = onlyHit(f.hits, 'music:row:0');
       expect(row0.y, closeTo(328, 1e-9)); // index0, scroll 0
@@ -602,8 +606,7 @@ void main() {
       expect(f.savedScrollMaximum, closeTo(720 - 430, 1e-9));
       final List<HudFillCommand> railFills = f.commands
           .whereType<HudFillCommand>()
-          .where((HudFillCommand c) =>
-              c.rect.width == 3 ||
+          .where((HudFillCommand c) => c.rect.left >= 1800 &&
               (c.rect.width == 3 && c.rect.height > 0))
           .toList();
       expect(railFills, hasLength(2)); // track + thumb
@@ -921,17 +924,18 @@ void main() {
     });
 
     test('竖屏命中沿用横屏 action 串，并标注新规格 note', () {
-      const LibraryPortraitPanel portrait =
-          LibraryPortraitPanel(metrics: metrics);
+      final LibraryPortraitPanel portrait =
+          LibraryPortraitPanel(metrics: metrics, rowPainter: FakeRowPainter());
+      final LibraryModalSnapshot snap = snapshot(
+        provider: 'qq',
+        providerName: 'QQ音乐',
+        activeGroup: 'g',
+        groupBy: 'artist',
+        rows: <LibraryRowRef>[songRow(0)],
+        laneHasSong: true,
+      );
       final LibraryModalFrame f = portrait.build(
-        s: snapshot(
-          provider: 'qq',
-          providerName: 'QQ音乐',
-          activeGroup: 'g',
-          groupBy: 'artist',
-          rows: <LibraryRowRef>[songRow(0)],
-          laneHasSong: true,
-        ),
+        s: snap,
         x: 0,
         y: 0,
         width: 400,
@@ -955,8 +959,8 @@ void main() {
     });
 
     test('竖屏空集合给同语义登录入口', () {
-      const LibraryPortraitPanel portrait =
-          LibraryPortraitPanel(metrics: metrics);
+      LibraryPortraitPanel portrait =
+          LibraryPortraitPanel(metrics: metrics, rowPainter: FakeRowPainter());
       final LibraryModalFrame f = portrait.build(
         s: snapshot(providerName: '网易云音乐'),
         x: 0,

@@ -1916,9 +1916,13 @@ class LibraryPortraitPanel {
         }
       }
       commands.add(const HudRestoreCommand());
+      // 先算裁剪结果再 clear：写在级联里会先清空 hits，_clipHits 拿到的就是空列表，
+      // 竖屏面板会一个命中都不剩（行、按钮、标签全点不动）。
+      final List<HudHit> clipped =
+          LibrarySavedPanel._clipHits(hits, firstRowHit, plan.viewport);
       hits
         ..clear()
-        ..addAll(LibrarySavedPanel._clipHits(hits, firstRowHit, plan.viewport));
+        ..addAll(clipped);
 
       final HudRectF track = HudRectF(
         plan.viewport.right - 8,

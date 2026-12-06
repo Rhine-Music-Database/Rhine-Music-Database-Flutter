@@ -530,13 +530,20 @@ void main() {
       }
     });
 
-    testWidgets('竖屏也画列表与列号（不是只有横屏才画 8 个槽位）', (WidgetTester tester) async {
+    testWidgets('竖屏画列表与列标签（换列走 tab，选曲走行命中）', (WidgetTester tester) async {
       final Set<String> actions = actionsOf(_libraryState(lane: 3), portrait: true);
-      for (var index = 0; index < 8; index++) {
-        expect(actions, contains('music:slot:$index'));
-      }
-      expect(actions, contains('column-next'));
-      expect(textsOf(_libraryState(lane: 3), portrait: true), contains('COLLECTION 03 / 05'));
+      final Set<String> texts = textsOf(_libraryState(lane: 3), portrait: true);
+      // 竖屏没有横屏那套 8 槽位尺与 ←/→ 列箭头：Qt 的竖屏归档页
+      // （ResponsiveHudPages.cpp:46-172）就没有这两样，换列是顶部 tab、选曲是行命中。
+      expect(actions.where((String a) => a.startsWith('mobile:lane:')), isNotEmpty,
+          reason: '竖屏换列靠顶部 tab');
+      expect(actions.any((String a) => a.startsWith('music:index:')), isTrue,
+          reason: '竖屏选曲靠行命中');
+      expect(actions, contains('music:play-loaded'));
+      expect(actions.any((String a) => a.startsWith('music:slot:')), isFalse,
+          reason: '竖屏不画横屏的 8 槽位尺');
+      expect(actions, isNot(contains('column-next')));
+      expect(texts, isNot(contains('COLLECTION 03 / 05')));
     });
   });
 
