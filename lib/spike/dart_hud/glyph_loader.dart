@@ -324,6 +324,11 @@ GlyphLoadResult _load(String root) {
         continue;
       }
       if (path is! String || path.isEmpty) {
+        // 空白字符（空格、换行、制表）本来就没有轮廓：静默丢弃，不算结构错误，
+        // 否则 atlas 永远 report 不完、paintable 恒为 false。
+        if (character.trim().isEmpty) {
+          continue;
+        }
         // Fail-closed: never synthesize an outline.
         note('weight "$weightName" glyph "$character" has no outline path; dropped');
         continue;

@@ -290,7 +290,7 @@ void main() {
       final Map<String, Object?> like = _hitByAction(hits, 'music:like');
       expect(play['width'], buttonWidth);
       expect(play['x'], x);
-      expect(like['x'], x + buttonWidth + 12);
+      expect(like['x'], closeTo(x + buttonWidth + 12, 1e-9));
     });
   });
 

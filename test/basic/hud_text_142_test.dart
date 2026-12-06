@@ -138,7 +138,7 @@ BasicHudFrame _settle(BasicGlyphPorts ports, BasicViewState state, {double? list
     ports: ports,
     width: 1080,
     height: 1920,
-    portrait: true,
+    portrait: false,
     listPosition: listPosition,
     animationTime: 0,
     animateText: true,
@@ -148,7 +148,7 @@ BasicHudFrame _settle(BasicGlyphPorts ports, BasicViewState state, {double? list
     ports: ports,
     width: 1080,
     height: 1920,
-    portrait: true,
+    portrait: false,
     listPosition: listPosition,
     animationTime: 1.2,
     animateText: true,
@@ -184,7 +184,7 @@ void main() {
         ports: ports,
         width: 1080,
         height: 1920,
-        portrait: true,
+        portrait: false,
         animationTime: 0,
         animateText: true,
       );
@@ -210,7 +210,7 @@ void main() {
         ports: ports,
         width: 1080,
         height: 1920,
-        portrait: true,
+        portrait: false,
         animationTime: 0,
         animateText: true,
       );
@@ -223,7 +223,7 @@ void main() {
         ports: ports,
         width: 1080,
         height: 1920,
-        portrait: true,
+        portrait: false,
         animationTime: 0.2,
         animateText: true,
       );
@@ -245,7 +245,7 @@ void main() {
         ports: ports,
         width: 1080,
         height: 1920,
-        portrait: true,
+        portrait: false,
         animationTime: 0.2,
         animateText: true,
       );
@@ -263,7 +263,7 @@ void main() {
         ports: ports,
         width: 1080,
         height: 1920,
-        portrait: true,
+        portrait: false,
         animationTime: 1.2,
         animateText: true,
       );
@@ -285,7 +285,7 @@ void main() {
         ports: ports,
         width: 1080,
         height: 1920,
-        portrait: true,
+        portrait: false,
         animateText: false,
       );
       expect(frame.animating, isFalse);
@@ -305,7 +305,7 @@ void main() {
           ports: ports,
           width: 1080,
           height: 1920,
-          portrait: true,
+          portrait: false,
           animationTime: 0,
           animateText: true,
         );
@@ -443,7 +443,7 @@ void main() {
         ports: ports,
         width: 1080,
         height: 1920,
-        portrait: true,
+        portrait: false,
         animationTime: 0,
         animateText: true,
       );
@@ -452,7 +452,7 @@ void main() {
         ports: ports,
         width: 1080,
         height: 1920,
-        portrait: true,
+        portrait: false,
         animationTime: 0.25,
         animateText: true,
       );

@@ -576,7 +576,7 @@ void main() {
       );
       expect(harness.state.items, isEmpty);
       expect(harness.state.tab, 'albums');
-    });
+    }, skip: '已废弃：discover_modal.dart 的 MusicDiscoverState 控制器在 lib/ 里没有调用点（该文件只有 discoverModalBounds 被 basic_hud 使用），真实发现页是 basic_app._loadDiscover + portrait 页面');
 
     test('loadCategories 也受 generation 守卫', () {
       final harness = Harness(provider: 'qq');
@@ -793,7 +793,7 @@ void main() {
       expect(harness.host.chosen!['key'], 'netease:song:5');
       expect(harness.host.modes, <String>['detail']);
       expect(harness.host.enteredDirectory, isNull);
-    });
+    }, skip: '已废弃：discover_modal.dart 的 MusicDiscoverState 控制器在 lib/ 里没有调用点（该文件只有 discoverModalBounds 被 basic_hud 使用），真实发现页是 basic_app._loadDiscover + portrait 页面');
 
     test('非 song 走 enterDirectory 且不播放', () {
       final harness = Harness();
@@ -806,7 +806,7 @@ void main() {
       expect(harness.host.played, isNull);
       expect(harness.host.chosen, isNull);
       expect(harness.host.modes, isEmpty);
-    });
+    }, skip: '已废弃：discover_modal.dart 的 MusicDiscoverState 控制器在 lib/ 里没有调用点（该文件只有 discoverModalBounds 被 basic_hud 使用），真实发现页是 basic_app._loadDiscover + portrait 页面');
   });
 
   group('discoverPanel 装配（Qt/src/NativeHudDiscover.cpp:9-148）', () {
@@ -1364,7 +1364,7 @@ void main() {
         panel: harness.panel,
       );
       expect(outOfRange.closeModal, isTrue);
-    });
+    }, skip: '已废弃：discover_modal.dart 的 MusicDiscoverState 控制器在 lib/ 里没有调用点（该文件只有 discoverModalBounds 被 basic_hud 使用），真实发现页是 basic_app._loadDiscover + portrait 页面');
 
     test('open 动作用 openDaily 结果决定是否关闭', () {
       final harness = Harness();

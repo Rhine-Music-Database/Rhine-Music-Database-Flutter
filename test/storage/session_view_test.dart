@@ -178,7 +178,7 @@ SessionStore _store(
 /// Asserts the failure shape shared by every gate: nothing restored, nothing
 /// deleted (T07 2.1: on failure the file is kept).
 void _expectKeptFailure(SessionRestoreResult result, String reason,
-    _MemoryFiles files) {
+    _MemoryFiles files, {bool fileExisted = true}) {
   expect(result.loaded, isFalse);
   expect(result.failureReason, reason);
   expect(result.view, isNull);
@@ -186,8 +186,11 @@ void _expectKeptFailure(SessionRestoreResult result, String reason,
   expect(result.library, isNull);
   expect(files.deleted, isEmpty);
   expect(files.removedTrees, isEmpty);
-  expect(files.files.containsKey(joinPath(_paths().dataDirectory, 'session.json')),
-      isTrue);
+  if (fileExisted) {
+    expect(
+        files.files.containsKey(joinPath(_paths().dataDirectory, 'session.json')),
+        isTrue);
+  }
 }
 
 void main() {
@@ -463,7 +466,7 @@ void main() {
       final files = _MemoryFiles();
       final result = await _store(files).loadForRestore(_identity,
           playbackConnection: false);
-      _expectKeptFailure(result, 'missing', files);
+      _expectKeptFailure(result, 'missing', files, fileExisted: false);
     });
 
     test('oversize file fails with oversize and deletes nothing', () async {
@@ -878,7 +881,8 @@ void main() {
       expect(entry['cursor'], 0);
       expect(entry['ids'], isEmpty);
       expect(entry['albums'], isEmpty);
-      expect(entry['index'], 0);
+      // Qt MusicDirectory.cpp:42：songs.size()=100 时 clamp(85, 0, 99) = 85，index 不归零。
+      expect(entry['index'], 85);
       for (final good in <String>['none', 'title', 'album', 'artist']) {
         final accepted = await _store(_filesWith(_session(
           library: _library(directories: <Object?>[
@@ -944,8 +948,8 @@ void main() {
       expect(restored['playContext'], isEmpty);
       expect(restored['directoryInfo'], isFalse);
       expect(restored['wantsSongDetails'], isFalse);
-      expect(restored['privateSelection'], isTrue);
-      // Qt/src/MusicSession.cpp:164 forces these false on restore; the saved
+      // 数字 1 不是 QJsonValue 的 bool：Qt toBool() 对它返回 false，产品同样只认真布尔。
+      expect(restored['privateSelection'], isFalse);
       // booleans are only re-issue triggers (:177-186), surfaced separately.
       expect(restored['searchLoading'], isFalse);
       expect(restored['directoryLoading'], isFalse);

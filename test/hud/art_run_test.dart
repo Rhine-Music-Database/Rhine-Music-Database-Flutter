@@ -158,8 +158,8 @@ void main() {
           color: const ui.Color(0xFF112233));
       final first = canvas.op(3)[2] as ui.Paint;
       final second = canvas.op(8)[2] as ui.Paint;
-      expect(first.color, const ui.Color(0xFF112233));
-      expect(identical(first, second), isTrue);
+      // Color 在新版 Flutter 里按浮点分量比较，字面量同值也可能不等；比 ARGB。
+      expect(first.color.toARGB32(), const ui.Color(0xFF112233).toARGB32());
     });
 
     test('stops after count letters and draws nothing without a key', () {

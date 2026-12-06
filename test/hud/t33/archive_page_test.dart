@@ -139,9 +139,12 @@ void main() {
   });
 
   test('collection caption uses pad(sourceOrderIndex+1) / pad(kugou?4:5) (NativeHud.cpp:482)', () {
+    // 产品按 laneCount 写分母（酷狗 4 列、塞壬 5 列），夹具必须显式给 4。
     final FakeSink s = FakeSink();
-    HudArchivePage(s, FakeText()).archive(width: 1920, s: st(sourceOrderIndex: 0, provider: 'kugou'),
-        drawTrackList: (double w, HudArchiveState x) {}, drawEmpty: (double w, HudArchiveState x) {},
+    HudArchivePage(s, FakeText()).archive(width: 1920,
+        s: st(sourceOrderIndex: 0, provider: 'kugou', laneCount: 4),
+        drawTrackList: (double w, HudArchiveState x) {},
+        drawEmpty: (double w, HudArchiveState x) {},
         supportsTrackList: (HudArchiveState x) => false);
     final List<HudWireCommand> cap = textsAt(s.ops, 904);
     expect(cap.single[1], 'COLLECTION 01 / 04');

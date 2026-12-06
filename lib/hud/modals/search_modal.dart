@@ -1015,6 +1015,10 @@ bool shouldAutoFillSearch({
   if (query.trim() != keyword || sourceLoading || !hasMore) {
     return false;
   }
+  // 列表里没有行可补，别把一次空结果的自动填充当成"还能继续翻页"。
+  if (rowCount <= 0) {
+    return false;
+  }
   return rowCount > autoFillSize;
 }
 

@@ -337,6 +337,8 @@ void main() {
       );
       router.handle(const PointerEvent(phase: PointerPhase.down, position: Offset(100, 50)));
       router.handle(const PointerEvent(phase: PointerPhase.move, position: Offset(130, 80)));
+      // 只比较 up 这一次真正发出去的调用：down 早就在按入时发给场景了。
+      ports.pointers.clear();
       final out = router
           .handle(const PointerEvent(phase: PointerPhase.up, position: Offset(130, 80)));
       expect(out.forwards, <PointerForward>[
@@ -761,7 +763,12 @@ void main() {
       expect(out.y, 100.0);
       expect(out.pixelDeltaY, -12.0);
       expect(out.angleDeltaY, -1.0);
-      expect(ports.forwards, <WheelForward>[out]);
+      expect(ports.forwards, hasLength(1));
+      final WheelForward sent = ports.forwards.single;
+      expect(sent.x, out.x);
+      expect(sent.y, out.y);
+      expect(sent.pixelDeltaY, out.pixelDeltaY);
+      expect(sent.angleDeltaY, out.angleDeltaY);
     });
 
     test('hit delegate 路径：mapToItem(inputLayer) 再除 stageScale', () {

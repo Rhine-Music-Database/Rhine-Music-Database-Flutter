@@ -18,10 +18,23 @@ import 'dart:isolate';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rhine_music_database/basic/basic_art_cache_worker.dart';
 
-/// 让排队的微任务/零延迟 Future 走完。
+/// 让排队的微任务、零延迟 Future 与真实文件 I/O 都走完。
+///
+/// 请求收尾要写 `.part` 再 rename，零延迟定时器常常赶不上文件系统完成
+/// （Windows 上稳定复现为"完成一个却不肯启动下一个"），所以每次让步留 1ms。
 Future<void> _settle() async {
-  for (int i = 0; i < 12; i += 1) {
-    await Future<void>.delayed(Duration.zero);
+  for (int i = 0; i < 40; i += 1) {
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+  }
+}
+
+/// 轮询直到条件成立；给真实 I/O 留出足够的墙钟时间（最长约 2s）。
+Future<void> _waitUntil(bool Function() done, {int attempts = 400}) async {
+  for (int i = 0; i < attempts; i += 1) {
+    if (done()) {
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 5));
   }
 }
 
@@ -36,7 +49,7 @@ Future<Completer<_FakeReply>> _gateFor(
     if (list.length > nth) {
       return list[nth];
     }
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(const Duration(milliseconds: 1));
   }
   throw StateError('封面请求没有发出：$url（已请求 ${client.requested.join(', ')}）');
 }
@@ -333,6 +346,7 @@ void main() {
       priority: BasicArtRequestPriority.visible,
     );
     await _settle();
+    await _waitUntil(() => client.requested.length >= 1);
     expect(client.requested.length, 1);
 
     bool secondDone = false;
@@ -345,6 +359,7 @@ void main() {
 
     (await _gateFor(client, firstUrl)).complete(const _FakeReply(<int>[4]));
     await _settle();
+    await _waitUntil(() => client.requested.length >= 2);
     expect(client.requested.length, 2);
     expect(await first, isNotNull);
 
@@ -607,9 +622,8 @@ void main() {
       baseDirectory: tempDir.path,
       priority: BasicArtRequestPriority.visible,
     );
-    for (int i = 0; i < 300 && !client.requested.contains(nextUrl); i += 1) {
-      await Future<void>.delayed(Duration.zero);
-    }
+  await _waitUntil(() => client.requested.contains(nextUrl));
+    await _waitUntil(() => client.requested.contains(nextUrl));
     expect(
       client.requested.contains(nextUrl),
       isTrue,
@@ -789,14 +803,7 @@ void main() {
         'https://cover.test/evict-block$i.png',
       )).complete(const _FakeReply(<int>[1]));
     }
-    for (
-      int i = 0;
-      i < 300 &&
-          client.requested.where((String item) => item == victim).isEmpty;
-      i += 1
-    ) {
-      await Future<void>.delayed(Duration.zero);
-    }
+    await _waitUntil(() => client.requested.any((String item) => item == victim));
     expect(
       client.requested.where((String item) => item == victim).length,
       1,

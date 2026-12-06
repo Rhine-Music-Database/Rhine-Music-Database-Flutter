@@ -979,9 +979,11 @@ void main() {
       );
       final List<List<Object?>> fills = commandsOf(drawing, 'fill');
       expect(fills.first, <Object?>['fill', paperDark, 0.0, 600.0, 1000.0, 96.0]);
-      expect(fills, contains(<Object?>['fill', lineDark, 0.0, 600.0, 1000.0, 3.0]));
-      expect(fills, contains(<Object?>['fill', amber, 0.0, 600.0, 500.0, 3.0]));
-      expect(indexOfCommand(drawing, <Object?>['fill', inkDark, 498.5, 596.0, 3.0, 11.0]),
+      // List 不重写 ==，contains 直接比会永远不匹配；用 equals 做深比较。
+      expect(fills, contains(equals(<Object?>['fill', lineDark, 0.0, 600.0, 1000.0, 3.0])));
+      expect(fills, contains(equals(<Object?>['fill', amber, 0.0, 600.0, 500.0, 3.0])));
+      expect(
+        indexOfCommand(drawing, <Object?>['fill', inkDark, 498.5, 596.0, 3.0, 11.0]),
           isNonNegative);
       expect(
         commandsOf(drawing, 'text').firstWhere((List<Object?> c) => c[1] == 'NOW PLAYING / 当前音轨')[7],

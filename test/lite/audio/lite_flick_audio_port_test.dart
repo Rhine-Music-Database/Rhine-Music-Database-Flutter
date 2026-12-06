@@ -95,7 +95,7 @@ void main() {
     );
     expect(
       LiteFlickSource.fromUrl('file:///music/a%20b.flac').path,
-      '/music/a b.flac',
+      Uri.file('/music/a b.flac').toFilePath(),
     );
     expect(
       LiteFlickSource.fromUrl('https://example.test/a.flac').url,

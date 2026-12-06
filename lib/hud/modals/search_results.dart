@@ -939,7 +939,8 @@ class SearchResultsState {
     final needsMore = rowCount * kSearchResultRowHeight < kSearchResultListHeight;
     final guardOpen =
         modalIsSearch && !closing && query.trim() == keyword && !sourceLoading && hasMore;
-    if (!guardOpen || rowCount <= autoFillSize) {
+    // rowCount == 0 表示这一页什么也没有，补不出东西来；此时接受会变成空转的"继续加载"。
+    if (!guardOpen || rowCount <= 0 || rowCount <= autoFillSize) {
       return _lastAutoFill = SearchAutoFillDecision(
         accepted: false,
         autoFillSize: autoFillSize,

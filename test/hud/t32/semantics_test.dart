@@ -405,7 +405,6 @@ void main() {
   group('语义树 widget（只断言 finder 可定位，不遍历内部结构）', () {
     testWidgets('每个 hit 一个带 identifier 的节点，label 可被 bySemanticsLabel 命中', (WidgetTester tester) async {
       final SemanticsHandle handle = tester.ensureSemantics();
-      addTearDown(handle.dispose);
       final List<HudHit> hits = navHits();
       await tester.pumpWidget(
         Directionality(
@@ -422,11 +421,11 @@ void main() {
       }
       expect(find.bySemanticsLabel('发现音乐 ↗'), findsOneWidget);
       expect(find.bySemanticsLabel('音乐检索  /'), findsOneWidget);
+      handle.dispose();
     });
 
     testWidgets('语义层不抢触摸：点击命中矩形不会触发 onActivate', (WidgetTester tester) async {
       final SemanticsHandle handle = tester.ensureSemantics();
-      addTearDown(handle.dispose);
       final List<HudSemanticsNode> activated = <HudSemanticsNode>[];
       final HudHit hit =
           const HudHit(x: 100, y: 100, width: 200, height: 54, action: 'discover', label: '发现音乐 ↗');
@@ -444,11 +443,11 @@ void main() {
       await tester.tapAt(const Offset(200, 127));
       await tester.pump();
       expect(activated, isEmpty);
+      handle.dispose();
     });
 
     testWidgets('includeTextFieldNodes 打开后才铺 text-field 节点', (WidgetTester tester) async {
       final SemanticsHandle handle = tester.ensureSemantics();
-      addTearDown(handle.dispose);
       final HudSemanticsNode field = inputNodes(logic, searchState, accountLength: 0).single;
 
       await tester.pumpWidget(
@@ -474,6 +473,7 @@ void main() {
       );
       expect(find.bySemanticsIdentifier('input:musicSearchInput'), findsOneWidget);
       expect(find.bySemanticsLabel('搜索歌曲、歌手、专辑或歌单'), findsOneWidget);
+      handle.dispose();
     });
   });
 

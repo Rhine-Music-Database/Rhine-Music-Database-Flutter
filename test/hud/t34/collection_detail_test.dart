@@ -349,9 +349,9 @@ bool _hasLineFill(
 bool _hasRule(CollectionDetailDrawing drawing, double x, double y, double width, double alpha) =>
     _hasLineFill(drawing, x, y, width, 1, alpha);
 
+/// 当前行 = soft 底 + 行首 3px 琥珀条（collection_detail.dart:953-956），不是整行琥珀底。
 bool _hasAmberRow(CollectionDetailDrawing drawing, double y) =>
-    _hasFill(drawing, _x - 8, y, _contentRight - _x + 16, _rowHeight - 2, _amber);
-
+    _hasFill(drawing, _x - 8, y, 3, _rowHeight - 2, _amber);
 void _collectStrings(Object? value, List<String> out) {
   if (value is String) {
     out.add(value);

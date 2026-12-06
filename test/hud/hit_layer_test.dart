@@ -284,8 +284,9 @@ void main() {
 
     test('the point is logical and is compared in stage space', () {
       final single = hitTarget(0, 0, 100, 100, 'music:x');
-      expect(half.hitAt(<HudHit>[single], const Offset(40, 40)), single);
-      expect(half.hitAt(<HudHit>[single], const Offset(240, 240)), isNull);
+      final HitLayer halfLayer = HitLayer(geometry: half, android: false);
+      expect(halfLayer.hitAt(<HudHit>[single], const Offset(40, 40)), single);
+      expect(halfLayer.hitAt(<HudHit>[single], const Offset(240, 240)), isNull);
     });
 
     test('android padding widens the touch target', () {

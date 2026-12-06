@@ -700,7 +700,12 @@ class PointerRouter {
   }
 
   /// Overlay.qml:134-137 —— cancel 在前、leave 在后，坐标固定 0,0。
-  static List<PointerForward> _shield(List<PointerForward> flushed) {
+  ///
+  /// 两条都要真的发给场景：shield 进入时 Qt 的 inputLayer 把 cancel/leave 直接转给
+  /// 场景，光在返回值里写一遍不会让 3D 场景复位。
+  List<PointerForward> _shield(List<PointerForward> flushed) {
+    ports.pointer(PointerPhase.cancel, 0, 0);
+    ports.pointer(PointerPhase.leave, 0, 0);
     final cancel = const PointerForward(PointerPhase.cancel, 0, 0);
     final leave = const PointerForward(PointerPhase.leave, 0, 0);
     if (flushed.isEmpty) {

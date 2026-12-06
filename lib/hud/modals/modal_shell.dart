@@ -406,7 +406,13 @@ final class ModalShellMotion {
     );
     opacity = _fromOpacity + (_targetOpacity - _fromOpacity) * amount;
     offset = _fromOffset + (_targetOffset - _fromOffset) * amount;
-    if (progress >= 1) duration = 0;
+    // 0.35 - 0.15 这类十进制差值会让 progress 落在 0.9999999999999999，
+    // 差一点点就判不了"走完"，宿主于是永远等下一帧：收敛时按 1e-9 吸附。
+    if (progress >= 1 - 1e-9) {
+      duration = 0;
+      opacity = _targetOpacity;
+      offset = _targetOffset;
+    }
   }
 
   /// Qt set(shown, time, reduced)（UiMotion.cpp:101-120）：先采样旧过渡再换目标，

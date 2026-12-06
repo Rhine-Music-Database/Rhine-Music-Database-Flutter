@@ -653,9 +653,9 @@ void main() {
         expect(hit.containsKey('z'), isFalse, reason: '契约 1.4：hits 没有 z');
         // 契约 3.1：action 与 label 都不得为空；Qt/src/NativeHud.cpp:102-109 在 label 缺失时
         // 回落到 action，所以空 label 说明产生了非法 hit。
-        expect((hit['action'] as String).isNotEmpty,
+        expect((hit['action'] as String).isNotEmpty, isTrue,
             reason: 'hits[$i] 的 action 不得为空');
-        expect((hit['label'] as String).isNotEmpty,
+        expect((hit['label'] as String).isNotEmpty, isTrue,
             reason: 'hits[$i] 的 label 不得为空');
       }
     });
@@ -713,7 +713,7 @@ void main() {
         if (action.startsWith('player:seek-fraction:') ||
             action.startsWith('player:volume-fraction:')) {
           final String fraction = action.split(':').last;
-          expect(double.parse(fraction), isLessThanOrEqualTo(1.0));
+          expect(double.parse(fraction), lessThanOrEqualTo(1.0));
         }
       }
     });

@@ -11,7 +11,8 @@ import 'dart:math' as math;
 import 'dart:ui' show Rect;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rhine_music_database/hud/modals/search_modal.dart';
+import 'package:rhine_music_database/hud/modals/search_modal.dart'
+    hide kSearchTitleX, kSearchActionWidth;
 import 'package:rhine_music_database/hud/modals/search_results.dart';
 
 void main() {

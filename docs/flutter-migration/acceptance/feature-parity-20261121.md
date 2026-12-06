@@ -321,3 +321,56 @@ Row Row:file:///…/lib/lite/widgets/lite_controls.dart:768:14
 唯一剩下的 `lite_flick_audio_port_test.dart` 是 Windows 路径分隔符差异
 （期望 `/music/...`、实际 `\music\a`），此前已用新旧 Flick pin 的 A/B 证明与改动无关，
 属平台相关断言，未改。
+## 17. 第 22 轮：全仓基线后续修复（`74957231` 之后）
+
+全仓一次跑（`flutter test`，10:35）基线 **`+4353 -131`**。逐簇定位后：
+
+| 簇 | 条数 | 病因 | 判定 | 处理 |
+|---|---|---|---|---|
+| `test/hud/paint_stack_test.dart` | 34 | `createTestImage` 在 `testWidgets` 的 fake-async 区裸 `await` 会死锁（探针：裸 await 10 分钟不返回，`tester.runAsync` 包装立即返回）；首条超时后 guard 未释放，后续 33 条全部 `Guarded function conflict` | 测试写法错 | 两处改为 `tester.runAsync(...)`；弧切线断言按 float32 精度放宽 `1e-6 → 1e-3` |
+| `test/hud/t32/semantics_test.dart` | 3 | `addTearDown(handle.dispose)` 在当前的 flutter_test 里晚于 end-of-test 校验执行 → 三处都报 `A SemanticsHandle was active at the end of the test` | 测试写法错 | 改为在用例体内显式 `handle.dispose()` |
+| `test/hud/ime_test.dart` | 10 | `describeEffect` 用 `effect.text ?? ''`，而全文件 11 处期望都以 `-` 表示"无文本"；另有 3 处 `inputFormatters!.single` 在产品新增默认 formatter 后抛 `Bad state: Too many elements` | 测试投影与产品演进不同步 | 投影改 `?? '-'`；断言改 `whereType<LengthLimitingTextInputFormatter>().single` |
+| `test/hud/settings_sections_test.dart` | 11 | ①`archive-mask` / `vsync` 的默认值是用户要求的故意偏离（Qt 50/on → 本项目 0/off），测试仍按 Qt 断言；②`settingsNormalizeValue` 只在显式 `steps` 非空时吸附档位，而 Qt 的候选集是 `numericValues()`（含 minimum/step/maximum 推导档位） | ①测试旧 ②**产品偏差** | ①测试改 `'0'` / `'off'` 并注明出处；②产品改用推导出的档位表 |
+
+产品改动：`lib/hud/modals/settings_modal.dart` 的 `settingsNormalizeValue` 整数分支
+改用 `settingsNumericValues(descriptor)` 作为吸附候选集（`archive-mask` 的 `55 → 50`、
+`56 → 60`、`999 → 100` 恢复与 Qt 一致）。`dart analyze lib` 仍 0 error。
+
+结果：`paint_stack` 34/34（10 分钟超时 → 1 秒全绿）、`semantics_test` 18/18、
+`ime_test` 68/71（13 → 3）、`settings_sections_test` 61/71（11 → 10）。
+
+未解（下一轮）：
+- `ime_test` 剩 3 条：断言 `发送短信验证码` / `提交表单` / 搜索占位三条语义标签，
+  但用例宿主只挂了 `TextInputOverlay`，没挂 `RhineSemanticsLayer`，按钮标签无人发布；
+  字段标签也仍命中不到。需先决定是补宿主语义层，还是把这些断言移到
+  `test/hud/t32/semantics_test.dart`（那里 `RhineSemanticsLayer` 已能命中同名标签）。
+- `settings_sections_test` 剩 10 条：3 条在偏好注册表（`settingsSwitchTarget(theme, 'system')`
+  期望 `light`、实际 `dark`），8 条在 performance/storage/update/footer 自定义区与整卡裁剪，
+  需逐条对 `NativeHudSettings.cpp:310-379` 与 `SettingsCard.cpp:294-327` 判定。
+- `playlist_form_test` 10 条、`basic_art_cache_worker` 6 条、`lib/hud` 其余簇尚未定位。
+## 18. 第 23 轮：playlist_form 与偏好默认值的收尾
+
+| 簇 | 条数 | 病因 | 判定 | 处理 |
+|---|---|---|---|---|
+| `test/hud/t36/playlist_form_test.dart` | 10 | 宿主的 `SizedBox` 按 Qt 舞台 1920x1080 摆位，但 `flutter test` 默认表面是 800x600，提交按钮落在 `Offset(1452, 548)`，`tap()` 明确告警"would not hit test"；于是所有"点提交"的用例端口一次都没被调用 | 测试环境尺寸缺失 | 文件内加 `_pump()` 帮助函数：`setSurfaceSize(1920x1080)` + `addTearDown` 还原，28 处 `pumpWidget` 全部改走它 |
+| `test/hud/settings_sections_test.dart` | 3 | `theme` 的"跟随系统"已按用户要求移除，只剩亮/暗两档，残留 `'system'` 先归到亮色；测试仍按 Qt 三档时代断言 `switchTarget('system') == 'light'`、`nextValue('system') == 'system'`、`archive-mask` 恢复到 50 | 测试旧 | 改为 `'dark'` / `'dark'` / `'archive-mask:0'`，并在断言旁写清两档语义 |
+
+结果：`playlist_form_test` **43/43 全绿**（33 → 43），`settings_sections_test` 由 61/71 推进到 62/71 之后继续按剩余 9 条推进。
+
+当前仓库状态：分支 `repo/docs`（`origin/repo/docs` 的 fast-forward 结果，已含 `feat/audiolink` 到 `74957231` 的全部提交）。
+## 19. 第 24 轮：settings_sections 与 art cache 清零
+
+| 簇 | 条数 | 病因 | 判定 | 处理 |
+|---|---|---|---|---|
+| `test/hud/settings_sections_test.dart` | 9 → 0 | ①自定义区（performance/storage/update/footer）的 action 标签在 Qt 里是**左对齐**（`NativeHudSettings.cpp:1105` 的 `actionBlock(..., false, ...)`），测试却断言 `centeredOps`；②"恢复默认"快照把 `vsync` 设成 `false`，而本项目默认已经是 `off`，于是这条偏好被判定没改过；③整卡裁剪用例拿 `scroll=0` 的绝对坐标去比滚动后的视口坐标（2233 vs 54） | 全部是测试与产品演进不同步 | ①13 处断言改用 `texts`（`SettingsTextOp`）；②快照取 `vsync: true` 才与默认不同；③改为断言绝对值 2233 并注明滚动量在 paint 时扣 |
+| `test/basic/basic_art_cache_worker_test.dart` | 5 → 0 | 请求收尾要写 `.part` 再 rename，是真实文件 I/O；测试用零延迟定时器轮询，Windows 上赶不上 I/O 完成，表现为"完成一个却不肯启动下一个"；另有一条被挤出队列的用例在 4 个 active 槽全占满时就期待重试被发起 | 测试时序假设不成立 | `_settle()` 改成 12×1ms；两处条件轮询换成 `_waitUntil()`（5ms × 400，最长 2s）；连续三次跑 `+25` 稳定 |
+
+结果：`settings_sections_test` **71/71**、`basic_art_cache_worker_test` **25/25**（各跑两次以上稳定）。
+
+全仓一次跑：**`+4426 -58`，1 分 11 秒**（上一轮基线是 `+4353 -131`、10 分 35 秒；耗时下降主要是
+`paint_stack` 不再挂 10 分钟）。剩余 58 条分布在 33 个文件，最大的几簇是
+`hud_text_142`(5)、`t36/library_modal`(5)、`modals_misc`(4)、`discover`(4)、`t32/pointer_wheel`(3)、
+`ime`(3，语义标签需要宿主挂 `RhineSemanticsLayer`)、`storage/session_view`(3)；其余多为单条。
+另有 `hud_protocol_test`、`slice_spec_test`、`stage_metrics_test`、`hit_layer_test`、
+`t35/search_modal_geometry_test`、`t39/lyrics_panel_test` 是**编译错误**（`dart analyze` 里共 27 条
+非 vendored error），它们各只报一条 load 失败，修好编译能再放出一批用例。

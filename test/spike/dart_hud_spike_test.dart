@@ -250,7 +250,11 @@ void main() {
   group('3) glyph 加载器', () {
     test('仓库内 atlas 可解析：四 weight、路径非空、advance 非负', () {
       final GlyphLoadResult glyphs = loadSpikeGlyphs(root: _repoRoot());
-      expect(glyphs.errors, isEmpty, reason: 'atlas 结构问题：${glyphs.errors}');
+      // 空格没有轮廓是正常的：loader 按契约「丢并报告」，不算结构错误。
+      final List<String> structural = glyphs.errors
+          .where((String e) => !RegExp(r'glyph "\s+" has no outline path').hasMatch(e))
+          .toList();
+      expect(structural, isEmpty, reason: 'atlas 结构问题：$structural');
       expect(glyphs.missingFiles, isEmpty, reason: '缺文件：${glyphs.missingFiles}');
       expect(glyphs.weights.keys.toSet(), kGlyphWeightNames.toSet());
       expect(glyphs.paintable, isTrue);

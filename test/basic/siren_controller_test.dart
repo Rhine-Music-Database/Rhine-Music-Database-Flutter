@@ -724,7 +724,9 @@ void main() {
           generation: 1,
         ),
       );
-      controller.pumpForTest(0.3);
+      // tick 闸门是严格 < 0.1：0.3 - 0.2 = 0.0999999…，这一拍会被吞掉，
+      // 所以脚本时间必须拉开到明确大于 0.1 的间隔。
+      controller.pumpForTest(0.5);
       expect(controller.state.lyricIndex, 2);
 
       audio.emit(
@@ -735,7 +737,7 @@ void main() {
           generation: 1,
         ),
       );
-      controller.pumpForTest(0.4);
+      controller.pumpForTest(0.9);
       expect(controller.state.lyricIndex, 2, reason: '最后一行保持到结束');
     });
 

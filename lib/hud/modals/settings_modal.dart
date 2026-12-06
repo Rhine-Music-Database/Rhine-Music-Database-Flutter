@@ -3103,8 +3103,11 @@ String settingsNormalizeValue(
     case SettingsStorageType.integer:
     case SettingsStorageType.hudCachedInt:
       final int value = int.tryParse(raw) ?? int.tryParse(fallback) ?? descriptor.minimum;
-      if (descriptor.steps.isNotEmpty) {
-        return settingsNearestStep(descriptor.steps, value).toString();
+      // Qt SettingsSchema.cpp:441-452 的候选集就是 numericValues()，包含由
+      // minimum/step/maximum 推导出来的档位，不只是显式 steps。
+      final List<int> steps = settingsNumericValues(descriptor);
+      if (steps.isNotEmpty) {
+        return settingsNearestStep(steps, value).toString();
       }
       final int low = descriptor.minimum;
       final int high = descriptor.maximum < low ? low : descriptor.maximum;

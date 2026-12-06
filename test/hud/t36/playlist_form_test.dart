@@ -116,6 +116,14 @@ Widget _harness({
   );
 }
 
+/// 宿主按 Qt 舞台 1920x1080 摆位；默认 800x600 表面会让提交按钮落到屏幕外，
+/// tap() 因此命中不到（find.text 类断言不受影响）。
+Future<void> _pump(WidgetTester tester, Widget child) async {
+  await tester.binding.setSurfaceSize(const Size(1920, 1080));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(child);
+}
+
 String _fieldText(WidgetTester tester) {
   // 输入框必须由 TextInputOverlay 的 EditableText 承接；raw TextField 已删除。
   final EditableText field = tester.widget<EditableText>(
@@ -125,6 +133,7 @@ String _fieldText(WidgetTester tester) {
 }
 
 void main() {
+
   group('逐字常量（禁止同义改写）', () {
     test('action / 文案 / 上限逐字对齐 Qt 源', () {
       expect(PlaylistFormSpec.modalKind, 'playlist-form');
@@ -386,7 +395,7 @@ void main() {
   group('浮层行为：提交 / 取消 / ESC / 门', () {
     testWidgets('不可见时不渲染浮层', (WidgetTester tester) async {
       final _FakePort port = _FakePort();
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(
           formKind: PlaylistFormKind.create,
           provider: 'netease',
@@ -400,7 +409,7 @@ void main() {
 
     testWidgets('横屏渲染表单内容与弹层框架（遮罩/面板/标题/返回）', (WidgetTester tester) async {
       final _FakePort port = _FakePort();
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(formKind: PlaylistFormKind.create, provider: 'netease'),
         port: port,
       ));
@@ -420,7 +429,7 @@ void main() {
     testWidgets('空名提交：不调用端口，回显 1–100 文案，浮层不关闭', (WidgetTester tester) async {
       final _FakePort port = _FakePort();
       int closed = 0;
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(formKind: PlaylistFormKind.create, provider: 'netease'),
         port: port,
         onCloseModal: () => closed++,
@@ -434,7 +443,7 @@ void main() {
 
     testWidgets('纯空白名提交：同样被校验拦下', (WidgetTester tester) async {
       final _FakePort port = _FakePort();
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(formKind: PlaylistFormKind.create, provider: 'netease'),
         port: port,
       ));
@@ -447,7 +456,7 @@ void main() {
 
     testWidgets('字段截断 100 码元（tester 输入 150）', (WidgetTester tester) async {
       final _FakePort port = _FakePort();
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(formKind: PlaylistFormKind.create, provider: 'netease'),
         port: port,
       ));
@@ -461,7 +470,7 @@ void main() {
 
     testWidgets('字段按 UTF-16 码元截断（Qt QString 口径，不是 grapheme）', (WidgetTester tester) async {
       final _FakePort port = _FakePort();
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(formKind: PlaylistFormKind.create, provider: 'netease'),
         port: port,
       ));
@@ -485,7 +494,7 @@ void main() {
       final _FakeTable table = _FakeTable();
       final List<PlaylistFormCommit> commits = <PlaylistFormCommit>[];
       int closed = 0;
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(formKind: PlaylistFormKind.create, provider: 'netease', uid: 'u1'),
         port: port,
         table: table,
@@ -511,7 +520,7 @@ void main() {
       );
       final _FakeTable table = _FakeTable();
       int closed = 0;
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(
           formKind: PlaylistFormKind.rename,
           provider: 'netease',
@@ -542,7 +551,7 @@ void main() {
         ),
       );
       final _FakeTable table = _FakeTable();
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(formKind: PlaylistFormKind.create, provider: 'siren'),
         port: port,
         table: table,
@@ -559,7 +568,7 @@ void main() {
       );
       final _FakeTable table = _FakeTable();
       int closed = 0;
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(
           formKind: PlaylistFormKind.rename,
           provider: 'netease',
@@ -587,7 +596,7 @@ void main() {
         ),
       );
       int closed = 0;
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(
           formKind: PlaylistFormKind.create,
           provider: 'qq',
@@ -615,7 +624,7 @@ void main() {
       );
       final _FakeTable table = _FakeTable();
       int closed = 0;
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(
           formKind: PlaylistFormKind.create,
           provider: 'siren',
@@ -644,7 +653,7 @@ void main() {
       );
       final _FakeTable table = _FakeTable();
       int closed = 0;
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(
           formKind: PlaylistFormKind.rename,
           provider: 'netease',
@@ -670,7 +679,7 @@ void main() {
       final Completer<PlaylistFormResult> pending = Completer<PlaylistFormResult>();
       port.pending = pending;
       int closed = 0;
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(formKind: PlaylistFormKind.create, provider: 'netease', uid: 'u1'),
         port: port,
         onCloseModal: () => closed++,
@@ -693,7 +702,7 @@ void main() {
       port.pending = pending;
       final _FakeTable table = _FakeTable();
       int closed = 0;
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(
           formKind: PlaylistFormKind.create,
           provider: 'netease',
@@ -707,7 +716,7 @@ void main() {
       await tester.enterText(find.byKey(PlaylistFormKeys.nameField), '名字');
       await tester.tap(find.byKey(PlaylistFormKeys.submit));
       await tester.pump();
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(
           formKind: PlaylistFormKind.create,
           provider: 'netease',
@@ -727,7 +736,7 @@ void main() {
     testWidgets('本层无返回按钮；字段 ESC 仍发 close-modal', (WidgetTester tester) async {
       final _FakePort port = _FakePort();
       int closed = 0;
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(formKind: PlaylistFormKind.create, provider: 'netease'),
         port: port,
         onCloseModal: () => closed++,
@@ -744,7 +753,7 @@ void main() {
 
     testWidgets('回车提交（Overlay.qml:399-405）', (WidgetTester tester) async {
       final _FakePort port = _FakePort();
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(formKind: PlaylistFormKind.create, provider: 'netease', uid: 'u1'),
         port: port,
       ));
@@ -758,7 +767,7 @@ void main() {
       WidgetTester tester,
     ) async {
       final _FakePort port = _FakePort();
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(formKind: PlaylistFormKind.create, provider: 'netease'),
         port: port,
       ));
@@ -770,7 +779,7 @@ void main() {
 
     testWidgets('rename 初值进入 overlay controller（Overlay.qml:390）', (WidgetTester tester) async {
       final _FakePort port = _FakePort();
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(
           formKind: PlaylistFormKind.rename,
           provider: 'netease',
@@ -786,7 +795,7 @@ void main() {
       WidgetTester tester,
     ) async {
       final _FakePort port = _FakePort();
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(
           formKind: PlaylistFormKind.rename,
           provider: 'netease',
@@ -796,7 +805,7 @@ void main() {
         port: port,
       ));
       expect(_fieldText(tester), '第一首');
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(
           formKind: PlaylistFormKind.rename,
           provider: 'netease',
@@ -813,11 +822,11 @@ void main() {
       final _FakePort port = _FakePort();
       const PlaylistFormView shown =
           PlaylistFormView(formKind: PlaylistFormKind.create, provider: 'netease');
-      await tester.pumpWidget(_harness(view: shown, port: port));
+      await _pump(tester, _harness(view: shown, port: port));
       await tester.enterText(find.byKey(PlaylistFormKeys.nameField), '待清空');
       await tester.pump();
       expect(_fieldText(tester), '待清空');
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(
           formKind: PlaylistFormKind.create,
           provider: 'netease',
@@ -826,7 +835,7 @@ void main() {
         port: port,
       ));
       await tester.pump();
-      await tester.pumpWidget(_harness(view: shown, port: port));
+      await _pump(tester, _harness(view: shown, port: port));
       await tester.pump();
       // formInitialText 为空串（create）时，onVisibleChanged 必须清空并重新聚焦；
       // controller 由 overlay 持有，重开时不能把旧文本带回来。
@@ -835,7 +844,7 @@ void main() {
 
     testWidgets('视图注入的状态行原文渲染（NativeHudModal.cpp:243）', (WidgetTester tester) async {
       final _FakePort port = _FakePort();
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(
           formKind: PlaylistFormKind.create,
           provider: 'netease',
@@ -852,7 +861,7 @@ void main() {
 
     testWidgets('竖屏渲染：全宽字段、无异常', (WidgetTester tester) async {
       final _FakePort port = _FakePort();
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(
           formKind: PlaylistFormKind.create,
           provider: 'netease',
@@ -875,7 +884,7 @@ void main() {
     testWidgets('字段与提交按钮语义标签', (WidgetTester tester) async {
       final _FakePort port = _FakePort();
       final SemanticsHandle handle = tester.ensureSemantics();
-      await tester.pumpWidget(_harness(
+      await _pump(tester, _harness(
         view: const PlaylistFormView(formKind: PlaylistFormKind.create, provider: 'netease'),
         port: port,
       ));

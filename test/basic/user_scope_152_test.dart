@@ -540,8 +540,13 @@ void main() {
       addTearDown(() async {
         controller.dispose();
         await _settle();
-        if (tempDir.existsSync()) {
-          tempDir.deleteSync(recursive: true);
+        // Windows 上封面文件可能仍被占用：清理失败不该让用例失败。
+        try {
+          if (tempDir.existsSync()) {
+            tempDir.deleteSync(recursive: true);
+          }
+        } on FileSystemException {
+          // 忽略：临时目录留给系统清理。
         }
       });
       await controller.boot();

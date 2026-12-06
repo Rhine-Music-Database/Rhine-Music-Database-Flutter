@@ -83,7 +83,7 @@ const List<String> hitFields = <String>[
 const String playerBarHitField = 'fixed';
 
 /// Unit fields declared by capture.unitFields (schema slice-unit/v1).
-const List<String> unitFields = <String>[
+const List<String> sliceUnitFields = <String>[
   'schema',
   'candidate',
   'step',
@@ -2074,8 +2074,8 @@ class CaptureSpec {
     final declaredFields = asTextList(map['unitFields'],
         'fixture.capture.unitFields', <String>[...path, 'unitFields']);
     final declaredSet = declaredFields.toSet();
-    if (declaredSet.length != unitFields.length ||
-        !declaredSet.containsAll(unitFields)) {
+    if (declaredSet.length != sliceUnitFields.length ||
+        !declaredSet.containsAll(sliceUnitFields)) {
       _fail(
         'fixture.capture.unitFields',
         'unitFields must equal the 13 fields of slice-unit/v1; found ${declaredFields.join(',')}',

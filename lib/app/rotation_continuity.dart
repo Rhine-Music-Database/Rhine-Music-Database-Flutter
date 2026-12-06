@@ -1021,7 +1021,10 @@ class SceneContinuity {
   }
 
   /// NativeSceneFrame.cpp:19: boot hands over to detail at 35s.
-  bool get bootFinished => mode == 'boot' && elapsed >= 35;
+  ///
+  /// `elapsed` 是两次秒级时钟相减（例如 73.24 - 38.24 = 34.999999999999993），
+  /// 严格 `>= 35` 会在正好踩线的那一拍判成"还没到"，公差按 1ns 处理。
+  bool get bootFinished => mode == 'boot' && elapsed >= 35 - 1e-9;
 
   /// NativeScene.cpp:165-198, the state-carrying subset.
   void setMode(String next) {

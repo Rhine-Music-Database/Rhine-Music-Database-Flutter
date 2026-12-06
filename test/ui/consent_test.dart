@@ -455,7 +455,7 @@ void main() {
       recognizer.onTap!();
       await tester.pumpAndSettle();
 
-      expect(opened, <String>[link.text]);
+      expect(opened, <String?>[link.text]);
       expect(opened.single, startsWith('https://privacy.qq.com/document/preview/'));
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(g.log, isEmpty);
@@ -609,8 +609,13 @@ void main() {
 
       // ports 模式：onProceed 必须为 null（构造期断言），页面绝不第二次导航。
       final _Gate g2 = _Gate(probe: _FixedProbe(ConsentRegion.cn));
+      // 换 gate 必须换 key：否则 pumpWidget 会复用同一个 ConsentPage State，
+      // initState 不再跑，新 gate 永远不会 start，日志自然是空的。
       await tester.pumpWidget(
-        _app(g2.gate, null, businessEntry: BusinessEntryOwner.ports),
+        KeyedSubtree(
+          key: UniqueKey(),
+          child: _app(g2.gate, null, businessEntry: BusinessEntryOwner.ports),
+        ),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('同意'));
