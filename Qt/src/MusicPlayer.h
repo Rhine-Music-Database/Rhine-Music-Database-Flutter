@@ -1,6 +1,7 @@
 #pragma once
 #include "LyricsController.h"
 #include "PlaybackQueue.h"
+#include "PlaybackReporter.h"
 #include "SentryPlaybackFailure.h"
 #include <QElapsedTimer>
 #include <QString>
@@ -16,6 +17,8 @@ class MusicPlayer : public QObject {
         QString key;
         QJsonArray ids;
         bool restart = false;
+        /// 来源是一次性视图（搜索 / 发现 / 播放队列）：重启后列不存在，不能当可恢复身份。
+        bool temporary = false;
     };
     void play(QJsonObject track, std::optional<QJsonArray> source = std::nullopt,
               std::optional<int> queueIndex = std::nullopt, bool preview = false,
@@ -48,6 +51,8 @@ class MusicPlayer : public QObject {
     void clearHistory();
     QJsonObject clearPlayHistory();
     void registerStorageOperations(StorageCoordinator &storage);
+    void flushPlaybackReport(bool waitForCompletion = false, int timeoutMs = 1500, bool finishActive = false);
+    PlaybackReporter &playbackReporter() { return m_reporter; }
     QJsonObject playbackSnapshot() const;
     bool isPreparingPlayback() const;
     void applyPlaybackSnapshot();
@@ -82,6 +87,7 @@ class MusicPlayer : public QObject {
     void trackSelected(QJsonObject track);
 
   private:
+    PlaybackReporter m_reporter;
     Host *m_host;
     MusicApi *m_api;
     quint64 m_generation = 0;
@@ -109,6 +115,6 @@ class MusicPlayer : public QObject {
     void prepare(QJsonObject track, quint64 generation, bool reload = false, bool alreadyPlaying = false,
                  const QJsonObject &adoptedAudio = {});
     QString effectivePlaybackQuality() const;
-    void finishOnlinePlayback(const QJsonObject &track, const QJsonObject &audio);
+    void finishOnlinePlayback(const QJsonObject &track, const QJsonObject &audio, bool reload = false);
     void fail(QString error, RhineSentry::PlaybackFailure failure = {});
 };
