@@ -394,6 +394,11 @@ abstract class ProviderGateway {
     bool alternative = false,
   });
 
+  /// 上报已登录平台的播放生命周期与实际听歌时长。
+  Future<Map<String, Object?>> playbackReport(Map<String, Object?> payload) {
+    throw const ProviderUnavailableError('当前来源不支持听歌时长上报');
+  }
+
   /// 服务端「喜欢的歌曲」id 列表（Qt `MusicLibrary.cpp:969` 的 `likedIDs(uid)`；
   /// 插件侧签名 `likedIDs(uid)`，uid 为空时插件用会话里的账号）。
   ///
@@ -607,6 +612,13 @@ class UnavailableProviderGateway implements ProviderGateway {
     String quality = '',
     bool alternative = false,
   }) async {
+    throw ProviderUnavailableError(reason);
+  }
+
+  @override
+  Future<Map<String, Object?>> playbackReport(
+    Map<String, Object?> payload,
+  ) async {
     throw ProviderUnavailableError(reason);
   }
 

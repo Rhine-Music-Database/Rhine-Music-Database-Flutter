@@ -46,6 +46,7 @@ import 'basic_art_cache.dart';
 import 'basic_index_worker.dart';
 import 'basic_media_session.dart';
 import 'basic_models.dart';
+import 'playback_reporter.dart';
 import '../platform/media_session.dart';
 import 'platform_playback.dart';
 import 'siren_repository.dart';
@@ -300,6 +301,7 @@ class BasicController extends ChangeNotifier
   /// 切到插件平台（`netease`/`qq`/…）后资料库仍是塞壬曲库，检索是唯一真正
   /// 走插件数据面的入口（Qt 里 `MusicLibrary::search` 直接调 `api.call("search")`）。
   ProviderGateway? _remoteSearch;
+  final BasicPlaybackReporter _playbackReporter = BasicPlaybackReporter();
 
   /// 当前详情曲目的百科正文（Qt `NativeHudDetail.cpp:19-28` 的 `body()`：
   /// song + overview 页优先显示 `item["wiki"]`，空则给「暂无歌曲百科」）。
@@ -981,6 +983,7 @@ class BasicController extends ChangeNotifier
     }
     _remoteSearch = gateway;
     _remoteProviderId = providerId;
+    _playbackReporter.attach(gateway, providerId);
     _remoteProviderName = providerName;
     _remoteQuality = quality;
     _resetRemoteSearch();
@@ -3959,6 +3962,7 @@ class BasicController extends ChangeNotifier
     _catalogRetryTimer?.cancel();
     _catalogRetryTimer = null;
     _clock.stop();
+    _playbackReporter.finish(reason: 'stopped');
     _player.removeListener(_onPlayerChanged);
     _lyrics?.removeListener(_onLyricsChanged);
     _audio.removeListener(_onAudioStateChanged);
@@ -5226,6 +5230,13 @@ class BasicController extends ChangeNotifier
       return;
     }
     _player.tick(seconds);
+    _playbackReporter.tick(
+      track: _player.current,
+      audio: _audio.state,
+      nowSeconds: seconds,
+      mode: _player.mode,
+      trial: _player.trial || _player.previewRequested,
+    );
     final LyricsController? lyrics = _lyrics;
     if (lyrics != null) {
       lyrics.tick(seconds, positionMs: _number(_player.state['position']));
