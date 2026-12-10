@@ -105,8 +105,8 @@
 [submodule "Rhine-Plugin-Market"]
 	path = Rhine-Plugin-Market
 	url = https://github.com/Rhine-Music-Database/Rhine-Plugin-Market.git
-	branch = main
-	pinned-commit = f232d0ec4c215f64be9ef641e0355a0da7c0d122
+	branch = codex/converge-playback-report-kugou
+	pinned-commit = 2a33a218cad8c86639905c7a18f1c6d345b9f5d5
 	shallow = true
 	ignore = untracked
 
