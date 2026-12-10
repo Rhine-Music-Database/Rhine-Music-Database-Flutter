@@ -1,8 +1,8 @@
 diff --git a/rust/src/api/audio_api.rs b/rust/src/api/audio_api.rs
-index f79a6ef7..19305639 100644
+index d15019b7..ad23fa25 100644
 --- a/rust/src/api/audio_api.rs
 +++ b/rust/src/api/audio_api.rs
-@@ -2308,6 +2308,21 @@ pub fn audio_get_sample_rate() -> Option<u32> {
+@@ -2349,6 +2349,21 @@ pub fn audio_get_sample_rate() -> Option<u32> {
      read_audio_engine(|handle| handle.sample_rate())
  }
  
@@ -25,7 +25,7 @@ index f79a6ef7..19305639 100644
  #[flutter_rust_bridge::frb(sync)]
  pub fn audio_get_current_path() -> Option<String> {
 diff --git a/rust/src/audio/decoder.rs b/rust/src/audio/decoder.rs
-index 1b3ce6ce..d8250b29 100644
+index c73522b0..d5d3f23a 100644
 --- a/rust/src/audio/decoder.rs
 +++ b/rust/src/audio/decoder.rs
 @@ -114,7 +114,21 @@ pub fn probe_file(path: &Path) -> Result<ProbeResult, DecoderError> {
@@ -77,7 +77,7 @@ index 1b3ce6ce..d8250b29 100644
      Ok(result)
  }
  
-@@ -255,6 +281,13 @@ fn build_probe_result(
+@@ -267,6 +293,12 @@ fn build_probe_result(
          total_samples,
          duration_secs,
          http_origin: None,
@@ -86,30 +86,27 @@ index 1b3ce6ce..d8250b29 100644
 +        // symphonia 0.6 AudioCodecParameters carries no bitrate figure, so
 +        // bitrate_bps is derived at the probe entry points (file size or the
 +        // HTTP Content-Range total) instead of being invented here.
-+        bits_per_sample: codec_params.bits_per_sample,
 +        bitrate_bps: None,
      };
  
      Ok(ProbeResult {
 diff --git a/rust/src/audio/dsd_engine/dsd_thread.rs b/rust/src/audio/dsd_engine/dsd_thread.rs
-index 8fd4bd8c..a320a073 100644
+index d14a93a2..af473cdb 100644
 --- a/rust/src/audio/dsd_engine/dsd_thread.rs
 +++ b/rust/src/audio/dsd_engine/dsd_thread.rs
-@@ -144,6 +144,9 @@ impl DsdDecoderThread {
+@@ -171,6 +171,7 @@ impl DsdDecoderThread {
              total_samples: total_output_samples,
              duration_secs,
              http_origin: None,
-+            // DSD is 1-bit by definition; the rate is the meaningful figure.
-+            bits_per_sample: Some(1),
 +            bitrate_bps: None,
          };
  
          let (source, producer) = if output_mode == DsdOutputMode::Native {
 diff --git a/rust/src/audio/engine.rs b/rust/src/audio/engine.rs
-index ba33b969..1e2cf57a 100644
+index 04b81338..f1e659a7 100644
 --- a/rust/src/audio/engine.rs
 +++ b/rust/src/audio/engine.rs
-@@ -1518,6 +1518,28 @@ impl AudioEngineHandle {
+@@ -1613,6 +1613,28 @@ impl AudioEngineHandle {
          sources.has_next() && !self.callback_data.is_repeat_one()
      }
  
@@ -138,20 +135,18 @@ index ba33b969..1e2cf57a 100644
      /// Try to receive an event (non-blocking).
      pub fn try_recv_event(&self) -> Option<AudioEvent> {
          self.event_rx.try_recv().ok()
-@@ -6010,6 +6032,8 @@ mod tests {
+@@ -6118,6 +6140,7 @@ mod tests {
              total_samples: samples.len() as u64,
              duration_secs,
              http_origin: None,
-+            bits_per_sample: None,
 +            bitrate_bps: None,
          };
          let (mut source, mut producer) = AudioSource::new(info);
  
-@@ -6034,6 +6058,8 @@ mod tests {
+@@ -6146,6 +6169,7 @@ mod tests {
              total_samples: sample_rate as u64 * channels as u64 * 2,
              duration_secs: 2.0,
              http_origin: None,
-+            bits_per_sample: None,
 +            bitrate_bps: None,
          }
      }
@@ -213,48 +208,41 @@ index afdaadd8..6322be7a 100644
          }
  
 diff --git a/rust/src/audio/source.rs b/rust/src/audio/source.rs
-index 41ac0e0c..ad1e4ed1 100644
+index ed6f8a98..21f704e6 100644
 --- a/rust/src/audio/source.rs
 +++ b/rust/src/audio/source.rs
-@@ -69,6 +69,13 @@ pub struct SourceInfo {
+@@ -77,6 +77,9 @@ pub struct SourceInfo {
      // on track change. Note: HashMap Debug would print headers — never log
      // SourceInfo wholesale in release paths.
      pub http_origin: Option<(String, HashMap<String, String>)>,
-+    /// Bits per sample of the source stream (16/24/32 for PCM, 1 for DSD).
-+    /// None when the codec does not report it — keep it empty rather than
-+    /// inventing a depth (e.g. lossy MP3 decodes at a nominal 16 bits).
-+    pub bits_per_sample: Option<u32>,
 +    /// Decoder-reported average bitrate (bps). None when the container has
 +    /// no reliable figure (e.g. raw FLAC with no `avg_bitrate` in headers).
 +    pub bitrate_bps: Option<u32>,
  }
  
- /// State of an audio source.
-@@ -634,6 +641,8 @@ mod tests {
+ impl SourceInfo {
+@@ -660,6 +663,7 @@ mod tests {
              total_samples: 4,
              duration_secs: 4.0 / 48_000.0 / 2.0,
              http_origin: None,
-+            bits_per_sample: None,
 +            bitrate_bps: None,
          }
      }
  
 diff --git a/rust/src/audio/wavpack_thread.rs b/rust/src/audio/wavpack_thread.rs
-index c250a9d1..74ca6cde 100644
+index 58a59de5..824eb481 100644
 --- a/rust/src/audio/wavpack_thread.rs
 +++ b/rust/src/audio/wavpack_thread.rs
-@@ -175,6 +175,9 @@ impl WavpackDecoderThread {
+@@ -179,6 +179,7 @@ impl WavpackDecoderThread {
                  as u64,
              duration_secs,
              http_origin: None,
-+            // WavPack reports real bits per sample via the libwavpack mode.
-+            bits_per_sample: Some(bits_per_sample as u32),
 +            bitrate_bps: None,
          };
  
          let (source, producer) = AudioSource::new(source_info);
 diff --git a/rust/src/frb_generated.rs b/rust/src/frb_generated.rs
-index 6fdd5ee0..e5422e2c 100644
+index d8483cee..3501a922 100644
 --- a/rust/src/frb_generated.rs
 +++ b/rust/src/frb_generated.rs
 @@ -1042,6 +1042,64 @@ fn wire__crate__api__audio_api__audio_get_sample_rate_impl(
@@ -322,7 +310,7 @@ index 6fdd5ee0..e5422e2c 100644
  fn wire__crate__api__audio_api__audio_get_state_impl(
      ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
      rust_vec_len_: i32,
-@@ -6785,6 +6843,8 @@ fn pde_ffi_dispatcher_sync_impl(
+@@ -6793,6 +6851,8 @@ fn pde_ffi_dispatcher_sync_impl(
              wire__crate__api__uac2_api__uac2_is_usb_session_active_impl(ptr, rust_vec_len, data_len)
          }
          128 => wire__crate__api__uac2_api__uac2_list_devices_impl(ptr, rust_vec_len, data_len),

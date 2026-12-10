@@ -61,10 +61,9 @@ class MusicLibrary : public QObject {
         bool loading = false;
         int total = -1;
     };
-    void setDesktopArchiveEnabled(bool enabled);
     void restoreArchivePlaybackSelection();
-    bool desktopArchiveEnabled() const { return m_desktopArchiveEnabled; }
-    bool desktopArchiveViewing() const;
+    void refreshArchive();
+    bool archiveViewing() const;
     quint64 archiveContentRevision() const { return m_archiveContentRevision; }
     QVector<ArchiveColumn> archiveColumns() const;
     QHash<int, QJsonObject> archiveSlotSpines() const;
@@ -100,6 +99,7 @@ class MusicLibrary : public QObject {
     bool selectArchiveTrack(qint64 index, TrackAction action, bool cyclic, bool explicitSelection = true);
     bool archiveHasReturn() const;
     bool archiveBack();
+    bool restoreArchiveView();
     bool openArchiveCollection(QJsonObject item, bool play = false, bool fromDiscovery = false);
     bool openArchiveSnapshot(QString title, QJsonArray songs, QJsonObject selected, bool play,
                              bool fromDiscovery = false);
@@ -209,6 +209,7 @@ class MusicLibrary : public QObject {
     bool openDaily();
     void loadArtistAlbums();
     void openSongArtist(int index = 0);
+    void anchorDirectorySelectionToSlot(int physical);
     void observeDirectory(int physical);
     void selectDirectory(int index, QString mode = "archive", QString axis = "row", int direction = 1,
                          bool explicitSelection = true);
@@ -257,6 +258,11 @@ class MusicLibrary : public QObject {
     QHash<QString, QString> identityNames;
     int selectedPhysical = -1;
     int selectedLane = 0;
+    struct PendingSceneSelection {
+        int previous = -1;
+        int target = -1;
+    };
+    std::optional<PendingSceneSelection> m_pendingSceneSelection;
     bool detailLoading = false;
     QString coverImage;
     QString coverKey;
@@ -347,7 +353,7 @@ class MusicLibrary : public QObject {
         bool needsRevalidation = false;
         ArchivePlaylistState retryState = ArchivePlaylistState::None;
     };
-    bool m_desktopArchiveEnabled = false;
+    bool m_archiveInitialized = false;
     bool m_archiveRefreshScheduled = false;
     quint64 m_archiveContentRevision = 0;
     quint64 m_archiveAccountGeneration = 0;
@@ -381,6 +387,7 @@ class MusicLibrary : public QObject {
         bool playAll = false;
         bool cyclic = false;
         bool explicitSelection = false;
+        QJsonObject playbackSong;
     };
     std::optional<ArchiveTrackRequest> m_archivePendingTrack;
     QString m_archivePlaybackKey;
@@ -388,7 +395,6 @@ class MusicLibrary : public QObject {
     bool isArchivePlaybackFolder(const std::shared_ptr<MusicDirectory> &folder) const;
     void rememberArchivePlaybackSource(const std::shared_ptr<MusicDirectory> &folder);
     void scheduleArchiveRefresh();
-    void refreshDesktopArchive();
     QString archiveItemKey(const QJsonObject &item) const;
     QString collectionPlaybackKey(const QJsonObject &item) const;
     void playDirectoryTrack(const QJsonObject &song, const QueueSource &source, bool restart = false);
@@ -402,9 +408,15 @@ class MusicLibrary : public QObject {
     void advanceArchiveLoads();
     void archivePlaylistEdited(const QString &id, bool tracksChanged);
     void activateArchiveColumn(const QString &key, bool play = false, bool preserveDetail = false,
-                               Change change = Change::General);
+                               Change change = Change::General, const QJsonObject &playbackSong = {});
     bool openArchiveCollectionColumn(QJsonObject item, bool play, const QString &temporaryKey);
     bool selectArchiveSongForDetail(const QJsonObject &song);
+    QString archiveLikedColumn() const;
+    QString archivePlaybackSourceColumn() const;
+    bool selectArchivePlaybackTrack(const QString &key, int index);
+    bool selectArchivePlaybackFallback(const QJsonObject &song);
+    void updateArchiveQueueEntry(ArchiveEntry &entry, const QJsonArray &songs);
+    void refreshArchivePlaybackQueue();
     void loadArchiveColumn(const QString &key, bool refresh = false);
     void finishArchiveLoad(const QString &key, quint64 request, MusicReply reply);
     void loadRestoredArchiveDetails();

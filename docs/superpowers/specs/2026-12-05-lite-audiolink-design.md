@@ -25,8 +25,8 @@
 ## 架构
 
 - `lib/lite/flick_bridge/`：从固定 Flick 子模块复制的 Flutter Rust Bridge 生成代码。
-- 子模块 pin：`third_party/Flick` 固定在上游 `cb2b505e75e45194a501892e058cc025b2cc8b28`（0.24.0-beta.1，2026-12-06 由 `a5408bc0…` 追平）。
-- 消费边界：本仓库只取 `third_party/Flick/rust_builder`（FFI 构建）与 `third_party/Flick/assets/autoeq/`（AutoEQ 目录），**不导入**上游的 `lib/` 应用层。上游的引导页导入、Diffuse 壁纸、听力安全提示等改动属于 Flick 自己的 App，不进宿主；因此上游追平时只需确认这两个目录没变。
+- 子模块 pin：`third_party/Flick` 固定在 `c6cb115fcff04cad98e45165a8b9cb27aec9bb60`（2026-12-10 从 `cb2b505e…` 追平 76 个提交）。本次上游变化集中在 `rust/src` 的音频、DSD 与 UAC2 实现；`rust_builder/` 与 `assets/autoeq/` 未变。
+- 消费边界：本仓库通过 `third_party/Flick/rust_builder` 编译固定提交的 Flick Rust 库，并读取 `third_party/Flick/assets/autoeq/`，**不导入**上游的 Dart 应用层 `lib/`。引导页、Diffuse 壁纸、听力安全提示等改动属于 Flick 应用，不进宿主；Rust API 变化仍会进入构建，因此每次追平都要同时检查 FFI 接口、重新适配 `patches/flick/` 并完成 Android 构建。
 - `lib/lite/audio/flick/lite_flick_runtime.dart`：只在 Lite 入口初始化 Rust/Oboe 引擎。
 - `lib/lite/audio/flick/lite_flick_audio_port.dart`：实现 Lite 的 `BasicAudioPort`，支持本地、HTTP 和 `content://` 音源。
 - `lib/lite/audio/flick/lite_flick_dsp_port.dart`：把 EQ、AutoEQ、动态、FX、IR、扩展音量和 UAC2 技术参数直接下发 Flick Rust API。

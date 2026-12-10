@@ -414,3 +414,52 @@ NDK sysroot，以及 §2.5 行动模式走 Flick Rust/Oboe 而非 Qt/MediaPlayer
 
 未验证：本轮只核对源码与提交历史，未构建 APK，也未重跑 Flutter/Qt 测试；上文第 17–19 节的
 测试数字仍是当时的局部结果。
+
+## 21. 依赖同步与 LiteMode 听歌上报（2026-12-10）
+
+本节记录当前 `android/entrypoints` 分支上的依赖同步和网易云播放上报实现，不改变上文的 Qt/Flutter
+历史测试结论。对应提交为 `ee77d2702`、`ffefd68be`、`ac15bb31f`、`595e6b4ae`、`5a924a659`、
+`ffccdcd1a`、`4be2acbe5`。
+
+### 依赖与上游
+
+- `third_party/Flick` 从 `cb2b505e75e45194a501892e058cc025b2cc8b28` 追到
+  `c6cb115fcff04cad98e45165a8b9cb27aec9bb60`，共 76 个提交。变化集中在 `rust/src` 的音频、
+  DSD 与 UAC2 实现（`+5734/−621`）；`rust_builder/` 与 `assets/autoeq/` 无变化。
+  `patches/flick/0001-audio-stream-info.patch` 已按新 Rust 源重铺，正式 Android 构建脚本完成补丁应用与还原。
+- Flutter 依赖提交 `ee77d2702` 更新了 lockfile 与 `freezed_annotation`，包括 `jni 1.1.2 → 1.2.1`、
+  `shared_preferences_foundation 2.5.7 → 2.6.2`、`video_player_avfoundation 2.12.4 → 2.12.6`
+  及对应的代码生成依赖。当前发布路径仍只使用 Android `arm64-v8a`。
+- `Rhine-Plugin-Market` gitlink 同步到远端 `main` 的 `4651f573`。该提交加入网易云播放记录与
+  听歌时长同步，同时包含酷狗修复。插件仓库与主仓的 SDK 契约锁定到同一版本。
+
+### 播放上报链路
+
+- `BasicPlaybackReporter` 从 Lite 的 `BasicAudioState` 读取播放、缓冲、错误、位置与完成状态，
+  只在实际播放时累计时长。默认累计真实播放 3 秒后发送 `start`，之后约每 30 秒发送 `progress`，
+  播放状态变化发送 `state`；自然结束、切歌、切换来源、停止和 `dispose` 发送 `finish`。
+- 本地音乐、试听/预览、来源切换中或插件未声明 `operations.playbackReport` 时不发送；
+  未登录和账号权限不足由平台适配器返回结构化未上报结果。
+  上报异步执行，失败只记录安全诊断，不改变播放器、队列或界面状态。
+- 网易云适配器维护同一 `playId` 的会话状态。`start` 同步 relay、`_plv` 和首次歌单播放计数；
+  `progress`/`state` 同步 relay；`finish` 上传 `_pld`，自然结束标为 `playend`，切歌标为
+  `interrupt`，重复结束、零时长和限流返回结构化跳过结果。
+- 调试日志统一带 `[playback-report]` 前缀，只含 provider、事件、`playedSeconds`、
+  `progressSeconds`、`totalSeconds`、`reported`、`skipped`、`reason` 和步骤布尔值。
+
+### 验证
+
+- 插件回归 `node --test scripts/test-netease-playback-report.cjs`：10/10 通过。
+- Flutter 定向测试 `flutter test --no-pub test/basic/playback_reporter_test.dart test/domain/remote_search_test.dart -r expanded`：7/7 通过。
+- `git diff --check HEAD` 通过；`npm run build:flutter:android -- --debug --silent` 成功生成
+  `build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk`。
+- 用户手动播放网易云歌曲并提供实时日志：`start` 返回 `reported=true`，步骤为
+  `{relay: true, plv: true}`；多次 `progress` 与 `state` 返回 `reported=true`、
+  `{relay: true}`；切歌时 `finish` 返回 `reported=true`、`{pld: true}`。
+
+### 边界
+
+- 用户完成了真机播放和日志取证；本轮文档更新没有再安装 APK、操作设备或重跑测试。
+- 上报状态只在进程内维护，不包含离线重试或强制结束后的补偿。系统直接杀掉进程时，未发送的
+  `finish` 可能丢失。
+- 日志成功证明网易云适配器的当前上报路径可工作，不等于所有账号、音质、网络条件或长时间播放均已覆盖。

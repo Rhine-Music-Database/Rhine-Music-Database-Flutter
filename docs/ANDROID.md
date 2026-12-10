@@ -256,6 +256,7 @@ SDK 启动集中在 `ConsentStore.startSdks(context, region)`，Clarity 与 Bugl
 - 通知栏和锁屏显示专辑封面：`Host` 把 QML 上报的封面地址经既有下载缓存取到应用私有目录，路径随元数据一并传给服务，Java 侧解码成 `METADATA_KEY_ALBUM_ART`，路径变化才重新解码。
 - 待机保活：播放清空后服务不撤岗，通知转入「未在播放」的待机态，前台服务持续持有，系统不会回收进程，重新打开立即可续播。音频焦点在待机时释放，不拦其他应用出声。
 - 行动模式（lite）不走上面这条 Qt/MediaPlayer 链：LiteMode 由 `LiteAudioLink` 驱动 `lib/lite/audio/flick/*` 直接调用 Flick Rust/Oboe 引擎，USB DAC 直传走 Kotlin `FlickUac2Backend`，只有完全模式仍用系统 MediaPlayer。两条链的边界见 `docs/audio/service-chain.md` 与 `docs/superpowers/specs/2026-12-05-lite-audiolink-design.md`。
+- 登录平台的听歌时长上报由 `BasicPlaybackReporter` 读取 Lite 的真实播放状态，经 `ProviderGateway.playbackReport` 进入插件 Worker。开始、进度和结束事件不直接操作音频引擎；插件或网络失败会静默隔离。真机排查使用 `adb logcat -v time | grep '\[playback-report\]'`，日志只含 provider、事件、秒数、结果和匿名化步骤。
 - 会话状态按桌面同样的格式恢复。移动端没有干净退出（滑掉应用是 SIGKILL，`aboutToQuit` 不会触发），所以每 15 秒与退后台时把 `session.json` 落盘一次，启动时按同一份格式恢复。
 
 ### 2.6 触摸、滑动与命中范围

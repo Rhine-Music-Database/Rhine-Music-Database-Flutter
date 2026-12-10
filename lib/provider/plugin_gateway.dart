@@ -383,6 +383,13 @@ class PluginGateway implements ProviderGateway {
     return _text(value['url'] ?? value['src'] ?? value['source']);
   }
 
+  @override
+  Future<Map<String, Object?>> playbackReport(
+    Map<String, Object?> payload,
+  ) async {
+    return _call('playbackReport', <Object?>[payload]);
+  }
+
   /// 歌词（插件签名 `lyrics(track)`，第一个位置参数就是整条 track）。
   ///
   /// 返回的是插件原样的 lyrics-format 文档；`lines[].translation` 在插件侧就
