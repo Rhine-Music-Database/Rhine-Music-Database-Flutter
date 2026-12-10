@@ -19,7 +19,7 @@
 // git status，确保这些文件干净。文件清单从补丁本身的 diff 头解析，新增补丁
 // 不需要改这里的代码。
 //
-// 基线：所有补丁基于 gitlink cb2b505e75e45194a501892e058cc025b2cc8b28 生成。
+// 基线：所有补丁基于 gitlink c6cb115fcff04cad98e45165a8b9cb27aec9bb60 生成。
 // 升级 Flick 时先 `git apply --reverse` 卸掉补丁再升，然后重新固化。
 const fs = require('node:fs');
 const path = require('node:path');

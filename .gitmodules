@@ -97,7 +97,7 @@
 	path = third_party/Flick
 	url = https://github.com/moss-apps/Flick.git
 	branch = main
-	pinned-commit = a5408bc0aa32110eb88fa9c08205317fccaaea88
+	pinned-commit = c6cb115fcff04cad98e45165a8b9cb27aec9bb60
 	shallow = true
 	ignore = untracked
 
