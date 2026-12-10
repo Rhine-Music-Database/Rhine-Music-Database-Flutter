@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import 'platform_playback.dart';
 import '../provider/provider_gateway.dart';
 
@@ -40,6 +42,10 @@ class BasicPlaybackReporter {
     _gateway = gateway;
     _providerId = providerId;
     _sessionId = '';
+    debugPrint(
+      '[playback-report] attached provider=$providerId '
+      'enabled=${_canReport}',
+    );
   }
 
   void tick({
@@ -136,6 +142,7 @@ class BasicPlaybackReporter {
   void _send(String event, {required bool playing, String? reason}) {
     final ProviderGateway? gateway = _gateway;
     if (gateway == null || !_canReport) return;
+    final String providerId = _providerId;
     final int totalMs = _lastDurationMs > 0
         ? _lastDurationMs.round()
         : (_track['duration'] is num ? (_track['duration'] as num).round() : 0);
@@ -164,16 +171,31 @@ class BasicPlaybackReporter {
       'eventAtMs': DateTime.now().millisecondsSinceEpoch,
       if (reason != null) 'reason': reason,
     };
+    debugPrint(
+      '[playback-report] send provider=$providerId event=$event '
+      'playedSeconds=$playedSeconds progressSeconds=$progressSeconds '
+      'totalSeconds=$totalSeconds${reason == null ? '' : ' reason=$reason'}',
+    );
     unawaited(
       gateway
           .playbackReport(payload)
           .then((Map<String, Object?> result) {
+            debugPrint(
+              '[playback-report] result provider=$providerId event=$event '
+              'reported=${result['reported']} skipped=${result['skipped']} '
+              'reason=${result['reason']} steps=${result['steps']}',
+            );
             final Object? returned = result['sessionId'];
             if (returned is String && returned.isNotEmpty) {
               _sessionId = returned;
             }
           })
-          .catchError((Object _) {}),
+          .catchError((Object error) {
+            debugPrint(
+              '[playback-report] failed provider=$providerId '
+              'event=$event errorType=${error.runtimeType}',
+            );
+          }),
     );
   }
 
