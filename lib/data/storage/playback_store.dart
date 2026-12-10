@@ -1,3 +1,4 @@
+// [file] playback_store.dart - 区块索引: [as-json-object] [player-state] [playback-store]
 // Background-playback persistence and the shared player-object contract.
 //
 // READ-ONLY spec sources at the same baseline (8ed3067b0812eb2612f7841ec127a6e8ca93231b):
@@ -65,6 +66,7 @@ const List<String> kPlayerModes = <String>['all', 'one', 'off', 'shuffle'];
 /// (Qt/src/MusicPlayer.cpp:762).
 const double kMaxSessionPosition = 1e12;
 
+// [as-json-object] asJsonObject
 /// Reads a JSON value the way QJsonValue::toObject() does: anything that is not an
 /// object becomes the empty object.
 Map<String, Object?> asJsonObject(Object? value) {
@@ -124,6 +126,7 @@ String trackIdentity(Object? track) {
   return '${jsonString(map['provider'], kDefaultTrackProvider)}:${jsonString(map['id'])}';
 }
 
+// [player-state] PlayerState
 /// The player object persisted inside session.json and, verbatim, as
 /// playback-session.json (Qt/src/MusicPlayer.cpp:749-757).
 class PlayerState {
@@ -394,6 +397,7 @@ PlayerState? normalizePlayer(Object? raw, {required String currentProvider}) {
   );
 }
 
+// [playback-store] PlaybackStore
 /// Persistence of the background playback session.
 ///
 /// The file body IS the player object: no version wrapper and no "player" key

@@ -1,3 +1,4 @@
+// [file] picking.dart - 区块索引: [picking-box] [picking-node] [native-picking]
 /// Faithful Dart port of the Qt native BVH picker used by the 3D wall.
 ///
 /// Source of truth: `Qt/src/NativePicking.h` (19 lines) and
@@ -175,6 +176,7 @@ Uint8List? _readBytes(String path) {
 
 // Box / node / mesh — NativePicking.cpp:26-193.
 
+// [picking-box] PickingBox
 /// Axis aligned bounds with the Qt `Box` sentinels.
 ///
 /// A fresh box is empty: [low] is `+infinity` and [high] is `-infinity`
@@ -266,6 +268,7 @@ class PickingBox {
   }
 }
 
+// [picking-node] PickingNode
 /// One BVH node, with the Qt field initialisers kept as written.
 ///
 /// NativePicking.cpp:63-69: [left] and [right] stay `-1` until an inner node
@@ -535,6 +538,7 @@ class PickingMesh {
 
 // Picker — NativePicking.cpp:196-249.
 
+// [native-picking] NativePicking
 /// Point picker over the `archive-cassette` collision trees.
 ///
 /// Port of NativePicking.h:8-19 and NativePicking.cpp:196-249: one picker owns

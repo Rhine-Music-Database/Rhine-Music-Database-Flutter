@@ -1,3 +1,4 @@
+// [file] rolling_label.dart - 区块索引: [reel-sample] [rolling-label-slot] [digits]
 // Faithful Dart port of UiMotion::ReelCurve and UiMotion::RollingLabel.
 //
 // Qt/src/UiMotion.{h,cpp} is the only authority for this module:
@@ -46,6 +47,7 @@ const double kReelSettleEpsilon = 0.00001;
 double _clampDouble(double value, double low, double high) =>
     value < low ? low : (value > high ? high : value);
 
+// [reel-sample] ReelSample
 /// One sample of a reel curve: position plus the velocity carried forward.
 class ReelSample {
   const ReelSample(this.position, this.velocity);
@@ -110,6 +112,7 @@ typedef RollingMeasure = double Function(
   double tracking,
 );
 
+// [rolling-label-slot] RollingLabelSlot
 /// One animated character of a rolling label, see UiMotion::RollingLabel::Slot.
 class RollingLabelSlot {
   RollingLabelSlot({
@@ -356,6 +359,7 @@ class RollingLabel {
   }
 }
 
+// [digits] digits
 /// The ten stop digit wheel used by numeric reels (UiMotion.cpp:33-35).
 List<String> digits() => <String>['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 

@@ -1,3 +1,4 @@
+// [file] lite_audio_link.dart - 区块索引: [lite-audio-link]
 library;
 
 import 'dart:async';
@@ -13,6 +14,7 @@ import 'lite_audio_fade.dart';
 import 'lite_audio_models.dart';
 import 'lite_audio_ports.dart';
 
+// [lite-audio-link] LiteAudioLink
 class LiteAudioLink extends ChangeNotifier {
   LiteAudioLink({
     required this.audio,
@@ -53,6 +55,12 @@ class LiteAudioLink extends ChangeNotifier {
   Completer<bool>? _commitCompleter;
   Future<bool>? _commitInFlight;
 
+  /// 当前音频链路流信息（如 `48kHz 24-Bit`），每 2 秒从链路真值刷新：
+  /// USB 直传时读 UAC2 协商出的流格式，否则直读 Flick 引擎运行态的
+  /// 输出采样率/声道。这是运行中的链路状态，不是曲目元数据。
+  final ValueNotifier<String> streamInfo = ValueNotifier<String>('');
+  Timer? _streamInfoTimer;
+
   LiteAudioConfig get config => _config;
   LiteEngineStatus get engineStatus => _engineStatus;
   LiteDspStatus get dspStatus => _dspStatus;
@@ -88,6 +96,12 @@ class LiteAudioLink extends ChangeNotifier {
     }
     await _applyDspOptions(_config.uac2);
     await applyDsp();
+    // 链路流信息轮询：引擎初始化完成后才直读运行态，2s 一拍。
+    _refreshStreamInfo();
+    _streamInfoTimer ??= Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _refreshStreamInfo(),
+    );
   }
 
   Future<bool> update(LiteAudioConfig value) {
@@ -540,6 +554,65 @@ class LiteAudioLink extends ChangeNotifier {
   Future<void> disposeAudio() async {
     await dsp.release();
     await audio.dispose();
+    streamInfo.value = '';
+  }
+
+  /// 每 2s 读取一次当前音频链路真值，变化时才通知（ValueNotifier 去重）。
+  /// 位深探测是异步文件操作，走异步组串；2s 一拍不会重叠（端口内有缓存与在飞闸）。
+  void _refreshStreamInfo() {
+    unawaited(_refreshStreamInfoNow());
+  }
+
+  Future<void> _refreshStreamInfoNow() async {
+    final String label = await _streamLabel();
+    if (streamInfo.value != label) {
+      streamInfo.value = label;
+    }
+  }
+
+  /// 组当前链路流信息串；链路无活动流时为空串。
+  Future<String> _streamLabel() async {
+    // USB 直传：显示 UAC2 协商出的流格式（位深/DSD 在 directUsb 链路里是实况）。
+    final LiteUac2AudioFormat? uac2 = _uac2Status.active
+        ? _uac2Status.currentFormat
+        : null;
+    if (uac2 != null) {
+      if (uac2.isDsd) {
+        return uac2.dsdRateLabel;
+      }
+      return '${_kHzLabel(uac2.sampleRate)} ${uac2.bitDepth}-Bit';
+    }
+    // 系统托管：直读 Flick 引擎运行态的输出采样率/声道，位深/码率取解码器
+    // 对当前源上报的 codec 参数真值（本地与 HTTP 一致）；没有在响的流不显示。
+    if (audio.state.playing || audio.state.positionMs > 0) {
+      final LiteStreamInfoPort? port = audio is LiteStreamInfoPort
+          ? audio as LiteStreamInfoPort
+          : null;
+      if (port != null) {
+        final int? sampleRate = port.engineSampleRate();
+        if (sampleRate != null && sampleRate > 0) {
+          final int? bitDepth = port.engineBitDepth();
+          final int? bitrate = port.engineBitrate();
+          final int? channels = port.engineChannels();
+          return <String>[
+            _kHzLabel(sampleRate),
+            if (bitDepth != null && bitDepth > 0) '$bitDepth-Bit',
+            if (bitrate != null && bitrate > 0)
+              '${(bitrate / 1000).round()}kbps',
+            if (channels != null && channels > 0) '${channels}ch',
+          ].join(' ');
+        }
+      }
+    }
+    return '';
+  }
+
+  /// 采样率（Hz）→ `48kHz` / `44.1kHz`。
+  static String _kHzLabel(int sampleRate) {
+    final double khz = sampleRate / 1000;
+    return khz == khz.roundToDouble()
+        ? '${khz.round()}kHz'
+        : '${khz.toStringAsFixed(1)}kHz';
   }
 
   Future<void> _setAudioVolume(double fraction) async {
@@ -554,6 +627,9 @@ class LiteAudioLink extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _streamInfoTimer?.cancel();
+    _streamInfoTimer = null;
+    streamInfo.dispose();
     if (_audioListenerAttached) {
       audio.removeListener(_audioStateChanged);
       _audioListenerAttached = false;

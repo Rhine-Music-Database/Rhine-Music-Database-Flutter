@@ -1,3 +1,4 @@
+// [file] api_result.dart - 区块索引: [api-failure] [api-result]
 // Qt -> Flutter 迁移 · 共享模型 SHARED-S3：调用结果与失败投影（ApiResult / ApiFailure）。
 //
 // 契约来源（逐条对照 Qt 原文，行号即依据）：
@@ -27,6 +28,7 @@ import 'provider_id.dart';
 /// 这里按冻结的 anchored 语义实现，不做额外放宽（已记入报告 openRisks）。
 final RegExp _diagnosticPattern = RegExp(r'^[a-z.-]{1,80}$');
 
+// [api-failure] ApiFailure
 /// Qt/src/MusicApi.cpp:26-58 safeFailure() 的投影结果。
 ///
 /// 白名单语义是「缺键」而不是「置空」，因此可以用 toJson() 区分
@@ -198,6 +200,7 @@ class ApiFailure {
   }
 }
 
+// [api-result] ApiResult
 /// Qt/src/MusicApi.h:7-14 MusicReply 的 Dart 投影。
 ///
 /// ok 只由 error 是否为空决定（Qt/src/MusicApi.h:11-13），与 value / failure 无关。

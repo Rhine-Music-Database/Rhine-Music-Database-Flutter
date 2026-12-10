@@ -1,3 +1,4 @@
+// [file] local_collection_store.dart - 区块索引: [local-collection-store]
 /// 本机收藏（喜欢的歌曲 + 自建歌单）的领域层实现。
 ///
 /// 真值来源（逐条对齐，C++ 改写成 Dart）：
@@ -24,6 +25,7 @@ import 'dart:math' as math;
 import '../../basic/basic_models.dart';
 import '../../data/storage/preference_store.dart';
 
+// [local-collection-store] LocalCollectionStore
 /// 本机收藏存储：喜欢的歌曲 id 与自建歌单。
 ///
 /// 同步读缓存（[likedIds]、[playlists]、[isLiked]、[playlistTrackIds]、

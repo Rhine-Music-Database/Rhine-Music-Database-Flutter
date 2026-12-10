@@ -1,3 +1,4 @@
+// [file] siren_controller.dart - 区块索引: [basic-controller]
 ///  Siren 基本版的唯一业务 authority（导航 / 播放队列 / 歌词跟随）。
 ///
 /// 分工（冻结契约 v1）：
@@ -103,6 +104,7 @@ const String sirenReturnedPrefix = '已返回：';
 /// provider 的显示名（Qt/src/MusicApi.cpp:16-17 的 providerName()：siren → '塞壬唱片'）。
 const String sirenProviderLabel = '塞壬唱片';
 
+// [basic-controller] BasicController
 /// Siren 基本版的单一 authority。
 ///
 /// 构造注入 [BasicAudioPort]；[repository] 可注入，[dark] 只影响 [state].dark。

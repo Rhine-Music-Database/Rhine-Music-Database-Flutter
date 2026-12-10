@@ -1,3 +1,4 @@
+// [file] portrait_pages_queue.dart - 区块索引: [portrait-queue-mode-label]
 /// 竖屏（compact）HUD 的播放队列页。
 ///
 /// 真源：`Qt/src/ResponsiveHudPages.cpp:468-533` 的 `ResponsiveHudLayout::queue()`，
@@ -57,6 +58,7 @@ const List<String> portraitQueueModeLabels = <String>[
   '随机播放',
 ];
 
+// [portrait-queue-mode-label] portraitQueueModeLabel
 /// 模式的中文标签；白名单外回落「顺序播放」（Qt `labels.value(indexOf(mode), "顺序播放")`）。
 String portraitQueueModeLabel(String mode) {
   final int index = portraitQueueModes.indexOf(mode);

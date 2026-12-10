@@ -1,3 +1,4 @@
+// [file] qt_plugin_descriptors.dart - 区块索引: [sync-qt-plugin-descriptors]
 import 'dart:convert';
 import 'dart:io';
 
@@ -11,6 +12,7 @@ import '../plugin/plugin_models.dart' show InstalledPlugin;
 /// `<files>/resources`（Qt 的 `AndroidAssets` 解包目录），**不是** `AppStorage::dataDirectory()`。
 const String qtPluginDescriptorDirectory = 'MusicBridge/local-plugins';
 
+// [sync-qt-plugin-descriptors] syncQtPluginDescriptors
 /// 把已启用插件的 manifest 同步进 Qt 的扫描目录，返回写成功的平台数。
 ///
 /// Qt 的封面域名白名单来自它自己扫到的 descriptor；插件装在 Flutter 的目录里，

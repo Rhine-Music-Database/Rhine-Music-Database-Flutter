@@ -1,3 +1,4 @@
+// [file] glyph_run.dart - 区块索引: [simple-text-layout] [glyph-text]
 // Faithful Dart port of the glyph-run measurement and painting layer in
 // Qt/src/Glyphs.cpp: width(), bounds(), inset() and text().
 //
@@ -37,6 +38,7 @@ import 'dart:ui' as ui;
 
 import 'glyph_font.dart';
 
+// [simple-text-layout] SimpleTextLayout
 /// Result of shaping one string: an em advance plus a y-up outline in font
 /// units.
 ///
@@ -135,6 +137,7 @@ class _NoComplexTextPort extends ComplexTextPort {
   }
 }
 
+// [glyph-text] GlyphText
 /// Measurement and painting of a single glyph run.
 ///
 /// Mirrors the non-cached surface of Qt's Glyphs: width/bounds/inset/text.

@@ -18,13 +18,13 @@ class LiteAccountPage extends StatefulWidget {
     super.key,
     required this.descriptor,
     required this.login,
-    this.restoring = false,
+    this.variant = '',
     this.onLogout,
   });
 
   final ProviderDescriptor? descriptor;
   final LoginController? login;
-  final bool restoring;
+  final String variant;
   final Future<void> Function()? onLogout;
 
   @override
@@ -117,7 +117,7 @@ class _LiteAccountPageState extends State<LiteAccountPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    provider.name,
+                    provider.nameForVariant(widget.variant),
                     style: TextStyle(
                       color: LitePalette.of(context).ink,
                       fontSize: 21,
@@ -140,7 +140,7 @@ class _LiteAccountPageState extends State<LiteAccountPage> {
           const _AccountNotice('平台尚未就绪')
         else if (!supportsAccount)
           const _AccountNotice('此平台无需账号')
-        else if (widget.restoring)
+        else if (login?.restoring == true)
           const _AccountNotice('正在恢复账号')
         else if (login == null ||
             state == null ||
@@ -226,7 +226,7 @@ class _LiteAccountPageState extends State<LiteAccountPage> {
     final ProviderDescriptor? provider = widget.descriptor;
     final String rawHint = provider?.text('scanHint') ?? '';
     final String hint = rawHint.isEmpty
-        ? '请用${provider?.name ?? '平台'} App 扫描并确认登录'
+        ? '请用${provider?.nameForVariant(widget.variant) ?? '平台'} App 扫描并确认登录'
         : rawHint;
     final String deviceNotice = provider?.text('deviceNotice') ?? '';
     final bool hasQr = state.qrImage.isNotEmpty || state.qrText.isNotEmpty;
@@ -489,7 +489,7 @@ class _LoginCode extends StatelessWidget {
   }
 
   Widget _textCode() {
-    if (text.isEmpty) return const Center(child: Text('登录二维码暂不可用'));
+    if (text.isEmpty) return const Center(child: Text('暂不可用或正在加载'));
     try {
       final QrImage code = QrImage(
         QrCode(

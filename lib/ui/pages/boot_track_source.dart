@@ -1,3 +1,4 @@
+// [file] boot_track_source.dart - 区块索引: [boot-track-source] [boot-track-value] [boot-track-load]
 /// boot 曲线源：载入 Assets/animation/boot-tracks.json 并复刻 Qt 的采样语义。
 ///
 /// 载入时做特殊键映射（brandX 按下标、logo.draw、orbit.sides/orbit），未命中 key 返回 0；
@@ -15,6 +16,7 @@ import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 /// boot 曲线资产路径（pubspec.yaml:65-67 已声明 `Assets/animation/`）。
 const String kBootTracksAssetPath = 'Assets/animation/boot-tracks.json';
 
+// [boot-track-source] BootTrackSource
 /// 曲线注入 seam：logo 描边、scan 弧与轨道、brand 行、highlightKeys、ringOpacity 等。
 abstract class BootTrackSource {
   const BootTrackSource();
@@ -193,6 +195,7 @@ class BootTrackCurves {
   }
 }
 
+// [boot-track-value] bootTrackValue
 /// Qt/src/SceneMotion.cpp:52-95 的 track() 等价实现（stationaryEnds = false）。
 ///
 /// 空曲线 → 0；time <= 首帧 → 首值；time >= 末帧 → 末值；否则单调 Hermite：
@@ -251,6 +254,7 @@ double bootTrackValue(List<BootTrackKey> keys, double frame) {
       (cube - square) * span * tangent(index + 1);
 }
 
+// [boot-track-load] BootTrackLoad
 /// 载入结果：成功带 curves，失败带 error；永不抛到调用方。
 class BootTrackLoad {
   const BootTrackLoad.loaded(BootTrackCurves this.curves) : error = null;

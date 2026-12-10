@@ -1,3 +1,4 @@
+// [file] capability_matrix.dart - 区块索引: [rhine-target]
 // 平台能力矩阵 —— 契约 docs/flutter-migration/contracts/settings-platform.md §8 (:218-230)
 // 与 Qt/src/PlatformFeatures.h:1-25 的编译期常量逐项对齐。
 //
@@ -11,6 +12,7 @@
 // - 入口可见性只是展示层派生规则。隐藏入口不删除能力定义：五项能力字段在所有目标上
 //   都保留，[CapabilityMatrix.forTarget] 始终返回完整矩阵。
 
+// [rhine-target] RhineTarget
 /// 平台构建目标。
 ///
 /// 只描述构建目标，不探测当前进程；调用方（组合根或测试）显式传入。枚举值的拼写与

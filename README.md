@@ -29,7 +29,6 @@ Flutter 入口只做模式交接；FullMode 与 LiteMode 的 UI 所有权互斥�
 
 ### 获取应用
 
-请从 [GitHub Releases](https://github.com/MikeQu223/Rhine-Music-Database/releases) 获取 Android arm64 APK。源码构建的默认产物为：
 请从 [GitHub Releases](https://github.com/Rhine-Music-Database/Rhine-Music-Database/releases) 下载对应平台的安装包。源码构建产物位于：
 
 ```text
@@ -70,9 +69,17 @@ Android 包只包含 `arm64-v8a`。安装和升级需要使用相同签名；默
 - [x] 播放队列、后台播放状态、通知栏和锁屏媒体控制
 - [x] 耳机、蓝牙按键与音频焦点变化处理
 - [x] 播放历史、搜索历史与偏好持久化
-- [x] 亮色、暗色、跟随系统与减少动效
+- [x] 亮色、暗色与减少动效
 - [x] 原生 3D 资料库、唱片与封面场景
 - [x] Android 文件导入插件包与沙箱内安装事务
+- [x] 插件启用、禁用、更新、回滚后即时重载，无需重启
+
+### 行动模式
+
+- [x] Flick Rust/Oboe 播放、USB DAC（UAC2）直传与高级音频（DSP、AutoEQ、动态频段）
+- [x] 歌曲详情与歌词、评论、队列长按重排、MV
+- [x] 插件登录与平台设置直连，与完全模式共用账号与插件目录
+- [x] 播放页实时显示输出采样率、位深、声道与码率
 
 插件协议与维护说明见 [插件系统](docs/插件系统.md)，SDK 契约见 [MusicBridge 插件 SDK](MusicBridge/plugins/sdk/README.md)。
 

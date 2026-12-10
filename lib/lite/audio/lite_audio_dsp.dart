@@ -1,9 +1,11 @@
+// [file] lite_audio_dsp.dart - 区块索引: [lite-audio-payload] [volume-boost-mb]
 library;
 
 import 'dart:math' as math;
 
 import 'lite_audio_models.dart';
 
+// [lite-audio-payload] LiteAudioPayload
 class LiteAudioPayload {
   const LiteAudioPayload({
     required this.enabled,
@@ -89,6 +91,7 @@ LiteAudioPayload buildLiteAudioPayload(
   );
 }
 
+// [volume-boost-mb] volumeBoostMb
 int volumeBoostMb(double volume) {
   if (volume <= 1) return 0;
   final double db = 20 * math.log(volume.clamp(1, 2)) / math.ln10;

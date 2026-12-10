@@ -1,3 +1,4 @@
+// [file] orientation_state.dart - 区块索引: [hud-scroll-maximum] [stage-inputs] [scroll-extent] [resolved-scroll-offsets] [text-input-state] [setting-edit-state]
 /// 旋转/窗口变化的「几何 + 视图状态」（纯 Dart，不 import Flutter）。
 ///
 /// 只做两件事：方向判定 + stage 重算（[StageMetrics.compute] / [recomputeStage]），
@@ -107,6 +108,7 @@ double _clampDouble(double value, double minimum, double maximum) {
 /// Qt/src/MusicSession.cpp:28-30 "int nonnegative(const QJsonValue &value)"。
 int _nonnegative(int value) => value < 0 ? 0 : value;
 
+// [hud-scroll-maximum] hudScrollMaximum
 /// Qt HudScroll::maximum：Qt/src/HudScroll.h:13-15 "std::max(0., content - viewport)"。
 double hudScrollMaximum(double contentHeight, double viewportHeight) =>
     math.max(0.0, contentHeight - viewportHeight);
@@ -191,6 +193,7 @@ class StageInsets {
       'StageInsets(top: $top, bottom: $bottom, left: $left, right: $right, imeBottom: $imeBottom)';
 }
 
+// [stage-inputs] StageInputs
 /// stage 重算的全部输入：媒体查询里真正参与几何的那几项。
 class StageInputs {
   const StageInputs({
@@ -372,6 +375,7 @@ StageMetrics recomputeStage(StageInputs inputs) => StageMetrics.compute(inputs);
 
 // 相对滚动锚（item key + 相对偏移，绝不放绝对像素）
 
+// [scroll-extent] ScrollExtent
 /// 一个滚动区的行域度量。
 class ScrollExtent {
   const ScrollExtent({
@@ -480,6 +484,7 @@ class ScrollAnchor {
       'ScrollAnchor($itemKey, index: $itemIndex, within: $withinItem)';
 }
 
+// [resolved-scroll-offsets] ResolvedScrollOffsets
 /// 一次解析出来的绝对偏移（像素或舞台单位，取决于传入 extent 的单位）。
 class ResolvedScrollOffsets {
   const ResolvedScrollOffsets({
@@ -593,6 +598,7 @@ class DirectoryFrame {
   String toString() => 'DirectoryFrame($itemKey, cursor: $cursor, index: $index, anchor: $anchor, albumCursor: $albumCursor)';
 }
 
+// [text-input-state] TextInputState
 /// 输入框状态：文本、selection、composing、focus。
 ///
 /// composing 对应 QML 的 preeditText（Qt/qml/Overlay.qml:555 用它决定 placeholder），
@@ -656,6 +662,7 @@ class TextInputState {
   String toString() => 'TextInputState(len: ${text.length}, selection: $selectionStart..$selectionEnd, focused: $focused)';
 }
 
+// [setting-edit-state] SettingEditState
 /// 设置页通用文本编辑中的那一行：key + 文本 + 光标。
 ///
 /// Qt 用 editingSettingId 是否为空表示「没有在编辑」（Qt/src/NativeHud.h:103-106

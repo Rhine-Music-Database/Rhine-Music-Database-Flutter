@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data' show Uint8List;
 import 'dart:ui' as ui show Image;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 // [reorder] RenderRepaintBoundary：真身渲染快照（toImage）。
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
@@ -17,6 +18,7 @@ import '../../basic/basic_models.dart';
 import '../../basic/siren_controller.dart';
 import '../../platform/gallery.dart';
 import '../app/lite_theme.dart';
+import '../audio/lite_audio_link.dart';
 import '../widgets/lite_controls.dart';
 import '../widgets/lite_detail_flight.dart';
 import '../widgets/lite_frosted.dart';
@@ -31,6 +33,7 @@ class LiteSongPage extends StatefulWidget {
     required this.song,
     this.followPlaying = false,
     this.flightKeys,
+    this.audioLink,
     this.onOpenQueue,
     this.onOpenComments,
     this.onOpenAudioSettings,
@@ -39,6 +42,10 @@ class LiteSongPage extends StatefulWidget {
   });
 
   final BasicController controller;
+
+  /// 音频链路（LiteAudioLink）：底部品牌位显示当前音频流信息的真值源。
+  /// 为 null（旧测试装配）时底部回落 RHINE。
+  final LiteAudioLink? audioLink;
 
   /// 打开时传入的曲目：固定模式下就是显示的曲；跟随模式下是
   /// playingTrack 为空（未播/已停）时的回退显示。
@@ -773,6 +780,9 @@ class _LiteSongPageState extends State<LiteSongPage> {
                       _PlayerToolbar(
                         onOpenQueue: widget.onOpenQueue,
                         queueMode: state.queueMode,
+                        // 底部品牌位改为当前音频流信息（2s 轮询链路真值）；
+                        // 无音频链路时回落 RHINE。
+                        streamInfo: widget.audioLink?.streamInfo,
                         onOpenLoopMode: () =>
                             _chooseQueueMode(context, controller),
                         onOpenComments: widget.onOpenComments == null
@@ -1978,6 +1988,7 @@ class _PlayerToolbar extends StatelessWidget {
   const _PlayerToolbar({
     required this.onOpenQueue,
     required this.queueMode,
+    required this.streamInfo,
     this.onOpenLoopMode,
     this.onOpenComments,
     this.onOpenAudioSettings,
@@ -1998,6 +2009,10 @@ class _PlayerToolbar extends StatelessWidget {
 
   /// 当前播放模式（state.queueMode）：决定循环图标形状与语义标签。
   final String queueMode;
+
+  /// 当前音频流信息（`LiteAudioLink.streamInfo`，2s 轮询链路真值）。
+  /// null = 页面没拿到音频链路，底部品牌位回落 `RHINE`。
+  final ValueListenable<String>? streamInfo;
 
   /// 循环模式 → 图标：随当前模式切换，与弹窗、队列页签同一真值。
   /// 图标取自 lucide_icons（包内自带 Lucide 字体，不依赖 MaterialIcons）。
@@ -2065,18 +2080,42 @@ class _PlayerToolbar extends StatelessWidget {
               ],
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.only(bottom: 6),
-            child: Text(
-              'RHINE',
-              style: TextStyle(
-                fontSize: 10,
-                color: LitePalette.amber,
-                letterSpacing: .8,
-              ),
-            ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            // 底部品牌位：有音频链路时显示当前流信息（2s 刷新），否则 RHINE。
+            child: streamInfo == null
+                ? const _StreamFooterText(label: 'RHINE')
+                : ValueListenableBuilder<String>(
+                    valueListenable: streamInfo!,
+                    builder: (BuildContext context, String label, _) {
+                      return _StreamFooterText(
+                        label: label.isEmpty ? 'RHINE' : label,
+                      );
+                    },
+                  ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 底部品牌位文本：流信息/RHINE 共用同一琥珀小字样式，单行省略。
+class _StreamFooterText extends StatelessWidget {
+  const _StreamFooterText({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        fontSize: 10,
+        color: LitePalette.amber,
+        letterSpacing: .8,
       ),
     );
   }

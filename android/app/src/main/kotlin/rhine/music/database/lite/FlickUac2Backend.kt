@@ -64,6 +64,7 @@ internal class FlickUac2Backend(
     private var developerMode = false
     private var audioFocusRequest: AudioFocusRequest? = null
     private var audioFocusGain: Int? = null
+    private var systemVolumeSync: Runnable? = null
     @Volatile
     private var nativeReady = false
     private val focusListener =
@@ -74,6 +75,7 @@ internal class FlickUac2Backend(
     fun attach() {
         registerHotplugReceiver()
         maybeRequestConnectedDevicePermission()
+        startSystemVolumeSync()
         notifyChange("attached")
     }
 
@@ -84,9 +86,54 @@ internal class FlickUac2Backend(
     fun detach() {
         cleanupPermission()
         unregisterHotplugReceiver()
+        stopSystemVolumeSync()
         if (killUsbOnQuit) deactivate()
         abandonAudioFocus()
         channel.setMethodCallHandler(null)
+    }
+
+    /**
+     * 每 250ms 把系统媒体音量百分比镜像到 DAC 硬件音量。
+     *
+     * 直连 USB 绕过了 Android 混音器，音量键改的系统音量不再影响 DAC 输出；
+     * 这个循环让硬件音量持续跟随系统媒体音量。它刻意不检查 exclusiveLock 或
+     * 播放状态：只要直连 FD 还注册着就写入，未接入或无硬件音量时原生调用
+     * 自行返回失败，循环本身保持运行。
+     */
+    private fun startSystemVolumeSync() {
+        stopSystemVolumeSync()
+        val task =
+            object : Runnable {
+                override fun run() {
+                    syncDacToSystemVolume()
+                    handler.postDelayed(this, SYSTEM_VOLUME_SYNC_INTERVAL_MS)
+                }
+            }
+        systemVolumeSync = task
+        handler.post(task)
+    }
+
+    private fun stopSystemVolumeSync() {
+        systemVolumeSync?.let(handler::removeCallbacks)
+        systemVolumeSync = null
+    }
+
+    private fun syncDacToSystemVolume() {
+        val context = contextProvider() ?: return
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return
+        val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val fraction =
+            manager.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble() / max
+        if (connection == null) return
+        val generation =
+            runCatching {
+                MainActivity.nativeGetRustDirectUsbHardwareVolumeGeneration(true)
+            }.getOrDefault(-1)
+        if (generation < 0) return
+        runCatching {
+            native.nativeSetRustDirectUsbHardwareVolume(fraction, generation, false)
+        }
     }
 
     fun listDevices(): List<Map<String, Any?>> {
@@ -942,5 +989,6 @@ internal class FlickUac2Backend(
         const val USB_SUBCLASS_AUDIOCONTROL = 0x01
         const val USB_SUBCLASS_AUDIOSTREAMING = 0x02
         const val USB_SUBCLASS_MIDISTREAMING = 0x03
+        const val SYSTEM_VOLUME_SYNC_INTERVAL_MS = 250L
     }
 }

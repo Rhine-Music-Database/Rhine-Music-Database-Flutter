@@ -1,3 +1,4 @@
+// [file] lyrics_offset_modal.dart - 区块索引: [lyrics-offset-measure-text] [lyrics-offset-action-entry] [lyrics-offset-modal-frame]
 /// Flutter port of the Qt landscape HUD popover `lyrics-offset`.
 ///
 /// This file is a self-contained Dart library (no imports at all). Every number
@@ -39,6 +40,7 @@
 /// Qt/src/UiMotion.cpp:86-120.
 library;
 
+// [lyrics-offset-measure-text] LyricsOffsetMeasureText
 /// Signature of the injected glyph measurement.
 ///
 /// Qt measures through `Glyphs::width` / `Glyphs::inset`; the port never
@@ -169,6 +171,7 @@ class LyricsOffsetMotion {
   }
 }
 
+// [lyrics-offset-action-entry] LyricsOffsetActionEntry
 /// One row of the documented action table for this popover.
 class LyricsOffsetActionEntry {
   const LyricsOffsetActionEntry({
@@ -244,6 +247,7 @@ class LyricsOffsetModalState {
   final LyricsOffsetRectHook rectHook;
 }
 
+// [lyrics-offset-modal-frame] LyricsOffsetModalFrame
 /// One frame: draw commands in Qt `op()` order plus the hit table in draw order.
 class LyricsOffsetModalFrame {
   const LyricsOffsetModalFrame({required this.commands, required this.hits});

@@ -1,3 +1,4 @@
+// [file] playlist_picker.dart - 区块索引: [playlist-picker-measure-text] [playlist-picker-motion] [playlist-picker-row] [playlist-picker-modal]
 /// Flutter port of the Qt landscape `playlist-picker` modal, reproduced 1:1.
 ///
 /// This library is self-contained: it imports nothing (only `dart:core` is used
@@ -29,6 +30,7 @@
 ///   `Qt/src/NativeHudController.cpp:913-922` (Escape).
 library;
 
+// [playlist-picker-measure-text] PlaylistPickerMeasureText
 /// Measures one text run exactly like Qt `Glyphs::width(text, size, weight)`
 /// (the three-argument overload used by `NativeHud::fit`, `Qt/src/NativeHud.cpp:57`).
 ///
@@ -94,6 +96,7 @@ List<double> _mapRect(
   return mapped;
 }
 
+// [playlist-picker-motion] PlaylistPickerMotion
 /// Port of Qt `UiMotion::SurfaceMotion` (`Qt/src/UiMotion.h:24-42`,
 /// `Qt/src/UiMotion.cpp:86-120`) for the modal surface only.
 ///
@@ -171,6 +174,7 @@ class PlaylistPickerMotion {
   }
 }
 
+// [playlist-picker-row] PlaylistPickerRow
 /// One row of `music.lists[2]` as the picker paints it: `{id, title, editable}`.
 ///
 /// [editable] is the host's `MusicLibrary::canEditPlaylist` answer
@@ -250,6 +254,7 @@ class PlaylistPickerActionTable {
   static const int pageStride = 7;
 }
 
+// [playlist-picker-modal] PlaylistPickerModal
 /// Injected state of the Qt `playlist-picker` modal plus the pure [build] entry
 /// point. Nothing here mutates: opacity/offset/closing/dark/reduced/width and every
 /// domain value arrive from the host.
@@ -262,7 +267,6 @@ class PlaylistPickerModal {
     required this.search,
     required this.opacity,
     required this.offset,
-    required this.provider,
     required this.status,
     required this.listOffset,
     required this.playlists,
@@ -299,12 +303,8 @@ class PlaylistPickerModal {
   /// Current surface offset, i.e. `motion.offset` (`Qt/src/NativeHudModal.cpp:166`).
   final double offset;
 
-  /// `music.provider`: `"qq"` gates the editable-only rows and the empty state
-  /// (`Qt/src/NativeHudModal.cpp:224-233`).
-  final String provider;
-
   /// `music.status`, painted through `limited()` at `usable - 420` px
-  /// (`Qt/src/NativeHudModal.cpp:239`).
+  /// (`Qt/src/NativeHudModal.cpp:486`).
   final String status;
 
   /// `listOffset`: first visible row of `lists[2]`. The window is
@@ -401,9 +401,11 @@ class PlaylistPickerModal {
     p.text(_title, x + 53, y + 91, 38, 'demibold');
     p.text(_subtitle, x + 53, y + 147, 15);
 
-    // Body: Qt/src/NativeHudModal.cpp:222-239.
+    // Body: Qt/src/NativeHudModal.cpp:472-486. The empty state and the per-row
+    // skip are driven by the generic `canEditPlaylist` predicate for every
+    // provider — Qt has no provider-id branch here.
     p.text(_bodyTitle, x + 53, y + 240, 18);
-    if (provider == 'qq' && !_anyEditable) {
+    if (!_anyEditable) {
       p.text(_emptyState, x + 53, y + 320, 16);
     }
     for (int index = 0; index < PlaylistPickerActionTable.pageStride; index++) {
@@ -412,8 +414,8 @@ class PlaylistPickerModal {
         break;
       }
       final PlaylistPickerRow row = playlists[position];
-      if (provider == 'qq' && !row.editable) {
-        // Qt/src/NativeHudModal.cpp:231-233 — the row is skipped but the loop index
+      if (!row.editable) {
+        // Qt/src/NativeHudModal.cpp:479-481 — the row is skipped but the loop index
         // is still consumed, so following rows keep the skipped slot's y and the
         // page still holds seven positions.
         continue;

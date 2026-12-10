@@ -1,3 +1,4 @@
+// [file] portrait_pages_comments.dart - 区块索引: [portrait-comment-reply] [portrait-comments-model]
 /// 竖屏（compact）歌曲评论页：`Qt/src/ResponsiveComments.cpp`（全 180 行）的 Dart 移植。
 ///
 /// 唯一真值：`ResponsiveHudLayout::commentsPage`（ResponsiveComments.cpp:15-180）。
@@ -55,6 +56,7 @@ const double portraitCommentsChipHeight = 36.0;
 
 // ── 只读视图模型（映射自 CommentState） ────────────────────────────────────
 
+// [portrait-comment-reply] PortraitCommentReply
 /// 一条回复。
 class PortraitCommentReply {
   const PortraitCommentReply({
@@ -146,6 +148,7 @@ class PortraitCommentRow {
   final String repliesError;
 }
 
+// [portrait-comments-model] PortraitCommentsModel
 /// 整页数据面（映射自 `CommentState`）。
 class PortraitCommentsModel {
   const PortraitCommentsModel({

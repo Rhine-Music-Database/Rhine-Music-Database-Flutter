@@ -1,3 +1,4 @@
+// [file] fallback_shaper.dart - 区块索引: [unicode-classifier] [requires-fallback] [function]
 // Faithful Dart port of Glyphs::needsLayout (Qt/src/Glyphs.cpp:108-139).
 //
 // Atom A4 of . This file answers exactly one question and nothing else:
@@ -170,6 +171,7 @@ const int kDirectionRightToLeft = 1;
 /// Mirrors QChar::DirAL (Arabic, Syriac, Thaana, N'Ko, ...).
 const int kDirectionArabicLetter = 2;
 
+// [unicode-classifier] UnicodeClassifier
 /// Port for the three Unicode queries Qt gets from QChar.
 ///
 /// Implement this with a real table (a generated code-point range table over
@@ -230,6 +232,7 @@ class _UnknownUnicodeClassifier extends UnicodeClassifier {
   bool get hasScriptData => false;
 }
 
+// [requires-fallback] requiresFallback
 /// True when [text] must be shaped by a real text engine instead of the
 /// per-character outline path (Glyphs.cpp:109 needsLayout).
 ///
@@ -323,6 +326,7 @@ bool requiresFallback(
   return false;
 }
 
+// [function] Function
 /// Builds the per-string decision for a GlyphText full configuration.
 ///
 /// The returned function is structurally glyph_run.dart's ComplexTextGate

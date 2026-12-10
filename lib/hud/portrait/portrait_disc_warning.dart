@@ -1,3 +1,4 @@
+// [file] portrait_disc_warning.dart - 区块索引: [portrait-disc-warning-layout] [paint-portrait-disc-warning]
 // 竖屏（compact）的「唱片旋转风险确认」弹层：393 设计网格排版，纯命令流 + 命中。
 //
 // 横屏版式（1080 舞台绝对坐标，Qt/src/NativeHudModal.cpp:203-209 的 1:1 端口）
@@ -83,6 +84,7 @@ const String portraitDiscWarningEnableLabel = '了解风险，仍然开启';
 const String portraitDiscWarningCancelLabel = '保持关闭';
 const String portraitDiscWarningCloseLabel = '返回';
 
+// [portrait-disc-warning-layout] PortraitDiscWarningLayout
 /// 一帧竖屏弹层的版式（网格单位）。
 ///
 /// 单独暴露出来是为了让版式可以只做断言、不必解析命令流：
@@ -228,6 +230,7 @@ PortraitDiscWarningLayout portraitDiscWarningLayout(PortraitCanvas c) {
   );
 }
 
+// [paint-portrait-disc-warning] paintPortraitDiscWarning
 /// 画一帧竖屏弹层，返回命中表（舞台单位，已乘 unit）。
 ///
 /// 命令流以构造时发出的 `save` + `scale(unit, unit)` 开始，这里以 `finish()`

@@ -1,3 +1,4 @@
+// [file] lite_uac2_page.dart - 区块索引: [lite-uac2-page]
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import '../lite_audio_link.dart';
 import '../lite_audio_models.dart';
 import '../widgets/lite_audio_controls.dart';
 
+// [lite-uac2-page] LiteUac2Page
 class LiteUac2Page extends StatefulWidget {
   const LiteUac2Page({super.key, required this.link});
 
@@ -93,7 +95,7 @@ class _LiteUac2PageState extends State<LiteUac2Page> {
                 //     ),
                 //   ),
                 // ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 // LiteAudioGuide(
                 //   title: 'Flick UAC2 直接接管 USB 音频接口',
                 //   body:
@@ -308,64 +310,58 @@ class _DevicesTab extends StatelessWidget {
   }
 }
 
-class _Uac2VolumeCard extends StatefulWidget {
+class _Uac2VolumeCard extends StatelessWidget {
   const _Uac2VolumeCard({required this.link, required this.status});
 
   final LiteAudioLink link;
   final LiteUac2Status status;
 
   @override
-  State<_Uac2VolumeCard> createState() => _Uac2VolumeCardState();
-}
-
-class _Uac2VolumeCardState extends State<_Uac2VolumeCard> {
-  late double _volume;
-  bool _dragging = false;
-  bool _sendingMute = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _volume = widget.status.volumeFraction ?? .5;
-  }
-
-  @override
-  void didUpdateWidget(_Uac2VolumeCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final double? next = widget.status.volumeFraction;
-    if (!_dragging && next != null && next != oldWidget.status.volumeFraction) {
-      _volume = next;
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final bool muted = widget.status.muted == true;
-    final bool hardware =
-        widget.status.volumeMode == LiteUac2VolumeMode.hardware;
+    final bool muted = status.muted == true;
+    final bool hardware = status.volumeMode == LiteUac2VolumeMode.hardware;
+    // 音量条暂时下线：DAC 硬件音量现在每 250ms 自动跟随系统媒体音量
+    // （FlickUac2Backend.syncDacToSystemVolume），手动拖动会立刻被同步循环
+    // 覆盖，只保留提示文字与静音开关。恢复音量条时一并恢复下面的 State。
     return LiteSurfaceCard(
       accent: hardware,
       child: Column(
         children: <Widget>[
-          LiteAudioSliderRow(
-            key: const ValueKey<String>('lite-uac2-volume'),
-            title: '设备音量',
-            description: hardware ? '尝试控制硬件音量' : '可能不支持控制 DAC 硬件音量',
-            valueLabel: '${(_volume * 100).round()}%',
-            value: _volume,
-            min: 0,
-            max: 1,
-            divisions: 50,
-            onChanged: (double value) {
-              _dragging = true;
-              setState(() => _volume = value);
-            },
-            onChangeEnd: (double value) {
-              _dragging = false;
-              unawaited(
-                widget.link.setUac2Volume(value, hardwareOnly: hardware),
-              );
-            },
+          // LiteAudioSliderRow(
+          //   key: const ValueKey<String>('lite-uac2-volume'),
+          //   title: '设备音量',
+          //   description: hardware ? '尝试控制硬件音量' : '可能不支持控制 DAC 硬件音量',
+          //   valueLabel: '${(_volume * 100).round()}%',
+          //   value: _volume,
+          //   min: 0,
+          //   max: 1,
+          //   divisions: 50,
+          //   onChanged: (double value) {
+          //     _dragging = true;
+          //     setState(() => _volume = value);
+          //   },
+          //   onChangeEnd: (double value) {
+          //     _dragging = false;
+          //     unawaited(
+          //       widget.link.setUac2Volume(value, hardwareOnly: hardware),
+          //     );
+          //   },
+          // ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    '当前版本跟随媒体音量控制',
+                    style: TextStyle(
+                      color: LitePalette.of(context).muted,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           LiteAudioToggleRow(
             key: const ValueKey<String>('lite-uac2-muted'),
@@ -373,12 +369,9 @@ class _Uac2VolumeCardState extends State<_Uac2VolumeCard> {
             subtitle: hardware ? 'HARDWARE MUTE' : 'SYSTEM MUTE',
             // description: '使用当前音量权威静音，不会额外改写另一条音量链。',
             value: muted,
-            enabled: !_sendingMute,
-            onChanged: (bool value) => unawaited(() async {
-              setState(() => _sendingMute = true);
-              await widget.link.setUac2Muted(value, hardwareOnly: hardware);
-              if (mounted) setState(() => _sendingMute = false);
-            }()),
+            last: true,
+            onChanged: (bool value) =>
+                unawaited(link.setUac2Muted(value, hardwareOnly: hardware)),
           ),
         ],
       ),
@@ -693,6 +686,7 @@ class _FormatTab extends StatelessWidget {
                           LiteUac2FormatPreference.custom
                       ? (enabled ? '点击编辑' : '格式控制已关闭')
                       : '选择“自定义”策略后可编辑',
+                  last: true,
                   onTap: () => unawaited(_editCustom(context)),
                 ),
               ],
@@ -828,6 +822,7 @@ class _ExperimentalTab extends StatelessWidget {
                   subtitle: 'REFERENCE PITCH',
                   description: '播放速度变为 432/440；会离开 bit-perfect 直通并启用软件重采样。',
                   value: settings.tuning432Hz,
+                  last: true,
                   onChanged: master
                       ? (bool value) => unawaited(
                           link.updateUac2(
@@ -915,6 +910,7 @@ class _AdvancedTab extends StatelessWidget {
                   subtitle: 'RAW STREAM',
                   description: '请求不做软件重采样；Rust 引擎仍会验证设备实际采样率并报告结果。',
                   value: settings.rawStream,
+                  last: true,
                   onChanged: (bool value) => unawaited(
                     link.updateUac2(settings.copyWith(rawStream: value)),
                   ),
@@ -969,6 +965,7 @@ class _AdvancedTab extends StatelessWidget {
                   subtitle: 'DEVELOPER MODE',
                   // description: '显示原生路由、格式协商与失败原因。',
                   value: settings.developerDiagnostics,
+                  last: true,
                   onChanged: (bool value) => unawaited(
                     link.updateUac2(
                       settings.copyWith(developerDiagnostics: value),
@@ -1094,6 +1091,7 @@ class _AdvancedTab extends StatelessWidget {
                   description: '同类音量调整时允许临时切换 PCM',
                   value: settings.autoSwitchDsdForVolume,
                   enabled: deep,
+                  last: true,
                   onChanged: (bool value) => unawaited(
                     link.updateUac2(
                       settings.copyWith(autoSwitchDsdForVolume: value),
@@ -1151,6 +1149,7 @@ class _ChoiceRow<T> extends StatelessWidget {
     required this.selected,
     required this.enabled,
     required this.onTap,
+    this.last = false,
   });
 
   final String title;
@@ -1158,6 +1157,7 @@ class _ChoiceRow<T> extends StatelessWidget {
   final bool selected;
   final bool enabled;
   final VoidCallback onTap;
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
@@ -1167,7 +1167,11 @@ class _ChoiceRow<T> extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 11),
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: palette.line, width: .7)),
+          border: Border(
+            bottom: last
+                ? BorderSide.none
+                : BorderSide(color: palette.line, width: .7),
+          ),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1230,6 +1234,7 @@ class _NavigationRow extends StatelessWidget {
     required this.enabled,
     required this.onTap,
     this.subtitle,
+    this.last = false,
     super.key,
   });
 
@@ -1238,12 +1243,16 @@ class _NavigationRow extends StatelessWidget {
   final bool enabled;
   final VoidCallback onTap;
   final String? subtitle;
+  final bool last;
 
   @override
   Widget build(BuildContext context) => LiteSettingRow(
     title: title,
     subtitle: subtitle ?? (enabled ? '点击选择' : '需开启实验性或开发者诊断'),
     value: value,
+    last: last,
+    // 与卡内 toggle/choice 行对齐：去掉默认 20px 水平留白，交给卡片统一缩进。
+    padding: const EdgeInsets.symmetric(vertical: 8),
     onTap: enabled ? onTap : null,
   );
 }
@@ -1310,6 +1319,7 @@ Future<T?> _pickOption<T>(
                 description: description,
                 selected: value == current,
                 enabled: true,
+                last: value == options.last.$1,
                 onTap: () => Navigator.of(dialogContext).pop(value),
               ),
           ],

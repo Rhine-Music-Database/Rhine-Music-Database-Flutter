@@ -1,3 +1,4 @@
+// [file] settings_modal.dart - 区块索引: [platform-capabilities] [settings-section-id] [ordered-settings-sections] [settings-provider-definition] [provider-chooser-metrics] [place-provider-choices]
 //  — 设置模态：七区布局 / 五类自定义区渲染 / 模态框架 / 滚动 / 编辑浮层几何
 //
 // 证据（全部来自 Qt 源，不使用旧 Flutter UI，不凭记忆）：
@@ -32,6 +33,7 @@ import 'package:rhine_music_database/hud/widgets/settings_row.dart';
 
 // 1. 平台能力矩阵 —— 契约 §8 / Qt/src/PlatformFeatures.h:1-25
 
+// [platform-capabilities] PlatformCapabilities
 /// 契约 §8 的五项平台能力。默认值刻意不写成单一平台常量：
 /// 每个命名构造器逐条对齐 PlatformFeatures.h 的宏分支，调用方按平台选择。
 class PlatformCapabilities {
@@ -180,6 +182,7 @@ class PlatformCapabilities {
 
 // 2. 七区定义（契约 §1 硬冻结；SettingsSchema.cpp:693-703）
 
+// [settings-section-id] SettingsSectionId
 /// 七区 id（顺序即契约 §1 的枚举顺序）。
 enum SettingsSectionId { provider, preferences, performance, storage, update, project, footer }
 
@@ -301,6 +304,7 @@ const List<SettingsSectionSpec> settingsSections = <SettingsSectionSpec>[
       customHeight: 84),
 ];
 
+// [ordered-settings-sections] orderedSettingsSections
 /// NativeHudSettings.cpp:39-77：按 descriptor/section 的 order 升序输出。
 List<SettingsSectionSpec> orderedSettingsSections() {
   final List<SettingsSectionSpec> out = List<SettingsSectionSpec>.of(settingsSections);
@@ -478,6 +482,7 @@ const String sirenProviderId = 'siren';
 /// 平台选择器命中 action 前缀（NativeHudModal.cpp:270）。
 const String providerHitPrefix = 'provider:';
 
+// [settings-provider-definition] SettingsProviderDefinition
 /// NativeHudModal.cpp:6-11 的 Provider 结构：id / name / label / detail。
 class SettingsProviderDefinition {
   const SettingsProviderDefinition({
@@ -602,6 +607,7 @@ class ProviderCardMetrics {
   static const double actionFitInset = 26;
 }
 
+// [provider-chooser-metrics] ProviderChooserMetrics
 /// 选择器几何（NativeHudModal.cpp:259-291 逐字）。
 class ProviderChooserMetrics {
   const ProviderChooserMetrics._();
@@ -678,6 +684,7 @@ class ProviderChoicePlacement {
   String toString() => 'ProviderChoicePlacement(${definition.id}, $bounds)';
 }
 
+// [place-provider-choices] placeProviderChoices
 /// :262-264 逐卡布局；x 已是 platformChoices 的左缘（platformPanel 传 x + 53）。
 List<ProviderChoicePlacement> placeProviderChoices({
   required double left,
@@ -2144,6 +2151,8 @@ class SettingsPreferenceContext {
     this.providerId = 'netease',
     this.musicEnabled = true,
     this.providerIsLocal = false,
+    this.providerQualityOptions = const <SettingsChoice>[],
+    this.providerCapabilityAlternativeSource = false,
     this.gpuDeviceCount = 1,
     this.direct3d12Available = false,
     this.temporalAntialiasingAvailable = true,
@@ -2159,6 +2168,14 @@ class SettingsPreferenceContext {
   final String providerId;
   final bool musicEnabled;
   final bool providerIsLocal;
+
+  /// Qt SettingsContext 持 `MusicLibrary*` 间接读 ProviderRegistry（qualityOptions
+  /// 按 provider 从 descriptor 取）；Dart 快照由宿主注入 descriptor 的
+  /// `quality.options`（每项 {value,label}），本层不做平台特判。
+  final List<SettingsChoice> providerQualityOptions;
+
+  /// descriptor 的 `capabilities.alternativeSource`（SettingsSchema.cpp:148-151）。
+  final bool providerCapabilityAlternativeSource;
   final int gpuDeviceCount;
   final bool direct3d12Available;
   final bool temporalAntialiasingAvailable;
@@ -2329,7 +2346,9 @@ bool settingsCloseVisible(SettingsPreferenceContext context) => context.isMacOS 
 bool settingsQualityVisible(SettingsPreferenceContext context) =>
     context.musicEnabled && !context.providerIsLocal;
 bool settingsAlternativeVisible(SettingsPreferenceContext context) =>
-    context.musicEnabled && !context.providerIsLocal && context.providerId == 'netease';
+    context.musicEnabled &&
+    !context.providerIsLocal &&
+    context.providerCapabilityAlternativeSource;
 bool settingsOfficialPlayerVisible(SettingsPreferenceContext context) =>
     context.capabilities.officialPlayback && context.musicEnabled && !context.providerIsLocal;
 bool settingsVsyncVisible(SettingsPreferenceContext context) => !context.isDarwin;
@@ -2346,43 +2365,18 @@ bool settingsAaEnabled(SettingsPreferenceContext context) =>
 bool settingsFgVisible(SettingsPreferenceContext context) => context.isDarwin;
 bool settingsFgEnabled(SettingsPreferenceContext context) => context.frameGenerationClickable;
 
-/// MusicPlayer::qualityOptions(provider)（Qt/src/MusicPlayer.cpp:104-124）逐条。
+/// MusicPlayer::qualityOptions(provider)（Qt/src/MusicPlayer.cpp:127-131）：
+/// descriptor 的 quality.options 原样透出，空表回退 {standard, 标准}；
+/// 档位随插件声明（bodian 的 master/spatial/zhenpin 等），无平台 id 分支。
 List<SettingsChoice> settingsQualityChoices(SettingsPreferenceContext context) {
   if (!context.musicEnabled) {
     return const <SettingsChoice>[];
   }
-  if (context.providerId == 'qq') {
-    return const <SettingsChoice>[
-      SettingsChoice(value: 'best', label: '自动最高可用'),
-      SettingsChoice(value: 'standard', label: '标准'),
-      SettingsChoice(value: 'exhigh', label: 'HQ 高品质'),
-      SettingsChoice(value: 'lossless', label: 'SQ 无损 / FLAC'),
-      SettingsChoice(value: 'ape', label: 'SQ 无损 / APE'),
-    ];
-  }
-  if (context.providerId == 'kugou') {
-    return const <SettingsChoice>[
-      SettingsChoice(value: 'standard', label: '标准'),
-      SettingsChoice(value: 'exhigh', label: 'HQ 高品音质'),
-      SettingsChoice(value: 'lossless', label: 'SQ 无损音质'),
-      SettingsChoice(value: 'hires', label: 'Hi-Res 高解析音质'),
-    ];
-  }
-  if (context.providerId == 'siren') {
-    return const <SettingsChoice>[
-      SettingsChoice(value: 'lossless', label: '官网原始音源'),
-    ];
-  }
-  if (context.providerId == 'local') {
-    return const <SettingsChoice>[];
+  if (context.providerQualityOptions.isNotEmpty) {
+    return context.providerQualityOptions;
   }
   return const <SettingsChoice>[
     SettingsChoice(value: 'standard', label: '标准'),
-    SettingsChoice(value: 'higher', label: '较高'),
-    SettingsChoice(value: 'exhigh', label: '极高'),
-    SettingsChoice(value: 'lossless', label: 'SQ 无损'),
-    SettingsChoice(value: 'hires', label: 'Hi-Res 高解析音质'),
-    SettingsChoice(value: 'jymaster', label: '超清母带'),
   ];
 }
 

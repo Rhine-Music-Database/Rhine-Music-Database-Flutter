@@ -1,3 +1,4 @@
+// [file] portrait_pages_artist.dart - 区块索引: [portrait-artist-row]
 /// 竖屏（compact）「歌手」页：页头 + 艺人卡 + 曲目/发行专辑两栏。
 ///
 /// 真源：
@@ -25,6 +26,7 @@ import 'dart:ui' show Rect;
 import '../scale/portrait_rhythm.dart';
 import 'portrait_canvas.dart';
 
+// [portrait-artist-row] PortraitArtistRow
 /// 歌手页一行（曲目行与专辑行同形：标题、副标题、行末戳、动作串）。
 typedef PortraitArtistRow = ({
   String title,

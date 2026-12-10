@@ -1,3 +1,4 @@
+// [file] basic_mode_setting.dart - 区块索引: [basic-mode-setting]
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../core/mode/mode_settings_controller.dart';
 import '../core/mode/mode_store.dart';
 
+// [basic-mode-setting] BasicModeSetting
 /// Full counterpart: `lib/lite/widgets/lite_mode_setting.dart`.
 class BasicModeSetting extends StatefulWidget {
   const BasicModeSetting({

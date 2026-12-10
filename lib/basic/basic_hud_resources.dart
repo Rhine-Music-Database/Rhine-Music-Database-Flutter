@@ -1,3 +1,4 @@
+// [file] basic_hud_resources.dart - 区块索引: [basic-hud-resources] [basic-glyph-ports]
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -33,6 +34,7 @@ const String basicSymbolFontAsset = 'Assets/fonts/NotoSansSymbols2-Regular.ttf';
 const String basicRhineMiSansFamily = 'RhineMiSans';
 const String basicSymbolFamily = 'NotoSansSymbols2';
 
+// [basic-hud-resources] BasicHudResources
 /// 资源装载结果。失败项逐条保留，禁止静默 fallback：
 /// [failures] 非空时宿主必须把缺项写进可见状态（BasicApp 的装载失败页）。
 class BasicHudResources {
@@ -184,6 +186,7 @@ PortraitCanvas basicPortraitCanvas({
   );
 }
 
+// [basic-glyph-ports] BasicGlyphPorts
 /// [GlyphText] 的端口实现：HudTextPort（chrome/archive）、HudGlyphBoundsPort
 /// （track_ruler）、player_bar 的 GlyphsPort、lyrics_panel 的 GlyphsPort、
 /// song_detail 的 SongDetailGlyphsPort。

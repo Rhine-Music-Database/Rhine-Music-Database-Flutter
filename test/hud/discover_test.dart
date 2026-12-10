@@ -1,13 +1,17 @@
-
-/// Qt 发现页移植的契约测试（未执行：RED 状态）。
+/// Qt 发现页移植的契约测试。
 ///
-/// 断言逐条对应 Qt 证据：
+/// 断言逐条对应 Qt 证据（行号以 main 基线为准）：
 /// * Qt/tests/NativeHudChecks.cpp:1159-1331（外框、五列、滚轮 75、aspect、分类 40 分页）
-/// * Qt/src/MusicDiscover.cpp:16-211（load/accept/loadCategories/cancel/open）
-/// * Qt/src/NativeHudDiscover.cpp:9-148（tabs/tools/categories/scrollScope/artwork 装配）
-/// * Qt/src/NativeHudController.cpp:576-619（discover: 分发与 scroll 归零）
+/// * Qt/src/MusicDiscover.cpp:17-57（load：登录门、history 过滤、统一 discover 操作调用）
+/// * Qt/src/MusicDiscover.cpp:59-86（accept：category/areas 回写、more、rawCount）
+/// * Qt/src/MusicDiscover.cpp:251-273（loadCategories 统一 categories 操作调用）
+/// * Qt/src/MusicDiscover.cpp:274-312（cancel/open）
+/// * Qt/src/NativeHudDiscover.cpp:10 起（discoverPanel 装配；tabs 见 119-132、「全部」前置 138-140）
+/// * Qt/src/NativeHudController.cpp:1669-1741（discover: 分发；allCategory 页数见 1732-1736）
 ///
-/// 本文件与 lib/hud/modals/discover_modal.dart 同批交付；依赖文件 A
+/// 发现页的数据路由（netease 的 /personalized、/toplist 等）已下沉到插件端 JS；
+/// 宿主对所有平台统一发出 discover/categories 操作调用，参数表 [tab, start, arg]。
+/// 本文件与 lib/hud/modals/discover_modal.dart 同批交付；依赖
 /// lib/hud/widgets/discover_card.dart（owner: W1）的冻结接口。
 library;
 
@@ -35,6 +39,9 @@ class RecordedCall {
 
 class FakeApi implements DiscoverApiPort {
   final List<RecordedCall> calls = <RecordedCall>[];
+  final List<void Function(DiscoverReply)> _callHandlers =
+      <void Function(DiscoverReply)>[];
+  final List<bool Function()?> _callGates = <bool Function()?>[];
   void Function(DiscoverReply)? replyCall;
   void Function(DiscoverReply)? replyRequest;
   bool Function()? validCall;
@@ -49,6 +56,8 @@ class FakeApi implements DiscoverApiPort {
     bool Function()? valid,
   }) {
     calls.add(RecordedCall.call(operation, arguments));
+    _callHandlers.add(reply);
+    _callGates.add(valid);
     replyCall = reply;
     validCall = valid;
   }
@@ -88,6 +97,20 @@ class FakeApi implements DiscoverApiPort {
     return true;
   }
 
+  /// 按记录序号投递 api.call 的回调；用于验证非最新一次调用的旧回调被作废。
+  bool deliverCallAt(int index, DiscoverReply reply) {
+    if (index >= _callHandlers.length) {
+      return false;
+    }
+    final handler = _callHandlers[index];
+    final gate = _callGates[index];
+    if (gate != null && !gate()) {
+      return false;
+    }
+    handler(reply);
+    return true;
+  }
+
   RecordedCall get last {
     return calls.last;
   }
@@ -99,10 +122,40 @@ class FakeHost implements DiscoverHostPort {
     this.uid = '',
     this.accountGeneration = 0,
     this.providerName = '网易云音乐',
-  });
+    List<DiscoverJson>? discoverTabs,
+  }) : discoverTabs = discoverTabs ?? _defaultTabs(provider);
+
+  /// descriptor 的 discover.tabs；缺省按 provider 回退内置七栏
+  /// （Qt NativeHudDiscover.cpp:127-135 的 discoverTabs(provider) 语义）。
+  static List<DiscoverJson> _defaultTabs(String provider) {
+    if (provider == 'qq') {
+      return const <DiscoverJson>[
+        <String, Object?>{'id': 'playlists', 'label': '推荐歌单'},
+        <String, Object?>{'id': 'daily', 'label': '每日 30 首'},
+        <String, Object?>{'id': 'guess', 'label': '猜你喜欢'},
+        <String, Object?>{'id': 'new-songs', 'label': '新歌速递'},
+        <String, Object?>{'id': 'charts', 'label': '排行榜'},
+        <String, Object?>{'id': 'albums', 'label': '新专辑'},
+        <String, Object?>{'id': 'categories', 'label': '分类歌单'},
+        <String, Object?>{'id': 'history', 'label': '播放历史'},
+      ];
+    }
+    return const <DiscoverJson>[
+      <String, Object?>{'id': 'playlists', 'label': '推荐歌单'},
+      <String, Object?>{'id': 'daily', 'label': '每日推荐'},
+      <String, Object?>{'id': 'charts', 'label': '排行榜'},
+      <String, Object?>{'id': 'albums', 'label': '新专辑'},
+      <String, Object?>{'id': 'categories', 'label': '分类歌单'},
+      <String, Object?>{'id': 'artists', 'label': '收藏歌手'},
+      <String, Object?>{'id': 'history', 'label': '播放历史'},
+    ];
+  }
 
   @override
   String provider;
+
+  @override
+  List<DiscoverJson> discoverTabs;
 
   @override
   String uid;
@@ -177,6 +230,7 @@ class FakeHost implements DiscoverHostPort {
 
 class FakeData implements DiscoverDataPort {
   /// 复刻 Qt/src/MusicData.cpp:41-80：id 必须是 1-20 位数字且 name 是字符串。
+  /// 解析已下沉到插件端 JS，宿主状态机不再调用本端口，仅保留注入形状。
   @override
   DiscoverJson? parseItem(DiscoverJson raw, String kind) {
     final id = raw['id'];
@@ -228,6 +282,7 @@ class FakeCoverLoader {
   }
 }
 
+/// 回包条目即最终形态（插件端 JS 已完成解析），直接携带 kind/key。
 DiscoverJson item(
   int id, {
   String kind = 'playlist',
@@ -236,11 +291,13 @@ DiscoverJson item(
   String title = '',
 }) {
   return <String, Object?>{
+    'kind': kind,
     'id': id.toString(),
-    'name': title.isEmpty ? 'item-$id' : title,
+    'title': title.isEmpty ? 'item-$id' : title,
     'artist': 'artist-$id',
     'cover': cover,
     'provider': provider,
+    'key': '$provider:$kind:$id',
   };
 }
 
@@ -288,24 +345,24 @@ class Harness {
 }
 
 void main() {
-  group('MusicDiscover.load 路由与参数（Qt/src/MusicDiscover.cpp:16-122）', () {
-    test('默认 playlists 走 /personalized limit=30 field=result', () {
+  group('MusicDiscover.load 路由与参数（Qt/src/MusicDiscover.cpp:17-57）', () {
+    test('默认 playlists 统一走 api.call(discover, [tab, start, category])', () {
       final harness = Harness();
       harness.state.load();
       expect(harness.api.calls.length, 1);
-      expect(harness.api.last.operation, '/personalized');
-      expect(harness.api.last.parameters, <String, Object?>{'limit': 30});
-      // Qt 不显式传 allowed，宿主按 MusicApi.h:24 的默认 {200} 判定。
-      expect(harness.api.allowedRequest, isNull);
+      expect(harness.api.last.operation, 'discover');
+      expect(harness.api.last.arguments, <Object?>['playlists', 0, '全部']);
       expect(harness.state.loading, isTrue);
       expect(harness.state.status, '正在读取…');
       expect(harness.state.items, isEmpty);
       expect(harness.host.changedCount, 1);
 
       expect(
-        harness.api.deliverRequest(
+        harness.api.deliverCall(
           DiscoverReply(value: <String, Object?>{
-            'result': items(2),
+            'items': items(2),
+            'rawCount': 2,
+            'more': false,
           }),
         ),
         isTrue,
@@ -319,17 +376,15 @@ void main() {
       expect(harness.state.items.first['key'], 'netease:playlist:1');
     });
 
-    test('daily 走 /recommend/songs，kind=song，优先 data.dailySongs', () {
+    test('daily 统一走 api.call(discover, ...)，回包只读 items', () {
       final harness = Harness(uid: '42');
       harness.state.load('daily');
-      expect(harness.api.last.operation, '/recommend/songs');
-      expect(harness.api.last.parameters, isEmpty);
-      harness.api.deliverRequest(
+      expect(harness.api.last.operation, 'discover');
+      expect(harness.api.last.arguments, <Object?>['daily', 0, '全部']);
+      harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
-          'data': <String, Object?>{
-            'dailySongs': <Object?>[item(7), item(8)],
-          },
-          'recommend': <Object?>[item(9)],
+          'items': <Object?>[item(7, kind: 'song'), item(8, kind: 'song')],
+          'rawCount': 2,
         }),
       );
       expect(harness.state.items.length, 2);
@@ -337,57 +392,57 @@ void main() {
       expect(harness.state.items.first['key'], 'netease:song:7');
     });
 
-    test('daily 回退 recommend 字段', () {
+    test('daily 忽略插件旧路由键，只认 items 字段', () {
       final harness = Harness(uid: '42');
       harness.state.load('daily');
-      harness.api.deliverRequest(
+      harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
           'recommend': <Object?>[item(3)],
         }),
       );
-      expect(harness.state.items.length, 1);
-      expect(harness.state.items.first['id'], '3');
+      expect(harness.state.items, isEmpty);
+      expect(harness.state.status, '暂无内容');
     });
 
-    test('charts 走 /toplist field=list', () {
+    test('charts 统一走 api.call(discover, [charts, start, category])', () {
       final harness = Harness();
       harness.state.load('charts');
-      expect(harness.api.last.operation, '/toplist');
-      harness.api.deliverRequest(
+      expect(harness.api.last.operation, 'discover');
+      expect(harness.api.last.arguments, <Object?>['charts', 0, '全部']);
+      harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
-          'list': <Object?>[item(11)],
+          'items': <Object?>[item(11)],
+          'rawCount': 1,
         }),
       );
       expect(harness.state.items.length, 1);
       expect(harness.state.items.first['kind'], 'playlist');
     });
 
-    test('albums 走 /album/newest field=albums kind=album', () {
+    test('albums 统一走 api.call(discover, [albums, start, category])', () {
       final harness = Harness();
       harness.state.load('albums');
-      expect(harness.api.last.operation, '/album/newest');
-      harness.api.deliverRequest(
+      expect(harness.api.last.arguments, <Object?>['albums', 0, '全部']);
+      harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
-          'albums': <Object?>[item(12)],
+          'items': <Object?>[item(12, kind: 'album')],
+          'rawCount': 1,
         }),
       );
       expect(harness.state.items.length, 1);
       expect(harness.state.items.first['kind'], 'album');
     });
 
-    test('categories 走 /top/playlist 并带 cat/limit/offset', () {
+    test('categories 统一走 api.call 并以 category 作为第三参', () {
       final harness = Harness();
       harness.state.category = '华语';
       harness.state.load('categories');
-      expect(harness.api.last.operation, '/top/playlist');
-      expect(harness.api.last.parameters, <String, Object?>{
-        'cat': '华语',
-        'limit': 30,
-        'offset': 0,
-      });
-      harness.api.deliverRequest(
+      expect(harness.api.last.operation, 'discover');
+      expect(harness.api.last.arguments, <Object?>['categories', 0, '华语']);
+      harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
-          'playlists': <Object?>[item(13)],
+          'items': <Object?>[item(13)],
+          'rawCount': 1,
           'more': true,
         }),
       );
@@ -395,25 +450,19 @@ void main() {
       expect(harness.state.offset, 1);
 
       harness.state.load('categories', true);
-      expect(harness.api.last.parameters, <String, Object?>{
-        'cat': '华语',
-        'limit': 30,
-        'offset': 1,
-      });
+      expect(harness.api.last.arguments, <Object?>['categories', 1, '华语']);
     });
 
-    test('artists 走 /artist/sublist 并读 hasMore', () {
+    test('artists 统一走 api.call 并把 key 写进 subscriptions', () {
       final harness = Harness(uid: '42');
       harness.state.load('artists');
-      expect(harness.api.last.operation, '/artist/sublist');
-      expect(harness.api.last.parameters, <String, Object?>{
-        'limit': 30,
-        'offset': 0,
-      });
-      harness.api.deliverRequest(
+      expect(harness.api.last.operation, 'discover');
+      expect(harness.api.last.arguments, <Object?>['artists', 0, '全部']);
+      harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
-          'data': <Object?>[item(21)],
-          'hasMore': true,
+          'items': <Object?>[item(21, kind: 'artist')],
+          'rawCount': 1,
+          'more': true,
         }),
       );
       expect(harness.state.more, isTrue);
@@ -421,29 +470,31 @@ void main() {
       expect(harness.host.subscriptions, contains('netease:artist:21'));
     });
 
-    test('未知类别直接拒绝，不发请求', () {
+    test('未知类别同样统一走 api.call(discover, ...)', () {
       final harness = Harness();
       harness.state.load('mystery');
-      expect(harness.api.calls, isEmpty);
-      expect(harness.state.loading, isFalse);
-      expect(harness.state.status, '不支持的发现类别');
+      expect(harness.api.calls.length, 1);
+      expect(harness.api.last.operation, 'discover');
+      expect(harness.api.last.arguments, <Object?>['mystery', 0, '全部']);
+      expect(harness.state.loading, isTrue);
     });
 
-    test('非 netease 来源走 api.call(discover, [tab, start, arg])', () {
-      final harness = Harness(provider: 'qq');
-      harness.state.load();
-      expect(harness.api.last.operation, 'discover');
-      expect(harness.api.last.arguments, <Object?>['playlists', 0, '全部']);
+    test('netease 与 qq 来源统一走 api.call(discover, [tab, start, arg])', () {
+      final netease = Harness();
+      netease.state.load();
+      expect(netease.api.last.operation, 'discover');
+      expect(netease.api.last.arguments, <Object?>['playlists', 0, '全部']);
 
-      harness.state.load('new-songs');
-      expect(harness.api.last.arguments, <Object?>['new-songs', 0, '5']);
-      harness.state.newSongArea = '3';
-      harness.state.load('new-songs');
-      expect(harness.api.last.arguments, <Object?>['new-songs', 0, '3']);
+      final qq = Harness(provider: 'qq');
+      qq.state.load('new-songs');
+      expect(qq.api.last.arguments, <Object?>['new-songs', 0, '5']);
+      qq.state.newSongArea = '3';
+      qq.state.load('new-songs');
+      expect(qq.api.last.arguments, <Object?>['new-songs', 0, '3']);
     });
   });
 
-  group('登录门与历史过滤（Qt/src/MusicDiscover.cpp:32-50）', () {
+  group('登录门与历史过滤（Qt/src/MusicDiscover.cpp:33-51）', () {
     test('daily 未登录不发请求并给出文案', () {
       final harness = Harness();
       harness.state.load('daily');
@@ -459,18 +510,21 @@ void main() {
       expect(harness.state.status, '登录后查看每日推荐');
     });
 
-    test('artists 非 netease 给出网易云文案', () {
-      final harness = Harness(provider: 'qq', uid: '42');
-      harness.state.load('artists');
-      expect(harness.api.calls, isEmpty);
-      expect(harness.state.status, '登录网易云后查看收藏歌手');
+    test('artists 未登录统一给文案（无 provider 门）', () {
+      for (final provider in <String>['netease', 'qq']) {
+        final harness = Harness(provider: provider);
+        harness.state.load('artists');
+        expect(harness.api.calls, isEmpty, reason: provider);
+        expect(harness.state.status, '登录后查看收藏歌手', reason: provider);
+        expect(harness.state.loading, isFalse, reason: provider);
+      }
     });
 
-    test('artists netease 未登录给出文案', () {
-      final harness = Harness(provider: 'netease');
+    test('artists 已登录统一走 api.call(discover, ...)', () {
+      final harness = Harness(provider: 'qq', uid: '42');
       harness.state.load('artists');
-      expect(harness.api.calls, isEmpty);
-      expect(harness.state.status, '登录网易云后查看收藏歌手');
+      expect(harness.api.last.operation, 'discover');
+      expect(harness.api.last.arguments, <Object?>['artists', 0, '全部']);
     });
 
     test('history 按 provider 过滤且 more=false、offset 归零', () {
@@ -486,31 +540,35 @@ void main() {
       expect(harness.api.calls, isEmpty);
       expect(harness.state.items.length, 2);
       expect(harness.state.more, isFalse);
-      // Qt/src/MusicDiscover.cpp:25 start = append ? offset : 0；:137 offset = start + rawCount，
+      // Qt/src/MusicDiscover.cpp:26 start = append ? offset : 0；:70 offset = start + rawCount，
       // history 分支 rawCount 恒为 0，所以这里必须归零而不是保留 9。
       expect(harness.state.offset, 0);
       expect(harness.state.status, '已载入 2 条');
     });
 
-    test('history 缺少 provider 字段按 netease 处理', () {
+    test('history 缺少 provider 字段按当前 provider 处理', () {
       final harness = Harness(provider: 'qq');
       harness.host.history = <DiscoverJson>[
         <String, Object?>{'key': 'netease:song:1', 'title': 'a'},
         <String, Object?>{'key': 'qq:song:2', 'provider': 'qq', 'title': 'b'},
       ];
       harness.state.load('history');
-      expect(harness.state.items.length, 1);
-      expect(harness.state.items.first['key'], 'qq:song:2');
+      // Qt/src/MusicDiscover.cpp:44 toString(m_store->provider) 以当前 provider 兜底，
+      // 不再写死 netease：两条都按 qq 保留。
+      expect(harness.state.items.length, 2);
+      expect(harness.state.items.first['key'], 'netease:song:1');
+      expect(harness.state.items.last['key'], 'qq:song:2');
     });
   });
 
-  group('more 守卫与代数失效（Qt/src/MusicDiscover.cpp:17-24、9-13）', () {
+  group('more 守卫与代数失效（Qt/src/MusicDiscover.cpp:18-21、10-14）', () {
     test('more=false 时 append 早退', () {
       final harness = Harness();
       harness.state.load();
-      harness.api.deliverRequest(
+      harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
-          'result': <Object?>[item(1)],
+          'items': <Object?>[item(1)],
+          'rawCount': 1,
         }),
       );
       final calls = harness.api.calls.length;
@@ -534,15 +592,15 @@ void main() {
       harness.state.cancel();
       expect(harness.state.loading, isFalse);
       expect(
-        harness.api.deliverRequest(
+        harness.api.deliverCall(
           DiscoverReply(value: <String, Object?>{
-            'result': <Object?>[item(1), item(2)],
+            'items': <Object?>[item(1), item(2)],
           }),
         ),
         isFalse,
       );
       expect(harness.state.items, isEmpty);
-      // Qt cancel 不复位 status（MusicDiscover.cpp:183-194）。
+      // Qt cancel 不复位 status（MusicDiscover.cpp:274-291）。
       expect(harness.state.status, '正在读取…');
     });
 
@@ -551,9 +609,9 @@ void main() {
       harness.state.load();
       harness.host.accountGeneration = 4;
       expect(
-        harness.api.deliverRequest(
+        harness.api.deliverCall(
           DiscoverReply(value: <String, Object?>{
-            'result': <Object?>[item(1)],
+            'items': <Object?>[item(1)],
           }),
         ),
         isFalse,
@@ -566,20 +624,33 @@ void main() {
       final harness = Harness();
       harness.state.load('charts');
       harness.state.load('albums');
+      // charts 的旧回调：token 已被 albums 覆盖 → 丢弃。
       expect(
-        harness.api.deliverRequest(
+        harness.api.deliverCallAt(
+          0,
           DiscoverReply(value: <String, Object?>{
-            'list': <Object?>[item(1)],
+            'items': <Object?>[item(1)],
           }),
         ),
         isFalse,
       );
       expect(harness.state.items, isEmpty);
       expect(harness.state.tab, 'albums');
+      // albums 的回调仍然生效。
+      expect(
+        harness.api.deliverCallAt(
+          1,
+          DiscoverReply(value: <String, Object?>{
+            'items': <Object?>[item(2)],
+          }),
+        ),
+        isTrue,
+      );
+      expect(harness.state.items.first['key'], 'netease:playlist:2');
     });
 
     test('loadCategories 也受 generation 守卫', () {
-      final harness = Harness(provider: 'qq');
+      final harness = Harness();
       harness.state.loadCategories();
       expect(harness.api.last.operation, 'categories');
       harness.state.cancel();
@@ -593,11 +664,11 @@ void main() {
     });
   });
 
-  group('accept 语义（Qt/src/MusicDiscover.cpp:124-150）', () {
+  group('accept 语义（Qt/src/MusicDiscover.cpp:59-86）', () {
     test('错误只写 status，不动 items 与 offset', () {
       final harness = Harness();
       harness.state.load();
-      harness.api.deliverRequest(const DiscoverReply(error: '网络错误'));
+      harness.api.deliverCall(const DiscoverReply(error: '网络错误'));
       expect(harness.state.status, '网络错误');
       expect(harness.state.loading, isFalse);
       expect(harness.state.items, isEmpty);
@@ -610,17 +681,19 @@ void main() {
       harness.state.tab = 'categories';
       harness.state.more = true;
       harness.state.load('categories');
-      harness.api.deliverRequest(
+      harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
-          'playlists': <Object?>[item(1), item(2)],
+          'items': <Object?>[item(1), item(2)],
           'more': true,
+          'rawCount': 2,
         }),
       );
       harness.state.load('categories', true);
-      harness.api.deliverRequest(
+      harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
-          'playlists': <Object?>[item(2), item(3)],
+          'items': <Object?>[item(2), item(3)],
           'more': false,
+          'rawCount': 2,
         }),
       );
       expect(
@@ -636,15 +709,17 @@ void main() {
     test('非 append 直接替换列表', () {
       final harness = Harness();
       harness.state.load();
-      harness.api.deliverRequest(
+      harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
-          'result': <Object?>[item(1)],
+          'items': <Object?>[item(1)],
+          'rawCount': 1,
         }),
       );
       harness.state.load();
-      harness.api.deliverRequest(
+      harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
-          'result': <Object?>[item(2)],
+          'items': <Object?>[item(2)],
+          'rawCount': 1,
         }),
       );
       expect(harness.state.items.length, 1);
@@ -655,15 +730,15 @@ void main() {
     test('空页给暂无内容', () {
       final harness = Harness();
       harness.state.load();
-      harness.api.deliverRequest(
-        DiscoverReply(value: <String, Object?>{'result': <Object?>[]}),
+      harness.api.deliverCall(
+        DiscoverReply(value: <String, Object?>{'items': <Object?>[]}),
       );
       expect(harness.state.status, '暂无内容');
       expect(harness.state.items, isEmpty);
     });
 
-    test('qq categories 页回写 category', () {
-      final harness = Harness(provider: 'qq');
+    test('categories 页回写 category（无 provider 门）', () {
+      final harness = Harness();
       harness.state.load('categories');
       harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
@@ -676,29 +751,30 @@ void main() {
       expect(harness.state.category, '民谣');
     });
 
-    test('非 qq 的 categories 页不回写 category', () {
+    test('非 categories 页不回写 category', () {
       final harness = Harness();
-      harness.state.load('categories');
-      harness.api.deliverRequest(
+      harness.state.load('playlists');
+      harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
-          'playlists': <Object?>[item(1)],
+          'items': <Object?>[item(1)],
           'category': '民谣',
         }),
       );
       expect(harness.state.category, '全部');
     });
 
-    test('playlists 不读 body.more（Qt 只在 categories/artists 读）', () {
+    test('more 字段所有 tab 都读取（Qt 不再区分 categories/artists）', () {
       final harness = Harness();
       harness.state.load();
-      harness.api.deliverRequest(
+      harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
-          'result': <Object?>[item(1)],
+          'items': <Object?>[item(1)],
           'more': true,
+          'rawCount': 1,
         }),
       );
       expect(harness.state.items.length, 1);
-      expect(harness.state.more, isFalse);
+      expect(harness.state.more, isTrue);
     });
 
     test('new-songs 回写 areas 与 area', () {
@@ -721,24 +797,26 @@ void main() {
       expect(harness.state.newSongArea, '5');
     });
 
-    test('parse 过滤非法项但 rawCount 保留原始条数', () {
+    test('items 原样透传不过滤，offset 用 rawCount', () {
       final harness = Harness();
       harness.state.load();
-      harness.api.deliverRequest(
+      harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
-          'result': <Object?>[
+          'items': <Object?>[
             item(1),
             <String, Object?>{'id': 'abc', 'name': 'bad'},
             <String, Object?>{'id': '2'},
           ],
+          'rawCount': 3,
         }),
       );
-      expect(harness.state.items.length, 1);
+      // 解析过滤已下沉到插件端 JS，宿主不再借 data.parseItem 剔除条目。
+      expect(harness.state.items.length, 3);
       expect(harness.state.offset, 3);
     });
   });
 
-  group('cancel 复位（Qt/src/MusicDiscover.cpp:183-194）', () {
+  group('cancel 复位（Qt/src/MusicDiscover.cpp:274-291）', () {
     test('cancel 清空全部字段且不动 status', () {
       final harness = Harness(uid: '42');
       harness.state
@@ -768,7 +846,7 @@ void main() {
     });
   });
 
-  group('open 分支（Qt/src/MusicDiscover.cpp:196-211）', () {
+  group('open 分支（Qt/src/MusicDiscover.cpp:293-312）', () {
     test('越界不产生任何副作用', () {
       final harness = Harness();
       harness.state.items = <DiscoverJson>[item(1, kind: 'song')];
@@ -809,13 +887,13 @@ void main() {
     });
   });
 
-  group('discoverPanel 装配（Qt/src/NativeHudDiscover.cpp:9-148）', () {
-    test('netease tabs 顺序与 action', () {
+  group('discoverPanel 装配（Qt/src/NativeHudDiscover.cpp:10 起；tabs 见 119-132）', () {
+    test('tabs 从 descriptor discoverTabs 映射（netease 缺省表）', () {
       final harness = Harness();
       final model = harness.panelModel();
       expect(
         model.tabs.map((choice) => choice.label).toList(),
-        <String>['推荐歌单', '每日推荐', '排行榜', '新专辑', '分类歌单', '收藏歌手', '历史'],
+        <String>['推荐歌单', '每日推荐', '排行榜', '新专辑', '分类歌单', '收藏歌手', '播放历史'],
       );
       expect(
         model.tabs.map((choice) => choice.action).toList(),
@@ -835,20 +913,38 @@ void main() {
       expect(model.dark, isFalse);
     });
 
-    test('qq tabs 插入 guess/new-songs 且 daily 文案不同', () {
+    test('qq 缺省表注入 guess/new-songs 且 daily 文案不同', () {
       final harness = Harness(provider: 'qq');
       final model = harness.panelModel();
       expect(
         model.tabs.map((choice) => choice.label).toList(),
-        <String>['推荐歌单', '每日 30 首', '猜你喜欢', '新歌速递', '排行榜', '新专辑', '分类歌单', '历史'],
+        <String>['推荐歌单', '每日 30 首', '猜你喜欢', '新歌速递', '排行榜', '新专辑', '分类歌单', '播放历史'],
       );
       expect(model.tabs[2].action, 'discover:tab:guess');
       expect(model.tabs[3].action, 'discover:tab:new-songs');
     });
 
-    test('其它来源 tabs 只有基线与历史', () {
-      final harness = Harness(provider: 'kugou');
-      final model = harness.panelModel();
+    test('自定义 discoverTabs 映射与空表回退内置七栏', () {
+      final harness = Harness();
+      // descriptor 条目按 {id,label} 映射；空 id 跳过，缺 label 回退 id。
+      harness.host.discoverTabs = <DiscoverJson>[
+        <String, Object?>{'id': 'guess', 'label': '猜你喜欢'},
+        <String, Object?>{'id': '', 'label': '跳过'},
+        <String, Object?>{'id': 'top'},
+      ];
+      var model = harness.panelModel();
+      expect(
+        model.tabs.map((choice) => choice.label).toList(),
+        <String>['猜你喜欢', 'top'],
+      );
+      expect(
+        model.tabs.map((choice) => choice.action).toList(),
+        <String>['discover:tab:guess', 'discover:tab:top'],
+      );
+
+      // 空表回退内置七栏（NativeHudDiscover.cpp:126-132），history 文案是「历史」。
+      harness.host.discoverTabs = const <DiscoverJson>[];
+      model = harness.panelModel();
       expect(
         model.tabs.map((choice) => choice.action).toList(),
         <String>[
@@ -857,10 +953,11 @@ void main() {
           'discover:tab:charts',
           'discover:tab:albums',
           'discover:tab:categories',
+          'discover:tab:artists',
           'discover:tab:history',
         ],
       );
-      expect(model.tabs[1].label, '每日推荐');
+      expect(model.tabs.last.label, '历史');
     });
 
     test('playlists 页 tools 给每日推荐入口', () {
@@ -914,7 +1011,7 @@ void main() {
       expect(model.tools.single.action, 'discover:categories');
     });
 
-    test('categories picker 40 一页且前置全部', () {
+    test('categories picker 40 条无全部前置时单页展示', () {
       final harness = Harness();
       harness.state.tab = 'categories';
       harness.state.categories = <DiscoverJson>[
@@ -924,22 +1021,22 @@ void main() {
       harness.panel.categoryPicker = true;
       final model = harness.panelModel();
       expect(model.categoryPicker, isTrue);
-      expect(model.categoryPages, 2);
+      // 40 条不含「全部」→ allCount 0 → 单页（NativeHudController.cpp:1732-1736）。
+      expect(model.categoryPages, 1);
       expect(model.categoryPage, 0);
       expect(model.categories.length, 40);
-      expect(model.categories.first.label, '全部');
-      expect(model.categories.first.selected, isTrue);
-      expect(model.categories[1].label, 'edge-0');
-      expect(model.categories[1].action, 'discover:category:edge-0');
+      expect(model.categories.first.label, 'edge-0');
+      expect(model.categories.first.action, 'discover:category:edge-0');
+      expect(model.categories.first.selected, isFalse);
       expect(model.tools.single.label, '← 返回列表');
       expect(model.tools.single.action, 'discover:categories');
     });
 
-    test('category-page:next 后第二页含 edge-39（NativeHudChecks.cpp:1318-1330）', () {
+    test('category-page:next 后第二页含第 41 条（NativeHudChecks.cpp:1318-1330）', () {
       final harness = Harness();
       harness.state.tab = 'categories';
       harness.state.categories = <DiscoverJson>[
-        for (var index = 0; index < 40; index++)
+        for (var index = 0; index < 41; index++)
           <String, Object?>{'id': 'edge-$index', 'name': 'edge-$index'},
       ];
       harness.panel.categoryPicker = true;
@@ -954,12 +1051,12 @@ void main() {
       expect(harness.panel.categoryPage, 1);
       final model = harness.panelModel();
       expect(model.categories.length, 1);
-      expect(model.categories.single.label, 'edge-39');
-      expect(model.categories.single.action, 'discover:category:edge-39');
+      expect(model.categories.single.label, 'edge-40');
+      expect(model.categories.single.action, 'discover:category:edge-40');
     });
 
-    test('qq 有分类时不前置全部', () {
-      final harness = Harness(provider: 'qq');
+    test('有分类时不前置全部（无 provider 门）', () {
+      final harness = Harness();
       harness.state.tab = 'categories';
       harness.state.categories = <DiscoverJson>[
         <String, Object?>{'id': 'x', 'name': 'X'},
@@ -971,8 +1068,8 @@ void main() {
       expect(model.categories.map((choice) => choice.label).toList(), <String>['X', 'Y']);
     });
 
-    test('qq 分类为空时补全部', () {
-      final harness = Harness(provider: 'qq');
+    test('分类为空时前置全部（NativeHudDiscover.cpp:138-140）', () {
+      final harness = Harness();
       harness.state.tab = 'categories';
       harness.panel.categoryPicker = true;
       final model = harness.panelModel();
@@ -990,11 +1087,14 @@ void main() {
       ];
       harness.panel.categoryPicker = true;
       final model = harness.panelModel();
-      expect(model.categories.length, 3);
+      // 分类非空时不再前置虚拟「全部」，数据里的「全部」按原位渲染。
+      expect(model.categories.length, 2);
+      expect(model.categories.first.label, '全部');
       expect(model.categories.first.action, 'discover:category:%E5%85%A8%E9%83%A8');
       expect(model.categories.first.selected, isTrue);
-      expect(model.categories[1].selected, isTrue);
-      expect(model.categories[2].action, 'discover:category:a%20b');
+      expect(model.categories[1].label, '含空格');
+      expect(model.categories[1].action, 'discover:category:a%20b');
+      expect(model.categories[1].selected, isFalse);
     });
 
     test('picker 时 visibleIndices 为空、entries 为空', () {
@@ -1273,6 +1373,7 @@ void main() {
         distance: 1000,
       );
       expect(harness.api.calls.length, 1);
+      expect(harness.api.last.operation, 'discover');
       expect(harness.state.loading, isTrue);
       final calls = harness.api.calls.length;
       discoverWheel(
@@ -1307,7 +1408,7 @@ void main() {
     });
   });
 
-  group('discover: 动作分发（Qt/src/NativeHudController.cpp:576-619）', () {
+  group('discover: 动作分发（Qt/src/NativeHudController.cpp:1669-1741）', () {
     test('tab 动作用 scroll 归零并清 picker', () {
       final harness = Harness();
       harness.panel
@@ -1326,7 +1427,8 @@ void main() {
       expect(harness.panel.categoryPicker, isFalse);
       expect(harness.panel.categoryPage, 0);
       expect(harness.state.tab, 'charts');
-      expect(harness.api.last.operation, '/toplist');
+      expect(harness.api.last.operation, 'discover');
+      expect(harness.api.last.arguments, <Object?>['charts', 0, '全部']);
     });
 
     test('tab:categories 且分类为空时补拉分类', () {
@@ -1339,7 +1441,7 @@ void main() {
       );
       expect(
         harness.api.calls.map((call) => call.operation).toList(),
-        <String>['/top/playlist', '/playlist/catlist'],
+        <String>['discover', 'categories'],
       );
     });
 
@@ -1391,29 +1493,20 @@ void main() {
       expect(harness.host.openDailyCalls, 2);
     });
 
-    test('area 动作只在 qq 生效', () {
-      final netease = Harness();
-      final calls = netease.api.calls.length;
+    test('area 动作无 provider 门直接生效', () {
+      final harness = Harness();
+      harness.panel.scroll = 90;
       handleDiscoverAction(
         'discover:area:3',
-        discover: netease.state,
-        host: netease.host,
-        panel: netease.panel,
+        discover: harness.state,
+        host: harness.host,
+        panel: harness.panel,
       );
-      expect(netease.api.calls.length, calls);
-      expect(netease.state.newSongArea, '5');
-
-      final qq = Harness(provider: 'qq');
-      qq.panel.scroll = 90;
-      handleDiscoverAction(
-        'discover:area:3',
-        discover: qq.state,
-        host: qq.host,
-        panel: qq.panel,
-      );
-      expect(qq.state.newSongArea, '3');
-      expect(qq.panel.scroll, 0);
-      expect(qq.state.tab, 'new-songs');
+      expect(harness.state.newSongArea, '3');
+      expect(harness.panel.scroll, 0);
+      expect(harness.state.tab, 'new-songs');
+      expect(harness.api.last.operation, 'discover');
+      expect(harness.api.last.arguments, <Object?>['new-songs', 0, '3']);
     });
 
     test('categories 动作切换 picker 并在空列表时补拉', () {
@@ -1425,7 +1518,7 @@ void main() {
         panel: harness.panel,
       );
       expect(harness.panel.categoryPicker, isTrue);
-      expect(harness.api.last.operation, '/playlist/catlist');
+      expect(harness.api.last.operation, 'categories');
       handleDiscoverAction(
         'discover:categories',
         discover: harness.state,
@@ -1450,11 +1543,8 @@ void main() {
       expect(harness.state.category, '华语');
       expect(harness.panel.categoryPicker, isFalse);
       expect(harness.panel.scroll, 0);
-      expect(harness.api.last.parameters, <String, Object?>{
-        'cat': '华语',
-        'limit': 30,
-        'offset': 0,
-      });
+      expect(harness.api.last.operation, 'discover');
+      expect(harness.api.last.arguments, <Object?>['categories', 0, '华语']);
     });
 
     test('category-page 在边界处 clamp', () {
@@ -1483,13 +1573,26 @@ void main() {
       expect(harness.panel.categoryPage, 0);
     });
 
-    test('category-page 对 40 条 raw 分类得到 2 页', () {
+    test('category-page 页数按 allCount 语义计算（NativeHudController.cpp:1732-1736）', () {
       final harness = Harness();
+      // 40 条不含「全部」→ allCount 0 → 1 页，next 被 clamp 在第 0 页。
       harness.state.categories = <DiscoverJson>[
         for (var index = 0; index < 40; index++)
           <String, Object?>{'id': 'edge-$index', 'name': 'edge-$index'},
       ];
-      harness.panel.categoryPage = 0;
+      handleDiscoverAction(
+        'discover:category-page:next',
+        discover: harness.state,
+        host: harness.host,
+        panel: harness.panel,
+      );
+      expect(harness.panel.categoryPage, 0);
+
+      // 41 条不含「全部」→ 2 页，next 进入第 1 页。
+      harness.state.categories = <DiscoverJson>[
+        for (var index = 0; index < 41; index++)
+          <String, Object?>{'id': 'edge-$index', 'name': 'edge-$index'},
+      ];
       handleDiscoverAction(
         'discover:category-page:next',
         discover: harness.state,
@@ -1499,14 +1602,15 @@ void main() {
       expect(harness.panel.categoryPage, 1);
     });
 
-    test('more 动作只对 categories/artists 读到的 more 续载', () {
+    test('more 动作按 page.more 续载', () {
       final harness = Harness();
       harness.state.category = '华语';
       harness.state.load('categories');
-      harness.api.deliverRequest(
+      harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
-          'playlists': <Object?>[item(1)],
+          'items': <Object?>[item(1)],
           'more': true,
+          'rawCount': 1,
         }),
       );
       expect(harness.state.more, isTrue);
@@ -1519,21 +1623,17 @@ void main() {
         panel: harness.panel,
       );
       expect(harness.api.calls.length, calls + 1);
-      expect(harness.api.last.operation, '/top/playlist');
-      expect(harness.api.last.parameters, <String, Object?>{
-        'cat': '华语',
-        'limit': 30,
-        'offset': 1,
-      });
+      expect(harness.api.last.operation, 'discover');
+      expect(harness.api.last.arguments, <Object?>['categories', 1, '华语']);
     });
 
     test('more=false 时 more 动作早退', () {
       final harness = Harness();
-      harness.state.category = '华语';
       harness.state.load('categories');
-      harness.api.deliverRequest(
+      harness.api.deliverCall(
         DiscoverReply(value: <String, Object?>{
-          'playlists': <Object?>[item(1)],
+          'items': <Object?>[item(1)],
+          'rawCount': 1,
         }),
       );
       expect(harness.state.more, isFalse);
@@ -1604,18 +1704,47 @@ void main() {
       expect(percentDecode('100%'), '100%');
     });
 
-    test('分类每页 40 的页数计算与前置全部数学等价', () {
-      expect(categoryAllCount('netease', 0), 1);
-      expect(categoryAllCount('qq', 0), 1);
-      expect(categoryAllCount('qq', 5), 0);
-      expect(categoryAllCount('netease', 5), 1);
+    test('分类每页 40 的页数计算与前置全部语义（Qt NativeHudController.cpp:1732-1736）', () {
+      // allCategory：分类为空 → 1；已含「全部」（id/name 任一）→ 1；否则 0。
+      expect(categoryAllCount(const <DiscoverJson>[]), 1);
+      expect(
+        categoryAllCount(const <DiscoverJson>[
+          <String, Object?>{'id': '华语', 'name': '华语'},
+        ]),
+        0,
+      );
+      expect(
+        categoryAllCount(const <DiscoverJson>[
+          <String, Object?>{'id': '全部', 'name': '全部'},
+        ]),
+        1,
+      );
+      expect(
+        categoryAllCount(const <DiscoverJson>[
+          <String, Object?>{'id': '其他', 'name': '全部'},
+        ]),
+        1,
+      );
 
-      expect(categoryPageCount('netease', 0), 1);
-      expect(categoryPageCount('netease', 39), 1);
-      expect(categoryPageCount('netease', 40), 2);
-      expect(categoryPageCount('qq', 40), 1);
-      expect(categoryPageCount('qq', 41), 2);
-      expect(categoryPageCount('qq', 0), 1);
+      // pages = max(1, ceil((size + allCount) / 40))。
+      expect(categoryPageCount(const <DiscoverJson>[]), 1);
+      expect(
+        categoryPageCount(List<DiscoverJson>.generate(39, (_) => const <String, Object?>{'id': 'x'})),
+        1,
+      );
+      expect(
+        categoryPageCount(List<DiscoverJson>.generate(40, (_) => const <String, Object?>{'id': 'x'})),
+        1,
+      );
+      // 数据本身含「全部」→ allCount=1，计入页数但渲染端不前置。
+      expect(
+        categoryPageCount(List<DiscoverJson>.generate(40, (_) => const <String, Object?>{'id': '全部'})),
+        2,
+      );
+      expect(
+        categoryPageCount(List<DiscoverJson>.generate(41, (_) => const <String, Object?>{'id': 'x'})),
+        2,
+      );
     });
   });
 }

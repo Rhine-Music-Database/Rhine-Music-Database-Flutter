@@ -1,3 +1,4 @@
+// [file] search_results.dart - 区块索引: [search-row] [search-qt-number-fixed0] [search-scroll-maximum] [search-scroll-rail] [search-empty-hint] [percent-encode]
 //  (PAGE-SEARCH) — Qt 检索结果层：纯几何/状态 + 可注入端口的 CustomPainter 适配。
 //
 // Qt 真源：
@@ -144,6 +145,7 @@ const String kSearchGroupLoadedSuffix = ' 首已载入';
 /// 行「查看 ↗」文案（Qt/src/NativeHudSearch.cpp:204）。
 const String kSearchRowActionLabel = '查看 ↗';
 
+// [search-row] SearchRow
 /// 检索列表行；index 为原始列表下标（分组行固定 -1，Qt/src/NativeHudController.cpp:92）。
 class SearchRow {
   const SearchRow({required this.index, required this.value});
@@ -200,6 +202,7 @@ String searchQtString(Object? value) => value is String ? value : '';
 /// 等价 QJsonValue::toDouble()：非 num 类型返回 0。
 double searchQtDouble(Object? value) => value is num ? value.toDouble() : 0;
 
+// [search-qt-number-fixed0] searchQtNumberFixed0
 /// 等价 QString::number(double, 'f', 0)：远离零四舍五入，且不带指数。
 ///
 /// 合同要求 2.5 -> 3、-0.5 -> -1；Dart 的 toStringAsFixed 在二进制边界上的
@@ -280,6 +283,7 @@ SearchVisibleRange searchVisibleRange({
   return SearchVisibleRange(first: first, last: last);
 }
 
+// [search-scroll-maximum] searchScrollMaximum
 /// Qt/src/NativeHudSearch.cpp:255-257 + Qt/src/HudScroll.h:13-15。
 double searchScrollMaximum(int rowCount, double viewportHeight) {
   return math.max(rowCount * kSearchResultRowHeight - viewportHeight, 0.0);
@@ -336,6 +340,7 @@ Rect searchRowSeparator(Rect rowRect) {
 
 // d) 滚动轨（Qt/src/NativeHudSearch.cpp:163-172 + Qt/src/HudScroll.h:43-64）。
 
+// [search-scroll-rail] SearchScrollRail
 /// 轨道 + 可能为空的 thumb。
 class SearchScrollRail {
   const SearchScrollRail({required this.track, required this.thumb});
@@ -395,6 +400,7 @@ SearchScrollRail searchScrollRail({
 
 // e) 空态（Qt/src/NativeHudSearch.cpp:141-148）。
 
+// [search-empty-hint] searchEmptyHint
 /// 空态提示文案：local 与非 local 两个分支逐字取自 Qt 源码。
 String searchEmptyHint({required bool localMusic}) {
   return localMusic ? '在文件夹管理中导入音乐后即可检索。' : '输入歌曲、歌手、专辑或歌单名称后按 ENTER。';
@@ -513,6 +519,7 @@ Rect? searchClipRowHit(Rect hitRect, Rect viewport) {
 
 // h) 百分号编码（QUrl::toPercentEncoding / fromPercentEncoding）。
 
+// [percent-encode] percentEncode
 /// QUrl::toPercentEncoding 等价：仅 A-Z a-z 0-9 - _ . ~ 不编码，其余按 UTF-8
 /// 逐字节 %XX（十六进制大写），空格必须是 %20 而不是 +。
 String percentEncode(String input) {

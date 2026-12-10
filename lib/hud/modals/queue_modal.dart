@@ -1,3 +1,4 @@
+// [file] queue_modal.dart - 区块索引: [queue-modal-maximum-offset] [queue-modal-state] [queue-modal-drawing]
 // QueueModal：横屏播放队列面板（Now Playing 摘要 + 模式条 + 七行队列）的
 // 纯数据命令 / 命中构建器。
 //
@@ -21,6 +22,7 @@ const int queueModalVisibleRows = 7;
 /// 面板高度（Qt NativeHudPlayer.cpp:49 传入的 836）；卡片内几何全部相对 bounds.y。
 const double queueModalPanelHeight = 836.0;
 
+// [queue-modal-maximum-offset] queueModalMaximumOffset
 /// 允许最后一首置顶：max(0, trackCount - 1)（PlaybackQueueCard.cpp:7）。
 ///
 /// 尾页不足七行时保留空白，而不是把 offset 收回到 count-7。
@@ -89,6 +91,7 @@ class QueueModalRect {
       'QueueModalRect($x, $y, $width, $height)';
 }
 
+// [queue-modal-state] QueueModalState
 /// 展示快照（Qt PlaybackQueueCard::Model，PlaybackQueueCard.h:13-25）。
 ///
 /// 不持有播放器或页面控制器：队列内容、当前歌曲与滚动位置都由宿主装配。
@@ -145,6 +148,7 @@ abstract class QueueModalGlyphs {
   double width(String value, double size, String weight);
 }
 
+// [queue-modal-drawing] QueueModalDrawing
 /// 一帧的绘制产物（Qt PlaybackQueueCard::Canvas 的录制结果）。
 class QueueModalDrawing {
   QueueModalDrawing({required this.commands, required this.hits});

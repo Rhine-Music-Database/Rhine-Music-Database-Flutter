@@ -1,3 +1,4 @@
+// [file] consent_gate.dart - 区块索引: [consent-region] [consent-record-keys] [consent-dialog-copy] [consent-phase] [consent-gate] [consent-sdk-starter]
 /// Start-up consent gate .
 ///
 /// This file imports nothing but `dart:async`: the machine knows only the events
@@ -41,6 +42,7 @@ library;
 
 import 'dart:async';
 
+// [consent-region] ConsentRegion
 /// Region answer of the start-up probe (Qt GeoIp.java:40-45).
 ///
 /// [wire] is the integer the record stores, so both ends agree on the payload
@@ -109,6 +111,7 @@ abstract final class ConsentSdkConfig {
   static const bool buglyNativeMonitor = true;
 }
 
+// [consent-record-keys] ConsentRecordKeys
 /// Names of the consent record, verbatim (Qt ConsentStore.java:25-27).
 abstract final class ConsentRecordKeys {
   /// SharedPreferences file the record lives in (Qt ConsentStore.java:25).
@@ -188,6 +191,7 @@ const String kEuConsentApprove = 'Agree';
 /// Negative button label of the English dialog (ConsentActivity.java:126).
 const String kEuConsentExit = 'Exit';
 
+// [consent-dialog-copy] ConsentDialogCopy
 /// The two-button dialog a CN/EU run must answer (ConsentActivity.java:116-141).
 class ConsentDialogCopy {
   const ConsentDialogCopy({
@@ -272,6 +276,7 @@ abstract interface class ConsentPorts {
   void exitApp();
 }
 
+// [consent-phase] ConsentPhase
 /// Phases of the gate. Only [proceeded] means the business screen was entered;
 /// nothing business-related and no SDK may run before it
 /// (Qt ConsentActivity.java:22-23, :148-156).
@@ -348,6 +353,7 @@ class ConsentSnapshot {
   bool get isProceeded => phase == ConsentPhase.proceeded;
 }
 
+// [consent-gate] ConsentGate
 /// Drives the consent gate over injected [ConsentPorts].
 ///
 /// The whole point of the gate is ordering: a launch that is not allowed never
@@ -661,6 +667,7 @@ class ConsentGate {
   }
 }
 
+// [consent-sdk-starter] ConsentSdkStarter
 /// ConsentStore.startSdks (Qt ConsentStore.java:79-109) with the two
 /// process-scoped start flags of :43-44.
 ///

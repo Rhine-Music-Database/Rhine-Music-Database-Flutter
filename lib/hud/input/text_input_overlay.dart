@@ -1,3 +1,4 @@
+// [file] text_input_overlay.dart - 区块索引: [text-field-kind] [text-input-backdrop] [form-button-layout] [text-input-key-event] [committed-text] [text-input-overlay-logic]
 /// 文本输入层：Qt/qml/Overlay.qml 的 formFields / searchInput / settingEditInput 迁移。
 ///
 /// 位置契约：舞台坐标由 state 给出，逻辑坐标 = 舞台坐标 * stageScale（由 PortraitStage
@@ -22,6 +23,7 @@ import 'package:flutter/widgets.dart';
 import 'hit_layer.dart' show StageGeometry;
 import 'key_router.dart' show HudAction;
 
+// [text-field-kind] TextFieldKind
 /// 四个文本输入框的身份。objectName 与 QML 逐字一致，供测试与宿主定位
 /// （Overlay.qml:386、445、521、577）。
 enum TextFieldKind {
@@ -278,6 +280,7 @@ class TextInputStageState {
   bool get settingEditVisible => editingSetting;
 }
 
+// [text-input-backdrop] TextInputBackdrop
 /// 输入框背后那层 Rectangle（QML 里每个输入框都是「背景 Rectangle + TextInput」成对出现）。
 class TextInputBackdrop {
   const TextInputBackdrop({
@@ -367,6 +370,7 @@ class TextInputLayout {
   final List<TextInputFormatter>? inputFormatters;
 }
 
+// [form-button-layout] FormButtonLayout
 /// 表单按钮的渲染与无障碍参数（Overlay.qml:408-434、462-483）。
 class FormButtonLayout {
   const FormButtonLayout({
@@ -436,6 +440,7 @@ abstract class TextInputPorts {
   void focusInputLayer();
 }
 
+// [text-input-key-event] TextInputKeyEvent
 /// 归一化后的按键事件（只保留本层用到的三个自由度）。
 class TextInputKeyEvent {
   const TextInputKeyEvent({
@@ -491,6 +496,7 @@ String preeditText(TextEditingValue value) {
   return value.text.substring(range.start, range.end);
 }
 
+// [committed-text] committedText
 /// 剥离组合区间后的提交文本；等价于 Qt 的 TextInput.text。
 String committedText(TextEditingValue value) {
   final range = value.composing;
@@ -550,6 +556,7 @@ class TextCommitTracker {
   String? get last => _last;
 }
 
+// [text-input-overlay-logic] TextInputOverlayLogic
 /// 全部判定：几何、可见性迁移、按键分支、文本上报。纯函数式，不持有 Widget 状态。
 class TextInputOverlayLogic {
   const TextInputOverlayLogic({required this.ports});

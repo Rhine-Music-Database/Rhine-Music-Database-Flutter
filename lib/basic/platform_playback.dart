@@ -1,3 +1,4 @@
+// [file] platform_playback.dart - 区块索引: [basic-audio-state] [basic-audio-volume-port] [clamp-seek-position]
 ///  真实音频播放的 Dart 端口（唯一实现：Android 系统 MediaPlayer）。
 ///
 /// 分工（与既有 lib/platform/media_session.dart 的边界）：
@@ -50,6 +51,7 @@ const String basicAudioChannel = 'rhine.music.database/basic_audio';
 /// Kotlin 侧 BasicAudioChannel.EVENT_CHANNEL 的逐字对应。
 const String basicAudioStateChannel = 'rhine.music.database/basic_audio_state';
 
+// [basic-audio-state] BasicAudioState
 /// 一次真实播放状态的不可变快照。
 ///
 /// 七个字段与 Kotlin 侧状态 map 的键逐字对应（platform_playback.dart 与 BasicAudioChannel.kt
@@ -221,6 +223,7 @@ class BasicAudioState {
   }
 }
 
+// [basic-audio-volume-port] BasicAudioVolumePort
 /// 播放端口（冻结契约，名字与签名不可改）。
 ///
 /// prepare 必须带上调用方自己的 generation（每次换曲递增）；play / pause / seekTo 也带同一代，
@@ -515,6 +518,7 @@ class MethodChannelBasicAudio implements BasicAudioPort, BasicAudioVolumePort {
   }
 }
 
+// [clamp-seek-position] clampSeekPosition
 /// seek 目标的夹取规则（与 Kotlin 侧 PlaybackAuthority.boundSeek 逐条一致）：
 /// NaN → 0；负值/-∞ → 0；+∞ → duration（未知时 0）；超过上界 → duration；其余原样。
 ///

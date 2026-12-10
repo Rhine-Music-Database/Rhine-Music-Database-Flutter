@@ -1,9 +1,11 @@
+// [file] portrait_pages_album_info.dart - 区块索引: [portrait-album-info-row]
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 
 import 'portrait_canvas.dart';
 
+// [portrait-album-info-row] PortraitAlbumInfoRow
 /// 专辑信息页的一行（同专辑曲目）。
 typedef PortraitAlbumInfoRow = ({String title, String artist, String stamp, String action});
 

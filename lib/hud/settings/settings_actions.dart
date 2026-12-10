@@ -1,3 +1,4 @@
+// [file] settings_actions.dart - 区块索引: [settings-action-kind] [settings-action-state] [settings-action-ports] [settings-action-ignored] [action-key]
 // 设置动作接线路由（隔离源码，不是生产接线）。
 //
 // 本文件只把设置页的动作翻译成「端口调用 + 不可变状态转移」。组合根与 host 尚未裁决，
@@ -52,6 +53,7 @@ const List<String> settingsProjectLinkIds = <String>[
 
 // 2. 动作种类（十项，与任务范围一一对应）
 
+// [settings-action-kind] SettingsActionKind
 /// 设置页可路由的十个动作。每一项都有 Qt 证据，没有「预留」项：update:auto、
 /// disc-rotation、settings:scroll-up/down、desktop-lyrics:* 与其余偏好行不在本层。
 enum SettingsActionKind {
@@ -165,6 +167,7 @@ class SettingsActionAvailability {
 
 // 4. 不可变状态镜像
 
+// [settings-action-state] SettingsActionState
 /// 设置动作的状态镜像。默认值取 Qt descriptor 的 defaultValue；它不是真相来源，
 /// 调用方接线时必须用 host 读回值覆盖，否则 UI 显示会与本文件无关地错误。
 class SettingsActionState {
@@ -256,6 +259,7 @@ class SettingsActionState {
 
 // 5. 端口：真实副作用的唯一出口
 
+// [settings-action-ports] SettingsActionPorts
 /// 每个方法对应一条 Qt 写入语义；实现方（组合根 /  host）负责偏好键、播放器
 /// 动作、更新服务与外部链接。本文件只声明，不实现，也不推断实现细节。
 abstract interface class SettingsActionPorts {
@@ -324,6 +328,7 @@ final class SettingsActionApplied extends SettingsActionResult {
   String toString() => 'SettingsActionApplied($message)';
 }
 
+// [settings-action-ignored] SettingsActionIgnored
 /// 被入参/状态门拒绝：端口没有被调用。
 final class SettingsActionIgnored extends SettingsActionResult {
   const SettingsActionIgnored(this.reason);
@@ -555,6 +560,7 @@ bool? _parseOnOff(String? value, {bool acceptReducedFull = false}) {
 
 // 8. 动作串映射（Qt 实际串；基线没有的串不发明）
 
+// [action-key] actionKey
 /// 该动作的规范串。证据逐条：
 ///
 /// - theme：裸串 theme（NativeHudController.cpp:724-729）；带值形式的前缀是

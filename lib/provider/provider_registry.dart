@@ -1,5 +1,7 @@
+// [file] provider_registry.dart - 区块索引: [provider-registry]
 import 'provider_descriptor.dart';
 
+// [provider-registry] ProviderRegistry
 /// 平台注册表（Qt `ProviderRegistry` 的纯数据面投影）。
 ///
 /// 对应 `Qt/src/ProviderRegistry.{h,cpp}`。Qt 的装载顺序是：

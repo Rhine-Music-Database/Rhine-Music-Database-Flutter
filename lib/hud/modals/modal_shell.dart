@@ -1,3 +1,4 @@
+// [file] modal_shell.dart - 区块索引: [modal-shell-scrim-color] [modal-shell-policy] [modal-shell-motion] [modal-shell-spec] [modal-shell-result]
 ///  · 共享弹层外壳（modal shell）：frame / mask / motion / close / title 五段管线。
 ///
 /// 归属（native 对照 Qt/src/NativeHudModal.cpp；本文件是这五段在 Flutter 侧的唯一 owner）：
@@ -138,6 +139,7 @@ const String kModalShellDetailSortModal = 'detail-sort';
 
 // 颜色（Qt 的 QJsonArray 复合色原样搬，不做 gamma 变换）
 
+// [modal-shell-scrim-color] modalShellScrimColor
 /// 遮罩色：NativeHudModal.cpp:163-165。search 更淡（0.15 / 0.12 对 0.6 / 0.45）。
 List<Object?> modalShellScrimColor({required bool dark, required bool search}) => dark
     ? <Object?>[17.0 / 255, 24.0 / 255, 27.0 / 255, search ? 0.15 : 0.6]
@@ -276,6 +278,7 @@ ModalShellBounds modalShellBounds({required String modalId, required double stag
 
 // 管线策略
 
+// [modal-shell-policy] ModalShellPolicy
 /// 一个弹层的管线策略：外壳只回答"哪几段要画"，不回答"内容长什么样"。
 final class ModalShellPolicy {
   const ModalShellPolicy({
@@ -371,6 +374,7 @@ String _categoryFor(String modalId) {
 
 // 位移动画（SurfaceMotion 1:1）
 
+// [modal-shell-motion] ModalShellMotion
 /// Qt UiMotion::SurfaceMotion 的逐行移植（UiMotion.h:24-42 / UiMotion.cpp:86-120）。
 ///
 /// 时间单位是秒；offset 是界面逻辑坐标偏移。进入 0.3s、收起 0.2s、进入目标 offset 0、
@@ -462,6 +466,7 @@ double _clamp(double value, double lower, double upper) {
 
 // 输入 / 输出
 
+// [modal-shell-spec] ModalShellSpec
 /// 一次弹层绘制的输入。外壳只消费它，不读任何全局状态、不查音乐模型。
 final class ModalShellSpec {
   const ModalShellSpec({
@@ -548,6 +553,7 @@ final class ModalShellBody {
   }
 }
 
+// [modal-shell-result] ModalShellResult
 /// build() 的返回值：给测试 / 宿主断言策略与边界，不必解析命令流。
 final class ModalShellResult {
   const ModalShellResult({required this.policy, required this.bounds, required this.hits});

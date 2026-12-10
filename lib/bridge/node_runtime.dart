@@ -1,3 +1,4 @@
+// [file] node_runtime.dart - 区块索引: [node-runtime-start-spec] [node-runtime] [node-runtime-engine-link]
 /// 引擎传输 · Node 运行时宿主端口（Android 分支 1:1）。
 ///
 /// 权威源：Qt/src/BridgeProcessAndroid.cpp。协议对端是 MusicBridge/ios-runtime.cjs
@@ -25,6 +26,7 @@ const Duration _shutdownSocketTimeout = Duration(seconds: 5);
 /// 语义等于 Qt:153 的 runtime->exited = true：node::Start 已经返回）。
 const String _hostReasonRuntimeExited = 'runtime_exited';
 
+// [node-runtime-start-spec] NodeRuntimeStartSpec
 /// 宿主侧 Node 启动请求。
 ///
 /// [argv] 必须由宿主保存到运行时结束（Qt:110-113 把 argv 缓冲挂在堆上的
@@ -120,6 +122,7 @@ abstract final class NodeWire {
   static const int runtimeStackBytes = 8 * 1024 * 1024;
 }
 
+// [node-runtime] NodeRuntime
 /// 进程级 Node 运行时控制器（等价 Qt:164-168 的
 /// static auto instance = new NodeRuntime; return *instance;）。
 ///
@@ -678,6 +681,7 @@ final class _ByteQueue {
   }
 }
 
+// [node-runtime-engine-link] NodeRuntimeEngineLink
 /// 唯一接线适配器：把进程级 [NodeRuntime] 接给 engine_transport.dart 的
 /// [EngineRuntimeLink]（避免为一行转发再开第三个文件）。
 final class NodeRuntimeEngineLink implements EngineRuntimeLink {

@@ -1,3 +1,4 @@
+// [file] wheel_router.dart - 区块索引: [wheel-surface] [wheel-ports] [search-list-drag-router] [touch-drag-router] [engine-wheel-constants] [engine-wheel-accumulator]
 /// 滚轮输入路由：Qt/qml/Overlay.qml、Qt/qml/TouchInput.qml 的滚轮入口，
 /// Qt/src/Engine.cpp:1013-1015 与 :1062-1086 的累积器，以及 Qt/src/NativeHudInput.cpp:9-179
 /// （NativeHud::wheel）的 1:1 迁移。滚动数学来自 Qt/src/HudScroll.h:11-41。
@@ -49,6 +50,7 @@ import 'hit_layer.dart';
 
 // 第 1 层：QML 事件层
 
+// [wheel-surface] WheelSurface
 /// 滚轮事件来自哪一层，便于宿主断言与测试。字符串与 QML 的 id/objectName 对齐。
 class WheelSurface {
   const WheelSurface._();
@@ -121,6 +123,7 @@ class WheelForward {
       'WheelForward($surface $x,$y pixel=$pixelDeltaY angle=$angleDeltaY)';
 }
 
+// [wheel-ports] WheelPorts
 /// 滚轮侧的副作用端口：只有「把一次滚轮交给引擎」这一个入口
 /// （对应 QML 的 rhine.wheelInput，Qt/src/Engine.cpp:1013）。
 abstract class WheelPorts {
@@ -208,6 +211,7 @@ class OverlayWheelRouter {
   }
 }
 
+// [search-list-drag-router] SearchListDragRouter
 /// Overlay.qml:222-284 的 searchScrollArea：按住拖动 → 滚轮。
 ///
 /// 逐条对应：
@@ -296,6 +300,7 @@ class SearchListDragRouter {
   }
 }
 
+// [touch-drag-router] TouchDragRouter
 /// TouchInput.qml:8-25 的 DragHandler：单指拖动 → 滚轮。
 ///
 /// 与 Overlay 的区别（原样保留、不修正）：这里把 translation 的差分量**也**除以 stageScale
@@ -352,6 +357,7 @@ class TouchDragRouter {
 
 // 第 2 层：Engine 累积器（Engine.cpp:1013-1015、:1062-1086、:752-766、:569-572）
 
+// [engine-wheel-constants] EngineWheelConstants
 /// Engine.cpp:171-185 的编译期常量。
 class EngineWheelConstants {
   const EngineWheelConstants._();
@@ -410,6 +416,7 @@ class HudWheelEvent {
       'HudWheelEvent($x,$y delta=$delta steps=$steps distance=$distance)';
 }
 
+// [engine-wheel-accumulator] EngineWheelAccumulator
 /// Engine.cpp:1062-1086 的 wheel() 累积 + :752-766 的 tick 衰减下发。
 ///
 /// Qt 侧这些是 Engine 的成员变量；这里做成一个显式对象，宿主每帧调用 [flushTick]。

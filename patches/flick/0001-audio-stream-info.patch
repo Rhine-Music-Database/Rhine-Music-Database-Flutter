@@ -1,0 +1,333 @@
+diff --git a/rust/src/api/audio_api.rs b/rust/src/api/audio_api.rs
+index f79a6ef7..19305639 100644
+--- a/rust/src/api/audio_api.rs
++++ b/rust/src/api/audio_api.rs
+@@ -2308,6 +2308,21 @@ pub fn audio_get_sample_rate() -> Option<u32> {
+     read_audio_engine(|handle| handle.sample_rate())
+ }
+ 
++/// Get the active source's bit depth (bits per sample; None when unknown).
++/// Source of truth is the decoder's codec parameters, local files and HTTP
++/// remotes alike; lossy codecs may report None.
++#[flutter_rust_bridge::frb(sync)]
++pub fn audio_get_bit_depth() -> Option<u32> {
++    read_audio_engine(|handle| handle.source_bit_depth()).flatten()
++}
++
++/// Get the active source's reported average bitrate in bps (None when the
++/// container carries no reliable figure).
++#[flutter_rust_bridge::frb(sync)]
++pub fn audio_get_bitrate() -> Option<u32> {
++    read_audio_engine(|handle| handle.source_bitrate()).flatten()
++}
++
+ /// Get the current track path.
+ #[flutter_rust_bridge::frb(sync)]
+ pub fn audio_get_current_path() -> Option<String> {
+diff --git a/rust/src/audio/decoder.rs b/rust/src/audio/decoder.rs
+index 1b3ce6ce..d8250b29 100644
+--- a/rust/src/audio/decoder.rs
++++ b/rust/src/audio/decoder.rs
+@@ -114,7 +114,21 @@ pub fn probe_file(path: &Path) -> Result<ProbeResult, DecoderError> {
+         }
+     };
+ 
+-    build_probe_result(probed, path.to_path_buf())
++    let mut result = build_probe_result(probed, path.to_path_buf())?;
++    // For a local file the on-disk size IS the stream size; combined with the
++    // probed duration it yields the real average bitrate (FLAC/ALAC headers
++    // carry no bitrate field, so this is the only truthful source).
++    if result.source_info.duration_secs > 0.0 {
++        if let Ok(meta) = std::fs::metadata(path) {
++            let bytes = meta.len();
++            if bytes > 0 {
++                result.source_info.bitrate_bps = Some(
++                    ((bytes as f64 * 8.0) / result.source_info.duration_secs).round() as u32,
++                );
++            }
++        }
++    }
++    Ok(result)
+ }
+ 
+ /// Probe a remote HTTP audio stream. Hint extension is derived from the URL
+@@ -132,6 +146,7 @@ pub fn probe_http(url: &str, headers: HashMap<String, String>) -> Result<ProbeRe
+     }
+ 
+     let src = HttpMediaSource::new(url.to_string(), headers.clone());
++    let shared_len = src.shared_len();
+     let mss = MediaSourceStream::new(Box::new(src), Default::default());
+ 
+     let probed = symphonia::default::get_probe()
+@@ -140,6 +155,17 @@ pub fn probe_http(url: &str, headers: HashMap<String, String>) -> Result<ProbeRe
+ 
+     let mut result = build_probe_result(probed, PathBuf::from(url_label(url)))?;
+     result.source_info.http_origin = Some((url.to_string(), headers));
++    // The probe's own header reads reveal the total stream length (Content-
++    // Range/Content-Length); with the probed duration it yields the average
++    // bitrate for remotes that report no per-file size through any other means.
++    let known_len = *shared_len.lock().unwrap();
++    if let Some(total) = known_len {
++        if result.source_info.duration_secs > 0.0 {
++            result.source_info.bitrate_bps = Some(
++                ((total as f64 * 8.0) / result.source_info.duration_secs).round() as u32,
++            );
++        }
++    }
+     Ok(result)
+ }
+ 
+@@ -255,6 +281,13 @@ fn build_probe_result(
+         total_samples,
+         duration_secs,
+         http_origin: None,
++        // Symphonia carries the stream truth for local files and HTTP remotes
++        // alike; absent fields stay None instead of a fabricated value.
++        // symphonia 0.6 AudioCodecParameters carries no bitrate figure, so
++        // bitrate_bps is derived at the probe entry points (file size or the
++        // HTTP Content-Range total) instead of being invented here.
++        bits_per_sample: codec_params.bits_per_sample,
++        bitrate_bps: None,
+     };
+ 
+     Ok(ProbeResult {
+diff --git a/rust/src/audio/dsd_engine/dsd_thread.rs b/rust/src/audio/dsd_engine/dsd_thread.rs
+index 8fd4bd8c..a320a073 100644
+--- a/rust/src/audio/dsd_engine/dsd_thread.rs
++++ b/rust/src/audio/dsd_engine/dsd_thread.rs
+@@ -144,6 +144,9 @@ impl DsdDecoderThread {
+             total_samples: total_output_samples,
+             duration_secs,
+             http_origin: None,
++            // DSD is 1-bit by definition; the rate is the meaningful figure.
++            bits_per_sample: Some(1),
++            bitrate_bps: None,
+         };
+ 
+         let (source, producer) = if output_mode == DsdOutputMode::Native {
+diff --git a/rust/src/audio/engine.rs b/rust/src/audio/engine.rs
+index ba33b969..1e2cf57a 100644
+--- a/rust/src/audio/engine.rs
++++ b/rust/src/audio/engine.rs
+@@ -1518,6 +1518,28 @@ impl AudioEngineHandle {
+         sources.has_next() && !self.callback_data.is_repeat_one()
+     }
+ 
++    /// Bit depth (bits per sample) of the currently active source stream.
++    /// None when the codec does not report one — never invent a depth.
++    pub fn source_bit_depth(&self) -> Option<u32> {
++        let sources = self.callback_data.sources.lock();
++        progress_source(
++            self.callback_data.crossfade_active.load(Ordering::Relaxed),
++            &sources,
++        )
++        .and_then(|source| source.info.bits_per_sample)
++    }
++
++    /// Decoder-reported average bitrate (bps) of the active source stream.
++    /// None when the container carries no reliable figure.
++    pub fn source_bitrate(&self) -> Option<u32> {
++        let sources = self.callback_data.sources.lock();
++        progress_source(
++            self.callback_data.crossfade_active.load(Ordering::Relaxed),
++            &sources,
++        )
++        .and_then(|source| source.info.bitrate_bps)
++    }
++
+     /// Try to receive an event (non-blocking).
+     pub fn try_recv_event(&self) -> Option<AudioEvent> {
+         self.event_rx.try_recv().ok()
+@@ -6010,6 +6032,8 @@ mod tests {
+             total_samples: samples.len() as u64,
+             duration_secs,
+             http_origin: None,
++            bits_per_sample: None,
++            bitrate_bps: None,
+         };
+         let (mut source, mut producer) = AudioSource::new(info);
+ 
+@@ -6034,6 +6058,8 @@ mod tests {
+             total_samples: sample_rate as u64 * channels as u64 * 2,
+             duration_secs: 2.0,
+             http_origin: None,
++            bits_per_sample: None,
++            bitrate_bps: None,
+         }
+     }
+ 
+diff --git a/rust/src/audio/http_source.rs b/rust/src/audio/http_source.rs
+index afdaadd8..6322be7a 100644
+--- a/rust/src/audio/http_source.rs
++++ b/rust/src/audio/http_source.rs
+@@ -8,6 +8,7 @@
+ 
+ use std::collections::HashMap;
+ use std::io::{self, Read, Seek, SeekFrom};
++use std::sync::{Arc, Mutex};
+ use std::time::Duration;
+ use symphonia::core::io::MediaSource;
+ 
+@@ -48,6 +49,11 @@ pub struct HttpMediaSource {
+     len: Option<u64>,
+     buf: Vec<u8>,
+     buf_start: u64,
++    /// Shared view of the resolved total stream length. `probe_http` keeps a
++    /// clone before handing the source to symphonia; once the probe's own
++    /// header reads reveal `Content-Range`/`Content-Length` totals, the caller
++    /// can derive the stream bitrate from it.
++    shared_len: Arc<Mutex<Option<u64>>>,
+ }
+ 
+ impl HttpMediaSource {
+@@ -61,9 +67,15 @@ impl HttpMediaSource {
+             len: None,
+             buf: Vec::new(),
+             buf_start: 0,
++            shared_len: Arc::new(Mutex::new(None)),
+         }
+     }
+ 
++    /// Shared handle to observe the total stream length once it becomes known.
++    pub fn shared_len(&self) -> Arc<Mutex<Option<u64>>> {
++        Arc::clone(&self.shared_len)
++    }
++
+     fn ensure_buffered(&mut self) -> io::Result<()> {
+         if !self.buf.is_empty()
+             && self.pos >= self.buf_start
+@@ -105,6 +117,7 @@ impl HttpMediaSource {
+                 // "bytes 0-1023/2048"
+                 if let Some(total) = cr.split('/').nth(1).and_then(|s| s.parse::<u64>().ok()) {
+                     self.len = Some(total);
++                    *self.shared_len.lock().unwrap() = Some(total);
+                 }
+             }
+         } else {
+@@ -118,6 +131,7 @@ impl HttpMediaSource {
+             }
+             if let Some(cl) = content_length.and_then(|s| s.parse::<u64>().ok()) {
+                 self.len = Some(cl);
++                *self.shared_len.lock().unwrap() = Some(cl);
+             }
+         }
+ 
+diff --git a/rust/src/audio/source.rs b/rust/src/audio/source.rs
+index 41ac0e0c..ad1e4ed1 100644
+--- a/rust/src/audio/source.rs
++++ b/rust/src/audio/source.rs
+@@ -69,6 +69,13 @@ pub struct SourceInfo {
+     // on track change. Note: HashMap Debug would print headers — never log
+     // SourceInfo wholesale in release paths.
+     pub http_origin: Option<(String, HashMap<String, String>)>,
++    /// Bits per sample of the source stream (16/24/32 for PCM, 1 for DSD).
++    /// None when the codec does not report it — keep it empty rather than
++    /// inventing a depth (e.g. lossy MP3 decodes at a nominal 16 bits).
++    pub bits_per_sample: Option<u32>,
++    /// Decoder-reported average bitrate (bps). None when the container has
++    /// no reliable figure (e.g. raw FLAC with no `avg_bitrate` in headers).
++    pub bitrate_bps: Option<u32>,
+ }
+ 
+ /// State of an audio source.
+@@ -634,6 +641,8 @@ mod tests {
+             total_samples: 4,
+             duration_secs: 4.0 / 48_000.0 / 2.0,
+             http_origin: None,
++            bits_per_sample: None,
++            bitrate_bps: None,
+         }
+     }
+ 
+diff --git a/rust/src/audio/wavpack_thread.rs b/rust/src/audio/wavpack_thread.rs
+index c250a9d1..74ca6cde 100644
+--- a/rust/src/audio/wavpack_thread.rs
++++ b/rust/src/audio/wavpack_thread.rs
+@@ -175,6 +175,9 @@ impl WavpackDecoderThread {
+                 as u64,
+             duration_secs,
+             http_origin: None,
++            // WavPack reports real bits per sample via the libwavpack mode.
++            bits_per_sample: Some(bits_per_sample as u32),
++            bitrate_bps: None,
+         };
+ 
+         let (source, producer) = AudioSource::new(source_info);
+diff --git a/rust/src/frb_generated.rs b/rust/src/frb_generated.rs
+index 6fdd5ee0..e5422e2c 100644
+--- a/rust/src/frb_generated.rs
++++ b/rust/src/frb_generated.rs
+@@ -1042,6 +1042,64 @@ fn wire__crate__api__audio_api__audio_get_sample_rate_impl(
+         },
+     )
+ }
++fn wire__crate__api__audio_api__audio_get_bit_depth_impl(
++    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
++    rust_vec_len_: i32,
++    data_len_: i32,
++) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
++    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
++        flutter_rust_bridge::for_generated::TaskInfo {
++            debug_name: "audio_get_bit_depth",
++            port: None,
++            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
++        },
++        move || {
++            let message = unsafe {
++                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
++                    ptr_,
++                    rust_vec_len_,
++                    data_len_,
++                )
++            };
++            let mut deserializer =
++                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
++            deserializer.end();
++            transform_result_sse::<_, ()>((move || {
++                let output_ok = Ok::<_, ()>(crate::api::audio_api::audio_get_bit_depth())?;
++                std::result::Result::Ok(output_ok)
++            })())
++        },
++    )
++}
++fn wire__crate__api__audio_api__audio_get_bitrate_impl(
++    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
++    rust_vec_len_: i32,
++    data_len_: i32,
++) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
++    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
++        flutter_rust_bridge::for_generated::TaskInfo {
++            debug_name: "audio_get_bitrate",
++            port: None,
++            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
++        },
++        move || {
++            let message = unsafe {
++                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
++                    ptr_,
++                    rust_vec_len_,
++                    data_len_,
++                )
++            };
++            let mut deserializer =
++                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
++            deserializer.end();
++            transform_result_sse::<_, ()>((move || {
++                let output_ok = Ok::<_, ()>(crate::api::audio_api::audio_get_bitrate())?;
++                std::result::Result::Ok(output_ok)
++            })())
++        },
++    )
++}
+ fn wire__crate__api__audio_api__audio_get_state_impl(
+     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+     rust_vec_len_: i32,
+@@ -6785,6 +6843,8 @@ fn pde_ffi_dispatcher_sync_impl(
+             wire__crate__api__uac2_api__uac2_is_usb_session_active_impl(ptr, rust_vec_len, data_len)
+         }
+         128 => wire__crate__api__uac2_api__uac2_list_devices_impl(ptr, rust_vec_len, data_len),
++        129 => wire__crate__api__audio_api__audio_get_bit_depth_impl(ptr, rust_vec_len, data_len),
++        130 => wire__crate__api__audio_api__audio_get_bitrate_impl(ptr, rust_vec_len, data_len),
+         _ => unreachable!(),
+     }
+ }

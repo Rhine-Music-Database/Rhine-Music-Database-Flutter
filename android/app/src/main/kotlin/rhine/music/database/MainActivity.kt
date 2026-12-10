@@ -13,6 +13,12 @@ import org.qtproject.qt.android.QtActivityBase
  */
 class MainActivity : QtActivityBase() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 进程重建或最近任务恢复时没有当次会话；先回 Flutter 入口。
+        // 必须在 super.onCreate 之前：QtActivityBase 会在 super 里加载 Qt 库并启动原生应用。
+        if (!ModeLaunchSession.isAllowed(RhineMode.FULL)) {
+            ModeLaunchSession.startEntry(this)
+            return
+        }
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         // A previous embedded run could have exported this process-wide flag.
         // FullMode must take the normal Qt application path.
@@ -33,6 +39,7 @@ class MainActivity : QtActivityBase() {
     }
 
     override fun onDestroy() {
+        RhineWindowBridge.release(this)
         ModeLaunchSession.detach(this)
         super.onDestroy()
     }

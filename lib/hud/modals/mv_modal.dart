@@ -1,3 +1,4 @@
+// [file] mv_modal.dart - 区块索引: [mv-modal-max-scroll]
 /// 横屏（landscape）「关联 MV」弹层：`modalId = 'mv'`。
 ///
 /// 外壳（save / alpha / 遮罩 / translate / 面板底 / 标题区 / close-modal / restore）
@@ -48,6 +49,7 @@ const double mvModalVersionListGap = 128;
 /// 版本列表的可视区底边 = 面板下沿 - 这个高度。
 const double mvModalFooterHeight = 106;
 
+// [mv-modal-max-scroll] mvModalMaxScroll
 /// 版本列表的上界（条目单位），宿主据此夹取 [MvModal.position]。
 double mvModalMaxScroll(double contentTop, double contentBottom, int total) {
   final double viewport = math.max(0, contentBottom - contentTop);

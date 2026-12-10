@@ -2,6 +2,8 @@ name: Flutter Build
 
 on:
   push:
+    branches:
+      - mainline
   pull_request:
   workflow_dispatch:
 
@@ -46,6 +48,11 @@ jobs:
         shell: bash
         run: git submodule update --init --depth 1 third_party/media-kit
 
+      - name: Check out Flick audio engine submodule
+        shell: bash
+        # pubspec 以路径依赖引用 third_party/Flick/rust_builder，缺了 pub get 直接失败。
+        run: git submodule update --init --depth 1 third_party/Flick
+
       - uses: actions/setup-node@v5
         with:
           node-version: '26.11.1'
@@ -55,6 +62,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      # Flick 的 rust_builder 走 cargokit，在 Gradle 构建期间现场编 Rust；
+      # runner 预装环境没有 Rust，且 Flick 的 Cargo.toml 没配预编译产物下载。
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
 
       # AGP 只接受 JDK 17-21，Gradle 必须跑在 21 上。
       # 但 javapatch 的 EXPECTED.sha256 是用 javac 27.0.1 记录的（不同 javac 编出的
@@ -174,6 +187,19 @@ jobs:
           mkdir -p "$HOME/.gradle/init.d"
           cp .github/gradle/ci-repositories.gradle \
              "$HOME/.gradle/init.d/rhine-repositories.gradle"
+
+      - name: Point bindgen at the Android NDK sysroot
+        shell: bash
+        # opus-sys / wavpack-sys 的 bindgen 默认去翻宿主 /usr/include，报
+        # "bits/libc-header-start.h file not found"；显式给 NDK sysroot 才能生成
+        # aarch64-linux-android 的绑定。上游 Flick 构建文档同样要求显式传 sysroot。
+        run: |
+          set -euo pipefail
+          sysroot="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+          flags="--target=aarch64-linux-android21 --sysroot=$sysroot"
+          flags="$flags -I$sysroot/usr/include -I$sysroot/usr/include/aarch64-linux-android"
+          echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=$flags" >> "$GITHUB_ENV"
+          echo "BINDGEN_EXTRA_CLANG_ARGS=$flags" >> "$GITHUB_ENV"
 
       - name: Build Android APK (shared with local)
         shell: bash

@@ -1,3 +1,4 @@
+// [file] lite_infinity_loader.dart - 区块索引: [lite-infinity-loader]
 /// Lite 的无限符号加载动画：Full 初始化页 logo 段的循环版。
 ///
 /// 语义来自 Full 启动动画（lib/basic/basic_startup_view.dart 对
@@ -217,6 +218,7 @@ const double _kPhaseTwoFrom = 0.75;
 /// 拖动中整体放大的起点：0.55 → 1.0 随拉距长满（刷新时保持满幅）。
 const double _kLoaderScaleFrom = 0.55;
 
+// [lite-infinity-loader] LiteInfinityLoader
 /// 无限符号加载动画：整条 ∞ 轮廓上，一道 [_kCutLength] 长的断口沿轨迹循环。
 ///
 /// [progress] 非空时缺口停在给定行程（0..1 圈，0 = 起点「− 环左上角」，

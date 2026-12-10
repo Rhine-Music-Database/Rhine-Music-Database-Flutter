@@ -1,3 +1,4 @@
+// [file] text_fitter.dart - 区块索引: [fit-size] [fitted-label]
 // Faithful Dart port of the label fitting rule in Qt/src/Glyphs.cpp:868-882.
 //
 // The Qt sources are the only authority for this module. The original is the
@@ -46,6 +47,7 @@ const double kLabelSizeStep = 2;
 /// Single-character ellipsis appended after the final chop (Glyphs.cpp:879).
 const String kEllipsis = '\u2026';
 
+// [fit-size] fitSize
 /// First candidate of the series [maximum], [maximum] - [step], ... whose
 /// [width] is at most [limit] (Glyphs.cpp:870-872).
 ///
@@ -109,6 +111,7 @@ String truncateToWidth(
   return shown;
 }
 
+// [fitted-label] FittedLabel
 /// A label resolved to its final [size] and final [text] (Glyphs.cpp:868-882).
 class FittedLabel {
   const FittedLabel(this.size, this.text);

@@ -1,3 +1,4 @@
+// [file] lyrics_timeline.dart - 区块索引: [clamp-lyrics-offset-ms] [lyrics-number-value] [valid-lyrics-document] [lyrics-line-index-at]
 /// Qt -> Flutter 迁移 · 歌词侧的纯函数部分（的运行时依赖）。
 ///
 /// Qt 移植源：Qt/src/LyricsController.cpp
@@ -33,6 +34,7 @@ const int lyricsDocumentLineLimit = 5000;
 /// `QStringList{"line", "word", "none"}.contains(document["timing"].toString())`。
 const List<String> lyricsTimings = <String>['line', 'word', 'none'];
 
+// [clamp-lyrics-offset-ms] clampLyricsOffsetMs
 /// `std::clamp(value, -10000., 10000.)` 的等价物（Qt/src/LyricsController.cpp:63、:515）。
 ///
 /// 写法与 lib/hud/pages/desktop_lyrics_settings.dart:631-648 的 desktopLyricsClampDouble 一致
@@ -116,6 +118,7 @@ String _stripTrailingZeros(String text) {
   return text.substring(0, end);
 }
 
+// [lyrics-number-value] lyricsNumberValue
 /// QJsonValue::toDouble() 的默认值语义：非数值（缺失/字符串/对象/数组/布尔/null）→ 0。
 ///
 /// 直接对应 Qt/src/LyricsController.cpp:119（document["offsetMs"]）、:503（m_document["offsetMs"]）、
@@ -183,6 +186,7 @@ Map<String, Object?> lyricsObjectValue(Object? value) {
   return const <String, Object?>{};
 }
 
+// [valid-lyrics-document] validLyricsDocument
 /// Qt/src/LyricsController.cpp:86-102 `LyricsController::validDocument` 的等价物。
 ///
 /// 逐条件对齐原文：
@@ -238,6 +242,7 @@ List<double> lyricsDocumentStarts(Map<String, Object?> document) {
 double lyricsDocumentOffsetMs(Map<String, Object?> document) =>
     lyricsNumberValue(document['offsetMs']);
 
+// [lyrics-line-index-at] lyricsLineIndexAt
 /// Qt/src/LyricsController.cpp:504、:120-130 的 upper_bound 二分：
 /// 返回最后一个 `starts[i] <= time` 的下标；早于第一行时返回 -1。
 ///

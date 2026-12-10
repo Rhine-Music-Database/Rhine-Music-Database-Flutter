@@ -1,3 +1,4 @@
+// [file] login_controller.dart - 区块索引: [login-phase] [login-controller]
 /// 多平台登录状态机：Qt `MusicAccount.cpp` 登录流程的 Dart 移植。
 ///
 /// 六阶段 + sms：startLogin / prepareQR / pollQR / confirmLogin / 取消与登出，
@@ -17,6 +18,7 @@ import '../../provider/provider_descriptor.dart';
 import '../../provider/provider_gateway.dart';
 import '../player/music_player.dart' show PreferencePort;
 
+// [login-phase] LoginPhase
 /// Qt 登录阶段。wire 即 Qt 字面量（多一个 [sms]，见文件头差异 1/3）。
 enum LoginPhase {
   idle('idle'),
@@ -140,8 +142,11 @@ const String kDefaultCodePattern = r'^[0-9]{4,8}$';
 /// Qt `SMS_RESEND_INTERVAL_MS`（MusicAccount.cpp:441 附近的常量）。
 const int kSmsResendIntervalMs = 60000;
 
+// [login-controller] LoginController
 /// 登录控制器：一个实例管一个平台的一次登录会话。
 class LoginController {
+  bool _restoring = false;
+  bool get restoring => _restoring;
   LoginController({
     required PreferencePort preferences,
     DateTime Function()? clock,
@@ -265,23 +270,26 @@ class LoginController {
     _gateway = gateway;
     _variant = variant.trim();
     _closed = false;
-    _generation += 1; // 旧平台的轮询立即失效（Qt 每次 cancelLogin 都 ++m_loginGeneration）
+    final int generation = ++_generation;
     String method = methodId ?? descriptor.defaultLoginMethod;
     final ProviderLoginMethod? found = _findMethod(method);
     if (found == null) {
       method = descriptor.defaultLoginMethod;
     }
+    _restoring = descriptor.capability('account', fallback: _loginSupported);
     _state = LoginState(
       provider: descriptor.id,
       methodId: method,
       phase: LoginPhase.idle,
     );
     _notify();
+    if (!_restoring) return;
     try {
       final ProviderAccount account = await gateway.account();
-      if (_closed) {
+      if (_closed || generation != _generation) {
         return;
       }
+      _restoring = false;
       _set(
         _state.copyWith(
           nickname: account.nickname,
@@ -291,8 +299,12 @@ class LoginController {
         ),
       );
     } on ProviderUnavailableError catch (error) {
+      if (_closed || generation != _generation) return;
+      _restoring = false;
       _set(_state.copyWith(status: error.message, phase: LoginPhase.failed));
     } on Object catch (error) {
+      if (_closed || generation != _generation) return;
+      _restoring = false;
       // 插件桥/网关的错误串（「缺少 MusicBridge 运行时…」等）必须上屏，
       // 笼统文案会让「行动模式没有解包运行时」这类环境问题无法诊断。
       _set(
@@ -308,17 +320,8 @@ class LoginController {
   static String _describeError(Object error, String fallback) =>
       error is ProviderRequestError ? error.message : fallback;
 
-  /// 平台是否可登录（Qt `startLogin` 对 local/siren 直接 return，:549-551）。
-  bool get _loginSupported {
-    final ProviderDescriptor? descriptor = _descriptor;
-    if (descriptor == null) {
-      return false;
-    }
-    if (descriptor.id == 'local' || descriptor.id == 'siren') {
-      return false;
-    }
-    return descriptor.capability('login', fallback: true);
-  }
+  bool get _loginSupported =>
+      _descriptor?.capability('login', fallback: false) == true;
 
   ProviderLoginMethod? _findMethod(String id) {
     for (final ProviderLoginMethod method in methods) {
@@ -367,6 +370,7 @@ class LoginController {
       }
       return;
     }
+    final int token = ++_generation;
     _set(
       _state.copyWith(
         phase: LoginPhase.preparing,
@@ -382,11 +386,11 @@ class LoginController {
     try {
       await gateway.cancelLogin();
     } catch (_) {
+      if (_generation != token || _closed) return;
       await _failResult(fallback: '旧二维码取消失败，请稍后重试');
       return;
     }
-    final int token = _generation + 1;
-    _generation = token;
+    if (_generation != token || _closed) return;
     await _prepareQr(token);
   }
 
@@ -499,7 +503,7 @@ class LoginController {
       if (status == 'scanned' || code == '802') {
         // :657-660 — Qt 这里不 return，继续同一轮轮询。
         _set(
-          _state.copyWith(phase: LoginPhase.confirming, status: '已扫描，请确认'),
+          _state.copyWith(phase: LoginPhase.confirming, status: '已扫描，请在手机上确认'),
         );
       }
       if (status == 'confirmed' || code == '803') {
@@ -732,7 +736,7 @@ class LoginController {
       );
       return;
     }
-    _set(_state.copyWith(loading: false, status: '验证码已发送'));
+    _set(_state.copyWith(loading: false, status: '验证码已发送，请查看手机短信'));
   }
 
   /// Qt `captchaLogin(phone, captcha)` :455-491。
@@ -821,8 +825,7 @@ class LoginController {
       // Qt 的 login-method 分支不看 cancel 结果，这里同样忽略。
     }
     _generation += 1;
-    final bool qr =
-        method.type == 'qr' || method.id == 'qr' || method.id == 'wechat';
+    final bool qr = method.type == 'qr';
     _set(
       _state.copyWith(
         methodId: method.id,
@@ -902,6 +905,7 @@ class LoginController {
   /// 关闭面板：让在飞的轮询立即失效，不触发网络取消（Qt 关闭弹层时不清 qrKey）。
   void close() {
     _closed = true;
+    _restoring = false;
     _generation += 1;
     _set(
       LoginState(

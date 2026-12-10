@@ -1,3 +1,4 @@
+// [file] portrait_rhythm.dart - 区块索引: [portrait-rhythm]
 /// 竖屏页面的垂直节奏（相对布局的公共入口）。
 ///
 /// 背景：竖屏画布的高度不是常量——`PortraitCanvas.height` = 舞台高 / 画布单位，
@@ -15,6 +16,7 @@ library;
 
 import 'dart:math' as math;
 
+// [portrait-rhythm] PortraitRhythm
 class PortraitRhythm {
   const PortraitRhythm._();
 

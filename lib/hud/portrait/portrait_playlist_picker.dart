@@ -1,3 +1,4 @@
+// [file] portrait_playlist_picker.dart - 区块索引: [paint-portrait-playlist-picker]
 /// 竖屏「加入歌单」选择器（Qt compact `playlist-picker`）。
 ///
 /// Qt 真值：`Qt/src/NativeHudMusic.cpp:483-486` 的 `music:add-to-playlist`
@@ -25,6 +26,7 @@ const double portraitPlaylistPickerRowStride = 68;
 /// 选择器的内容起点：终端页头之下（与其它 modal 页相同的 158）。
 const double portraitPlaylistPickerContentTop = 158;
 
+// [paint-portrait-playlist-picker] paintPortraitPlaylistPicker
 /// 画一页「加入歌单」选择器。
 ///
 /// [playlists] 是 `(歌单 id, 歌单名, 曲目数)` 三元组；[notice] 非空时画在

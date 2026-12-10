@@ -87,7 +87,10 @@ async function main() {
         platform: 'node',
         format: 'cjs',
         target: mobileRuntime ? 'node18' : 'node22',
-        plugins: iosRuntime ? [require('./mobile-bridge-plugin.cjs')('ios-web-apis.cjs')] : [],
+        // Android 的安装校验 Worker 同样运行在无 ICU 的 libnode 上，必须与 worker.cjs 一样
+        // 内联 android-web-apis.cjs（TextDecoder fatal 在构造期就抛 ERR_NO_ICU，网易云插件
+        // 加载期的上游 crypto 工具会触发，表现为「插件加载失败（TypeError）」）。
+        plugins: mobileRuntime ? [require('./mobile-bridge-plugin.cjs')(webApisFile)] : [],
     });
     const size = fs.statSync(path.join(bridgeOutput, 'worker.cjs')).size;
     console.log(`Bridge bundle: ${(size / 1024 / 1024).toFixed(2)} MB`);

@@ -1,3 +1,4 @@
+// [file] portrait_pages_login.dart - 区块索引: [paint-portrait-login-page]
 /// 竖屏（compact）「账号登录」整页：命令流排版，不建 widget。
 ///
 /// 真源与取舍：
@@ -52,6 +53,7 @@ const double _methodHeight = 36;
 /// 二维码占位方框边长上限（横屏 `loginPanel` 的 240）。
 const double _qrMax = 240;
 
+// [paint-portrait-login-page] paintPortraitLoginPage
 /// 画「账号登录」竖屏页。返回前会调用 `c.finish()`。
 ///
 /// [state] 来自 [LoginController]；[methods] 平台的登录方式（descriptor 的

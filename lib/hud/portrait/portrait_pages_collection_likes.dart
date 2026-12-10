@@ -1,3 +1,4 @@
+// [file] portrait_pages_collection_likes.dart - 区块索引: [portrait-likes-row]
 /// 竖屏（compact）「喜欢的歌曲」整页：命令流排版，不建 widget。
 ///
 /// 这是资料库 lane 1 的**整页视图**，真源是
@@ -34,6 +35,7 @@ import 'dart:ui' show Rect;
 
 import 'portrait_canvas.dart';
 
+// [portrait-likes-row] PortraitLikesRow
 /// 一行歌曲：标题、艺人、行末戳（时长；缺省给空串，不编造）。
 typedef PortraitLikesRow = (String title, String artist, String stamp);
 

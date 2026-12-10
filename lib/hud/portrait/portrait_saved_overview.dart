@@ -1,3 +1,4 @@
+// [file] portrait_saved_overview.dart - 区块索引: [portrait-saved-overview-row]
 /// 竖屏「我的音乐」总览页（Qt compact `library()` 的 `m_savedOverview` 分支）。
 ///
 /// 真源：`Qt/src/ResponsiveHudPages.cpp:858-892`，逐条 1:1：
@@ -35,6 +36,7 @@ const String portraitSavedArtistsAction = 'mobile:artists';
 const String portraitSavedHistoryAction = 'mobile:history';
 const String portraitSavedCreatePlaylistAction = 'music:create-playlist';
 
+// [portrait-saved-overview-row] PortraitSavedOverviewRow
 /// 一行索引项（`c.indexRow`）的数据。
 class PortraitSavedOverviewRow {
   const PortraitSavedOverviewRow({

@@ -1,3 +1,4 @@
+// [file] basic_discover_mapper.dart - 区块索引: [basic-discover-snapshot] [basic-discover-tabs]
 /// 发现页的宿主侧投影：把 provider descriptor 的 `discover` 段和本地数据
 /// 折成竖屏页需要的 chip / 条目。
 ///
@@ -15,6 +16,7 @@ import '../hud/portrait/portrait_discover_page.dart';
 import '../provider/provider_descriptor.dart';
 import 'basic_models.dart';
 
+// [basic-discover-snapshot] BasicDiscoverSnapshot
 /// 发现页的一帧快照：宿主算好，HUD 只照着画（与其它页同一种「快照进、命令流出」）。
 ///
 /// 单独封一个对象而不是往 `BasicHudFrame.build` 塞十个参数：帧签名已经很长，
@@ -74,6 +76,7 @@ const String basicDiscoverAreaPrefix = 'discover:area:';
 /// 播放历史 tab 的 id（Qt `m_discover->tab == "history"`）。
 const String basicDiscoverHistoryTab = 'history';
 
+// [basic-discover-tabs] basicDiscoverTabs
 /// 从 descriptor 取 tab 列表；没有 `discover` 声明时返回空表（siren 即此）。
 List<PortraitDiscoverChip> basicDiscoverTabs(
   ProviderDescriptor? descriptor, {

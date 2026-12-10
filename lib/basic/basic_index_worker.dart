@@ -1,3 +1,4 @@
+// [file] basic_index_worker.dart - 区块索引: [basic-lane-index] [basic-library-index-input] [basic-lane-index-executor]
 /// 资料库 generation 索引 worker：纯 builder + 有界持久 isolate 池。
 ///
 /// 两层分开：
@@ -46,6 +47,7 @@ const int kBasicLibraryIndexMaxQueuedBatches = 32;
 /// worker 数硬上限：更宽不会更快，只会多占内存。
 const int kBasicLibraryIndexMaxWorkers = 4;
 
+// [basic-lane-index] BasicLaneIndex
 /// 一列资料库的行投影与身份索引（不可变）。
 ///
 /// [items] 顺序就是 `basicLibraryItems` 的投影顺序；[indexByIdentity] 只收录
@@ -141,6 +143,7 @@ final class BasicLibraryLaneState {
       );
 }
 
+// [basic-library-index-input] BasicLibraryIndexInput
 /// 一次索引请求的输入（代次 + 按列顺序排列的 lane 快照）。
 final class BasicLibraryIndexInput {
   BasicLibraryIndexInput({
@@ -197,6 +200,7 @@ final class BasicLaneIndexRequest {
       );
 }
 
+// [basic-lane-index-executor] BasicLaneIndexExecutor
 /// 一个 lane job 的执行器；生产是 isolate 往返，测试是进程内闭包。
 typedef BasicLaneIndexExecutor = Future<BasicLaneIndex> Function(
   BasicLaneIndexRequest request,

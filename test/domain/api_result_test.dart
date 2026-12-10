@@ -113,7 +113,7 @@ void main() {
   });
 
   group('R5 字符串白名单（Qt/src/MusicApi.cpp:29-33）', () {
-    test('R5 四个字符串字段的合法诊断串收录（isString && ^[a-z.-]{1,80}$）', () {
+    test('R5 四个字符串字段的合法诊断串收录（isString && ^[a-z.-]{1,80}\$）', () {
       // MusicApi.cpp:29-33
       final ApiFailure failure = ApiFailure.fromJson(<String, dynamic>{
         'failureStage': 'recover',

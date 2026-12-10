@@ -619,6 +619,9 @@ class _LiteAutoEqDialogState extends State<LiteAutoEqDialog> {
               const SizedBox(height: 10),
               DropdownButtonFormField<String?>(
                 initialValue: _brand,
+                // 品牌名比 216px 的可用宽度长时，内部 Row 不会自动收缩（紧凑屏实测
+                // 溢出 42–73px）；isExpanded 让选择项按可用宽度布局并省略超出部分。
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: '品牌筛选'),
                 items: <DropdownMenuItem<String?>>[
                   const DropdownMenuItem<String?>(

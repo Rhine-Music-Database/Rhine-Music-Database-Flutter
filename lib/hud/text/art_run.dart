@@ -1,3 +1,4 @@
+// [file] art_run.dart - 区块索引: [art-width]
 // Faithful Dart port of the boot lettering layer in Qt/src/Glyphs.cpp:
 // artWidth() and art().
 //
@@ -54,6 +55,7 @@ import 'dart:ui' as ui;
 
 import 'glyph_font.dart';
 
+// [art-width] artWidth
 /// Width of one boot lettering run, in logical pixels.
 ///
 /// Mirrors Glyphs::artWidth (Glyphs.cpp:403-412):

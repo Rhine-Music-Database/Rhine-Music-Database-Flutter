@@ -97,6 +97,15 @@
 	path = third_party/Flick
 	url = https://github.com/moss-apps/Flick.git
 	branch = main
-	pinned-commit = a6174cff4f7d773ac4343c8bf99f5f314d8510da
+	pinned-commit = a5408bc0aa32110eb88fa9c08205317fccaaea88
+	shallow = true
+	ignore = untracked
+
+# 插件市场：平台适配器与发布产物（index.json + plugins/），见 docs/插件系统.md。
+[submodule "Rhine-Plugin-Market"]
+	path = Rhine-Plugin-Market
+	url = https://github.com/Rhine-Music-Database/Rhine-Plugin-Market.git
+	branch = main
+	pinned-commit = f232d0ec4c215f64be9ef641e0355a0da7c0d122
 	shallow = true
 	ignore = untracked

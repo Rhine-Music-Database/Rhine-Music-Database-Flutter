@@ -1,3 +1,4 @@
+// [file] provider_service.dart - 区块索引: [provider-service]
 /// 平台服务：把 [ProviderRegistry] 与"每个平台一个网关"绑在一起，供 UI 与控制器使用。
 ///
 /// 设计约束（来自当前进程事实，改之前先读 `lib/provider/provider_gateway.dart` 文件头）：
@@ -14,6 +15,7 @@ import '../provider/provider_descriptor.dart';
 import '../provider/provider_gateway.dart';
 import '../provider/provider_registry.dart';
 
+// [provider-service] ProviderService
 /// 平台服务：注册表 + 网关工厂 + 当前平台状态。
 class ProviderService {
   ProviderService({

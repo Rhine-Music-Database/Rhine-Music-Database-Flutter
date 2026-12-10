@@ -1,3 +1,4 @@
+// [file] comments_modal.dart - 区块索引: [cmt-ink] [comment-panel-reply] [comment-panel-drawing] [comment-panel-compact-count]
 // CommentPanel：横屏歌曲评论面板的纯数据命令 / 命中构建器。
 //
 // 语义逐条移植自 Qt/src/NativeHudComments.cpp（NativeHud::commentsPanel，全 258 行）
@@ -54,6 +55,7 @@ const int cmtContentMaxLines = 6;
 /// Qt `Amber`（NativeHudComments.cpp:10）。
 const List<Object?> cmtAmber = <Object?>[0.835, 0.639, 0.282, 1];
 
+// [cmt-ink] cmtInk
 /// Qt `inkColor(dark)`（NativeHudComments.cpp:21-24）。
 List<Object?> cmtInk(bool dark) =>
     dark ? <Object?>[0.92, 0.93, 0.88, 1] : <Object?>[0.133, 0.165, 0.145, 1];
@@ -145,6 +147,7 @@ class CommentPanelItem {
   final String repliesError;
 }
 
+// [comment-panel-reply] CommentPanelReply
 /// 面板的一条回复。
 class CommentPanelReply {
   const CommentPanelReply({
@@ -239,6 +242,7 @@ class CommentPanelModel {
   final List<CommentPanelItem> items;
 }
 
+// [comment-panel-drawing] CommentPanelDrawing
 /// 一帧的绘制产物。
 class CommentPanelDrawing {
   CommentPanelDrawing({
@@ -662,6 +666,7 @@ CommentPanelDrawing paintCommentsPanel(
   );
 }
 
+// [comment-panel-compact-count] commentPanelCompactCount
 /// Qt `CommentsController::compactCount(int)`（CommentsController.cpp:131-143）。
 ///
 /// Flutter 侧同语义实现由领域层负责（CommentController 的 `compactCount`），

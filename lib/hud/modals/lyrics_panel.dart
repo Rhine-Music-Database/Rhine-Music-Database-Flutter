@@ -1,3 +1,4 @@
+// [file] lyrics_panel.dart - 区块索引: [lyrics-action-sink] [lyrics-panel-bounds] [lyrics-panel-layout] [lyric-lines] [reel-curve] [reel-motion]
 // LyricsPanel：横屏歌词面板的纯数据命令 / 命中构建器与视图状态机。
 //
 // 语义逐条移植自 Qt/src/NativeHudDetail.cpp:217-338（NativeHud::lyricsPanel 全部
@@ -16,6 +17,7 @@
 
 import 'dart:math' as math;
 
+// [lyrics-action-sink] LyricsActionSink
 /// 面板动作接收器：宿主注入后，面板把「歌词来源 / 歌词偏移」按钮的 action 串
 /// 原样转出（Qt NativeHudController.cpp:324-345 把这两串分派到  弹层）。
 /// 面板不解释动作、不打开弹层、不写状态。
@@ -77,6 +79,7 @@ const String lyricsPanelEmptyLine = '•••';
 /// 无歌词时的默认文案（NativeHudDetail.cpp:238-240）。
 const String lyricsPanelPlaceholder = '播放歌曲后显示歌词';
 
+// [lyrics-panel-bounds] LyricsPanelBounds
 /// 歌词视口上下沿（Qt NativeHudDetail.cpp:229-230 的 constexpr）。
 ///
 /// 默认值即校准值；宿主如需整体缩放舞台，必须传入同一对常量，不得自创数值。
@@ -134,6 +137,7 @@ class LyricsPanelRow {
   double get height => text.length * lyricsPanelLineHeight + translation.length * lyricsPanelTranslationHeight;
 }
 
+// [lyrics-panel-layout] LyricsPanelLayout
 /// 整份文档的排班（Qt m_lyricsLayout + 触发重排的缓存键）。
 class LyricsPanelLayout {
   const LyricsPanelLayout({
@@ -194,6 +198,7 @@ LyricsPanelLayout buildLyricsLayout(
   );
 }
 
+// [lyric-lines] lyricLines
 /// 取出 document["lines"] 的对象列表；形状非法时按空处理（[LyricsController::validDocument] 已挡过一遍）。
 List<Map<String, Object?>> lyricLines(Map<String, Object?> document) {
   final Object? raw = document['lines'];
@@ -290,6 +295,7 @@ void _writeSignature(StringBuffer out, Object? value) {
 
 // ── 时间轴端口与样条（Qt/src/UiMotion.cpp:63-84） ──────────────────────────
 
+// [reel-curve] ReelCurve
 /// 49 点缓动样条（Qt UiMotion::ReelCurve）。
 ///
 /// 位置公式：points[i] = target + (displacement + (impulse + 10*displacement) * t) * exp(-10t)，
@@ -355,6 +361,7 @@ abstract class LyricsMotionPort {
   List<double> sample(ReelCurve curve, double time);
 }
 
+// [reel-motion] ReelMotion
 /// 默认实现：逐行复刻 Qt UiMotion::ReelCurve，不依赖任何动画框架或计时器。
 class ReelMotion implements LyricsMotionPort {
   const ReelMotion();

@@ -1,3 +1,4 @@
+// [file] glyph_font.dart - 区块索引: [glyph] [symbol-coverage] [svg-outline]
 // Faithful Dart port of the glyph resource layer in Qt/src/Glyphs.{h,cpp}.
 //
 // The Qt sources are the only authority for this module:
@@ -58,6 +59,7 @@ const String kDefaultGlyphWeight = 'regular';
 /// outlines for a request Qt answers from the symbol face.
 const String kSymbolFontKey = 'symbols';
 
+// [glyph] Glyph
 /// One outline: advance in em, outline in font units with y pointing up.
 class Glyph {
   const Glyph({required this.advance, required this.path, this.bounds});
@@ -114,6 +116,7 @@ class WeightGlyphs {
   Iterable<String> get characters => _glyphs.keys;
 }
 
+// [symbol-coverage] SymbolCoverage
 /// Coverage probe for the symbol face.
 ///
 /// Qt asks the mapped NotoSansSymbols2 QRawFont whether it supports a code
@@ -240,6 +243,7 @@ class GlyphFontSet {
   }
 }
 
+// [svg-outline] SvgOutline
 /// One parsed outline plus its tight bounds in font units.
 class SvgOutline {
   const SvgOutline(this.path, this.bounds);

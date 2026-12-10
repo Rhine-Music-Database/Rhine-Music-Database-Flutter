@@ -1,9 +1,11 @@
+// [file] basic_render_guard.dart - 区块索引: [basic-render-guard] [basic-render-guard-outcome]
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'basic_settings_store.dart';
 
+// [basic-render-guard] BasicRenderGuard
 /// 图形后端 / 抗锯齿的启动护栏。
 ///
 /// 需要它的原因：`panel/aa-mode` 是**下一次进程启动**才生效的偏好（Qt/src/main.cpp 的
@@ -247,6 +249,7 @@ class BasicRenderGuard {
   }
 }
 
+// [basic-render-guard-outcome] BasicRenderGuardOutcome
 /// 一次启动护栏判定的结果。全部字段**只用于日志 / 诊断**，不进 UI。
 class BasicRenderGuardOutcome {
   const BasicRenderGuardOutcome({

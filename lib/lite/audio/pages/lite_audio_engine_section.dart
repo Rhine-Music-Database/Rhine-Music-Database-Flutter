@@ -88,6 +88,7 @@ class LiteEngineSection extends StatelessWidget {
                     selected: config.engine == engine,
                     status: config.engine == engine ? status : null,
                     error: errorEngine == engine ? status.error : '',
+                    last: engine == _engines.last.$1,
                     onSelect: () =>
                         unawaited(link.update(config.copyWith(engine: engine))),
                   ),
@@ -101,7 +102,7 @@ class LiteEngineSection extends StatelessWidget {
               '切换曲目后生效，启用或禁用 DAC 模式后切换曲目前可能没有音频输出',
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
           child: Align(
             alignment: Alignment.centerLeft,
             child: LiteTerminalButton(
@@ -152,6 +153,7 @@ class LiteEngineRow extends StatelessWidget {
     required this.onSelect,
     this.status,
     this.error = '',
+    this.last = false,
     super.key,
   });
 
@@ -162,6 +164,7 @@ class LiteEngineRow extends StatelessWidget {
   final bool selected;
   final LiteEngineStatus? status;
   final String error;
+  final bool last;
   final VoidCallback onSelect;
 
   @override
@@ -172,7 +175,11 @@ class LiteEngineRow extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 13),
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: palette.line, width: .7)),
+          border: Border(
+            bottom: last
+                ? BorderSide.none
+                : BorderSide(color: palette.line, width: .7),
+          ),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,

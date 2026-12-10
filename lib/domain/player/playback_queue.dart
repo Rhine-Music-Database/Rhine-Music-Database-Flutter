@@ -1,3 +1,4 @@
+// [file] playback_queue.dart - 区块索引: [queue-metadata-port]
 /// Qt 移植源：Qt/src/PlaybackQueue.h、Qt/src/PlaybackQueue.cpp
 ///
 /// 播放队列的唯一状态源。
@@ -7,6 +8,7 @@ library;
 
 import 'dart:math' as math;
 
+// [queue-metadata-port] QueueMetadataPort
 /// 队列元数据来源端口，对齐 Qt `MusicApi::call("songs", {batch}, ...)`。
 /// 失败以抛异常表达；调用方按 Qt 语义跳过该批次，不产生占位条目。
 abstract class QueueMetadataPort {

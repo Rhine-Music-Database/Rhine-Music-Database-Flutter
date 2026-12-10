@@ -1,3 +1,4 @@
+// [file] scene_surface.dart - 区块索引: [scene-camera] [scene-surface]
 /// Interactive 3D scene surface: camera pursuit, archive drag browsing and
 /// the detail-page yaw gesture.
 ///
@@ -91,6 +92,7 @@ const double kSurfaceCardCentreY = kCellBaseY + 1.85;
 
 // Camera snapshot.
 
+// [scene-camera] SceneCamera
 /// Immutable camera state at one instant.
 ///
 /// The view matrix is always rebuilt from eye/aim with Mat4.camera (:317-337)
@@ -248,6 +250,7 @@ final class SceneCamera {
 
 // Surface.
 
+// [scene-surface] SceneSurface
 /// The numeric surface behind a 3D scene viewport.
 ///
 /// One instance owns:

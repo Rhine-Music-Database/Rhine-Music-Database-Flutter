@@ -1,3 +1,4 @@
+// [file] library_gesture_adapter.dart - 区块索引: [library-drag-domain]
 // 资料库列表页「3D 直触区 → 列表拖动」的手势域。
 //
 // 需求：3D 部分滑动时只响应上下方向，绑定翻动列表动作——只翻动列表，不切换列表；
@@ -17,6 +18,7 @@
 // 判定，不持有任何 Flutter widget / 状态，方便逐条断言。
 import 'dart:ui' show Offset, Rect;
 
+// [library-drag-domain] LibraryDragDomain
 /// 一次「起手拖动是否允许」的判据集合（坐标空间由调用方统一：本地/逻辑坐标）。
 ///
 /// 语义按优先级：

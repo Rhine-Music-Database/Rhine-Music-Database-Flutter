@@ -1,3 +1,4 @@
+// [file] engine_transport.dart - 区块索引: [engine-runtime-link] [engine-transport]
 // 会话传输层：与原生侧的单条回环控制连接，对齐 BridgeProcessAndroid 的状态机；
 // 协议对端是 MusicBridge/ios-runtime.cjs。
 //
@@ -10,6 +11,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+// [engine-runtime-link] EngineRuntimeLink
 /// 原生侧（Android NodeRuntimeHost / 桌面宿主）单条回环控制连接的 Dart 侧抽象。
 ///
 /// 由 lib/bridge/node_runtime.dart 的 NodeRuntimeEngineLink 实现；本层只通过它与线路交互：
@@ -77,6 +79,7 @@ abstract final class EngineWire {
   static const int delimiter = 0x0a;
 }
 
+// [engine-transport] EngineTransport
 /// Qt BridgeProcess 会话半部分的逐条移植（Qt/src/BridgeProcessAndroid.cpp:171-281），
 /// 与 Qt 的可观测差异见文件头 D1-D7。
 ///

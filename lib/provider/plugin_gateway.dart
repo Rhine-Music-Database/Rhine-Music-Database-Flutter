@@ -1,3 +1,4 @@
+// [file] plugin_gateway.dart - 区块索引: [plugin-gateway] [provider-request-error]
 /// 用户安装插件（netease/qq/kugou/…）的真实网关：把 `ProviderGateway` 的每个操作
 /// 映射到插件 worker 的 `/native/<id>/<operation>` 路由。
 ///
@@ -6,19 +7,58 @@
 /// `{track, targetID, sort, page, cursor}` …），响应按 `body.value` 取。
 library;
 
+import 'dart:convert';
+
 import 'plugin_bridge.dart';
+import 'plugin_cookies.dart';
 import 'provider_descriptor.dart';
 import 'provider_gateway.dart';
 
+// [plugin-gateway] PluginGateway
 /// 插件网关。一个实例只服务一个平台。
 class PluginGateway implements ProviderGateway {
   PluginGateway({
     required this.descriptor,
     required this.bridge,
     this.onDiagnostic,
+    this.variant = '',
     Map<String, String> cookies = const <String, String>{},
+    Map<String, Object?> secrets = const <String, Object?>{},
     this.onCookies,
-  }) : _cookies = <String, String>{...cookies};
+    this.onSecrets,
+  }) : _cookies = <String, String>{...cookies},
+       _secrets = <String, Object?>{...secrets};
+
+  factory PluginGateway.withPreferences({
+    required ProviderDescriptor descriptor,
+    required PluginBridgeClient bridge,
+    required String Function(String key) read,
+    required void Function(String key, String value) write,
+    String? variant,
+    void Function(String message)? onDiagnostic,
+  }) {
+    final String selected = descriptor.resolveVariant(
+      variant ?? read(descriptor.variantPreferenceKey),
+    );
+    final String scope = selected.isEmpty ? descriptor.id : '${descriptor.id}-$selected';
+    final String cookieKey = 'plugin-cookies-$scope';
+    final String secretKey = 'plugin-secrets-$scope';
+    final String savedCookies = read(cookieKey);
+    return PluginGateway(
+      descriptor: descriptor,
+      bridge: bridge,
+      variant: selected,
+      cookies: decodePluginCookies(
+        savedCookies.isEmpty && selected == descriptor.resolveVariant('')
+            ? read('plugin-cookies-${descriptor.id}')
+            : savedCookies,
+      ),
+      secrets: decodePluginSecrets(read(secretKey)),
+      onCookies: (values) => write(cookieKey, jsonEncode(values)),
+      onSecrets: (values) => write(secretKey, jsonEncode(values)),
+      onDiagnostic: onDiagnostic,
+    );
+  }
 
   /// 平台描述符（manifest 按 `descriptorFields` 白名单拷出来的那份）。
   final ProviderDescriptor descriptor;
@@ -28,6 +68,7 @@ class PluginGateway implements ProviderGateway {
 
   /// 通道客户端（测试可注入假实现）。
   final PluginBridgeClient bridge;
+  final String variant;
 
   /// 最近一次 `loginBegin` 的令牌，`cancelLogin` 要带它（Qt 的 `previousKey`）。
   String _lastToken = '';
@@ -35,11 +76,18 @@ class PluginGateway implements ProviderGateway {
   /// 会话 cookie 罐（`name -> value`）。必须是对象而不是 `Set-Cookie` 行数组：
   /// 宿主是 `{...message.cookies}`，数组会被摊成 `{"0": ...}`，插件永远认为未登录。
   final Map<String, String> _cookies;
+  final Map<String, Object?> _secrets;
+  int _credentialEpoch = 0;
+  bool _active = true;
   final Map<String, Future<PluginBridgeReply>> _discoverInflight =
       <String, Future<PluginBridgeReply>>{};
 
   /// cookie 变更回调（宿主把它写进偏好）。
   final void Function(Map<String, String> cookies)? onCookies;
+  final void Function(Map<String, Object?> secrets)? onSecrets;
+
+  /// Prevent a retired gateway from writing stale credentials after a switch.
+  void deactivate() => _active = false;
 
   @override
   String get providerId => descriptor.id;
@@ -76,10 +124,57 @@ class PluginGateway implements ProviderGateway {
     String operation, [
     List<Object?> args = const <Object?>[],
   ]) async {
-    final PluginBridgeReply reply =
-        await bridge.request(descriptor.id, operation, args, _cookies);
-    if (reply.cookies.isNotEmpty && _applyCookies(reply.cookies)) {
-      onCookies?.call(<String, String>{..._cookies});
+    final Map<String, Object?> cookies = <String, Object?>{..._cookies};
+    final Object? inject = descriptor.credentials['inject'];
+    if (inject is Map) {
+      for (final MapEntry<Object?, Object?> entry in inject.entries) {
+        final Object? rule = entry.value;
+        if (entry.key is! String || rule is! Map) continue;
+        final Object? value = _secretAt(_secretPath(rule['secret']));
+        if (value == null) continue;
+        cookies[entry.key as String] = rule['object'] == true && value is! Map
+            ? const <String, Object?>{}
+            : value;
+      }
+    }
+    final Object? rawResponseSecrets = descriptor.credentials['responseSecrets'];
+    final Map<String, Object?> responseSecrets = rawResponseSecrets is Map
+        ? Map<String, Object?>.from(rawResponseSecrets)
+        : const <String, Object?>{};
+    final int epoch = _credentialEpoch;
+    final PluginBridgeReply reply = await bridge.request(
+      descriptor.id,
+      operation,
+      args,
+      cookies,
+      <String, String>{
+        for (final entry in descriptor.runtimeEnvironment.entries)
+          if (entry.value case final String value)
+            entry.key: value.replaceAll(r'$variant', variant),
+      },
+      responseSecrets.keys.toList(growable: false),
+    );
+    if (_active && epoch == _credentialEpoch) {
+      if (_applyCookies(reply.cookies)) {
+        onCookies?.call(<String, String>{..._cookies});
+      }
+      bool updated = false;
+      for (final entry in responseSecrets.entries) {
+        final List<String> path = _secretPath(entry.value);
+        if (path.isEmpty || !reply.secrets.containsKey(entry.key)) continue;
+        Map<String, Object?> target = _secrets;
+        for (final String part in path.take(path.length - 1)) {
+          final Object? child = target[part];
+          final Map<String, Object?> next = child is Map
+              ? Map<String, Object?>.from(child)
+              : <String, Object?>{};
+          target[part] = next;
+          target = next;
+        }
+        target[path.last] = reply.secrets[entry.key];
+        updated = true;
+      }
+      if (updated) onSecrets?.call(<String, Object?>{..._secrets});
     }
     if (!reply.ok) {
       onDiagnostic?.call(reply.error);
@@ -91,6 +186,19 @@ class PluginGateway implements ProviderGateway {
       );
     }
     return reply;
+  }
+
+  List<String> _secretPath(Object? value) => value is String
+      ? value.replaceAll(r'$variant', variant).split('.').where((part) => part.isNotEmpty).toList()
+      : const <String>[];
+
+  Object? _secretAt(List<String> path) {
+    if (path.isEmpty) return null;
+    Object? value = _secrets;
+    for (final String part in path) {
+      value = value is Map ? value[part] : null;
+    }
+    return value;
   }
 
   @override
@@ -144,15 +252,16 @@ class PluginGateway implements ProviderGateway {
 
   @override
   Future<void> cancelLogin() async {
-    if (_lastToken.isEmpty) {
+    final String token = _lastToken;
+    if (token.isEmpty) {
       return;
     }
+    _lastToken = '';
     try {
-      await _call('loginCancel');
+      await _call('loginCancel', <Object?>[token]);
     } on ProviderRequestError {
       // 取消失败不影响本地状态：Qt 的 cancelLogin 也不回报错误。
     }
-    _lastToken = '';
   }
 
   @override
@@ -167,6 +276,8 @@ class PluginGateway implements ProviderGateway {
 
   @override
   Future<void> logout() async {
+    // Invalidate every request already in flight before cancellation yields.
+    _credentialEpoch++;
     // 插件没有独立的 logout 路由（Qt 侧退出登录是 host->logout() 清凭据 + 清列表）。
     await cancelLogin();
     // 但**本地会话必须真的断**：插件的登录态就是 cookie 罐（`MUSIC_U` 等），
@@ -176,7 +287,11 @@ class PluginGateway implements ProviderGateway {
     // 冷启动读到的就是空罐。
     if (_cookies.isNotEmpty) {
       _cookies.clear();
-      onCookies?.call(const <String, String>{});
+      if (_active) onCookies?.call(const <String, String>{});
+    }
+    if (_secrets.isNotEmpty) {
+      _secrets.clear();
+      if (_active) onSecrets?.call(const <String, Object?>{});
     }
     _discoverInflight.clear();
   }
@@ -474,12 +589,7 @@ class PluginGateway implements ProviderGateway {
 
   /// 取「列表型」响应（`body.value` 直接是数组时）。
   Future<List<Object?>> _callList(String operation, List<Object?> args) async {
-    final PluginBridgeReply reply =
-        await bridge.request(providerId, operation, args, <String, String>{..._cookies});
-    _applyCookies(reply.cookies);
-    if (!reply.ok) {
-      throw ProviderRequestError(reply.error);
-    }
+    final PluginBridgeReply reply = await _request(operation, args);
     final Object? value = reply.value;
     return value is List ? value : const <Object?>[];
   }
@@ -577,6 +687,7 @@ class PluginGateway implements ProviderGateway {
   }
 }
 
+// [provider-request-error] ProviderRequestError
 /// 插件请求失败（`body.code != 200` 或传输错误）。
 class ProviderRequestError implements Exception {
   const ProviderRequestError(this.message);

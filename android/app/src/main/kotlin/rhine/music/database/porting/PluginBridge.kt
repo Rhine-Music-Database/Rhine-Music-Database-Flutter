@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import android.util.Log
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.File
@@ -254,28 +255,47 @@ object PluginBridge {
                                 ),
                             )
                         ).toString()
-                        out.write(envelope)
-                        out.write("\n")
-                        out.flush()
+                        // restart 可能并发写 start 帧：与它共用 out 的对象锁，避免交错出半行。
+                        synchronized(out) {
+                            out.write(envelope)
+                            out.write("\n")
+                            out.flush()
+                        }
                     }
                 }, "rhine-plugin-writer").apply { isDaemon = true }
                 writerThread.start()
+                val workerLine = ByteArrayOutputStream()
+                var outputSession = ""
                 while (true) {
                     val reply = reader.readLine() ?: break
                     if (reply.isBlank()) continue
                     val json = runCatching { JSONObject(reply) }.getOrNull() ?: continue
                     when (json.optString("type")) {
                         "output" -> {
-                            val text = runCatching {
-                                String(Base64.decode(json.optString("data"), Base64.NO_WRAP), Charsets.UTF_8)
-                            }.getOrNull() ?: ""
-                            for (line in text.lineSequence()) {
-                                if (line.isBlank()) continue
-                                val payload = runCatching { JSONObject(line) }.getOrNull() ?: continue
-                                if (payload.has("id")) {
+                            val frameSession = json.optString("session")
+                            if (frameSession != session) continue
+                            if (outputSession != frameSession) {
+                                workerLine.reset()
+                                outputSession = frameSession
+                            }
+                            val bytes = runCatching {
+                                Base64.decode(json.optString("data"), Base64.NO_WRAP)
+                            }.getOrNull() ?: continue
+                            // stdout chunks can split JSON lines and UTF-8 characters.
+                            var start = 0
+                            for (index in bytes.indices) {
+                                if (bytes[index] != '\n'.code.toByte()) continue
+                                workerLine.write(bytes, start, index - start)
+                                val payload = runCatching {
+                                    JSONObject(workerLine.toString(Charsets.UTF_8.name()))
+                                }.getOrNull()
+                                workerLine.reset()
+                                start = index + 1
+                                if (payload != null && payload.has("id")) {
                                     pending.remove(payload.optInt("id"))?.complete(payload)
                                 }
                             }
+                            workerLine.write(bytes, start, bytes.size - start)
                         }
                         "error" -> {
                             lastError = json.optString("detail").take(200)
@@ -310,17 +330,69 @@ object PluginBridge {
         ready.countDown()
     }
 
+    /**
+     * 插件目录变化后重开会话：向运行时重发一帧 `start`（`ios-runtime.cjs` 收到
+     * `start` 会 terminate 旧 worker，再按新 env 拉起新 worker），新 worker 在首个
+     * 请求时重扫插件目录。`worker.cjs` 的 registry 在进程内只构建一次，不重开
+     * 会话的话，安装/卸载/启停后请求会一直打到旧 registry（表现为「插件不可用」）。
+     * 运行中才需要重开；从未启动或正在启动时交给 [ensureStarted]。
+     */
+    fun restart(context: Context) {
+        val out = writer
+        if (out == null) {
+            if (!starting) {
+                ensureStarted(context)
+            }
+            return
+        }
+        val plugins = pluginRoot(context)
+        val disabled = readDisabledPlugins(plugins)
+        val newSession = UUID.randomUUID().toString()
+        // 与 writer 线程互斥：同一 BufferedWriter 的两次 write 绝不能交错出半行。
+        synchronized(out) {
+            session = newSession
+            out.write(JSONObject(
+                mapOf(
+                    "type" to "start",
+                    "session" to newSession,
+                    "script" to File(resourcesRoot(context), "MusicBridge/worker.cjs").absolutePath,
+                    "stderrLog" to true,
+                    "env" to mapOf(
+                        "RHINE_USER_PLUGINS" to plugins.absolutePath,
+                        "RHINE_DISABLED_PLUGINS" to disabled,
+                        "TMPDIR" to File(context.cacheDir, "rhine-node").apply { mkdirs() }.absolutePath,
+                    ),
+                )
+            ).toString())
+            out.write("\n")
+            out.flush()
+        }
+        // 旧会话的在途请求立刻失败，不逼用户等 60s 超时；新请求走新 worker。
+        pending.values.forEach { it.completeExceptionally(IllegalStateException("插件运行时已重载")) }
+        pending.clear()
+    }
+
     /** 发一条 `/native/<provider>/<operation>` 请求，返回 `body`（已校验 code）。 */
     fun request(
         context: Context,
         provider: String,
         operation: String,
         args: Any?,
-        cookies: Map<String, String>,
+        cookies: Map<String, Any?>,
+        environment: Map<String, String>,
+        responseSecretKeys: List<String>,
     ): Map<String, Any?> {
         val ready = ensureStarted(context)
         if (ready["running"] != true) {
             return mapOf("ok" to false, "error" to (lastError.ifEmpty { "插件运行时不可用" }))
+        }
+        val env = environment.mapValues { (_, value) ->
+            if (value.contains("\$dataDir")) {
+                val dataDir = File(context.filesDir, "plugin-data/$provider").apply { mkdirs() }
+                value.replace("\$dataDir", dataDir.absolutePath)
+            } else {
+                value
+            }
         }
         val id = sequence.getAndIncrement()
         val future = CompletableFuture<JSONObject>()
@@ -332,6 +404,7 @@ object PluginBridge {
                     "route" to "/native/$provider/$operation",
                     "params" to mapOf("args" to args),
                     "cookies" to cookies,
+                    "env" to env,
                 )
             ).toString()
         )
@@ -343,6 +416,11 @@ object PluginBridge {
         }
         val body = reply.optJSONObject("body") ?: JSONObject()
         val code = if (body.has("code")) body.optInt("code", 200) else 200
+        val credentials = mapOf(
+            "cookies" to jsonToPlain(reply.opt("cookies")),
+            "secrets" to responseSecretKeys.filter { it !in protocolFields && reply.has(it) }
+                .associateWith { jsonToPlain(reply.opt(it)) },
+        )
         if (code != 200) {
             val message = body.optString("message").ifEmpty { body.optString("errorKey") }
             return mapOf(
@@ -350,15 +428,16 @@ object PluginBridge {
                 "error" to message.ifEmpty { "插件返回 $code" },
                 "errorKey" to body.optString("errorKey"),
                 "code" to code,
-            )
+            ) + credentials
         }
         val value = body.opt("value")
         return mapOf(
             "ok" to true,
             "value" to jsonToPlain(value),
-            "cookies" to jsonToPlain(reply.opt("cookies")),
-        )
+        ) + credentials
     }
+
+    private val protocolFields = setOf("id", "body", "cookies", "_epoch", "_credentialKey", "_metadataCacheHit", "_pluginLoadFailure")
 
     private fun jsonToPlain(value: Any?): Any? = when (value) {
         null, JSONObject.NULL -> null

@@ -1,3 +1,4 @@
+// [file] search_modal.dart - 区块索引: [search-modal-width] [search-usable-width] [search-kind-command] [search-selection-state] [search-kind-run] [search-has-song-rows]
 // Rhine Qt -> Flutter parity, card  / 文件 -search_modal.
 //
 // This file is the search modal CHROME layer only: modal frame geometry, the
@@ -174,6 +175,7 @@ const String kSearchInputHintOnline = '搜索歌曲、歌手、专辑或歌单';
 
 // (c) Modal frame geometry - Qt/src/NativeHud.cpp:153-158
 
+// [search-modal-width] searchModalWidth
 /// Search modal width, exactly Qt NativeHud.cpp:154-156:
 /// min(stageWidth - 100, max(760, min(1000, stageWidth * 0.5 - 59))).
 ///
@@ -241,6 +243,7 @@ Rect searchListRect(double stageWidth) {
   );
 }
 
+// [search-usable-width] searchUsableWidth
 /// Qt usable = width - SearchInset * 2 (NativeHudSearch.cpp:54,133).
 double searchUsableWidth(double stageWidth) =>
     searchModalWidth(stageWidth) - 2 * kSearchToolbarInset;
@@ -298,6 +301,7 @@ sealed class SearchSelectionCommand {
   const SearchSelectionCommand();
 }
 
+// [search-kind-command] SearchKindCommand
 /// 分类 tab：`music:kind:<kinds 下标>`（NativeHudMusic.cpp:218-229）。
 final class SearchKindCommand extends SearchSelectionCommand {
   const SearchKindCommand(this.index);
@@ -371,6 +375,7 @@ SearchSelectionCommand? searchSelectionCommand(String action) {
   return null;
 }
 
+// [search-selection-state] SearchSelectionState
 /// HUD 层检索选中态（Qt NativeHudMusic 的 searchKind / groupBy / activeGroup /
 /// keyword / query / listOffset，以及 HUD 层的 m_searchGeneration）。
 class SearchSelectionState {
@@ -432,6 +437,7 @@ class SearchSelectionState {
       'offset: $listOffset, generation: $generation)';
 }
 
+// [search-kind-run] SearchKindRun
 /// 分类点击要立刻发起的检索（Qt `music.search(text, kind)`）。
 class SearchKindRun {
   const SearchKindRun({required this.kind, required this.text});
@@ -511,6 +517,7 @@ SearchSelectionChange searchApplySelection(
   }
 }
 
+// [search-has-song-rows] searchHasSongRows
 /// Qt 分组 tab 的出场条件（NativeHudSearch.cpp:85-88）：
 /// `std::any_of(lists[0].begin(), lists[0].end(), 行["kind"] == "song")`。
 ///
@@ -937,10 +944,12 @@ SearchModalLayout buildSearchFooterLayout({
   return SearchModalLayout(ops: List<SearchDrawOp>.unmodifiable(ops));
 }
 
-// (k) Query length limits - Qt/src/MusicLibrary.cpp:435-455
+// (k) Query length limits - Qt/src/MusicLibrary.cpp:879-885
 
-/// Qt provider == "qq" ? 60 : 100 (MusicLibrary.cpp:440).
-int searchQueryLimit(String provider) => provider == 'qq' ? 60 : 100;
+/// Qt MusicLibrary.cpp:881：搜索上限 = ProviderRegistry::maxQueryLength(provider)，
+/// 即 descriptor 的 `search.maxQueryLength`（缺省 100）。上限由各插件在 manifest
+/// 里声明（netease 100、qq 60、bodian 60），宿主层不做任何按平台 id 的固化。
+/// 码点计数与越界判定见 [searchQueryLength] / [searchQueryEmptyOrOverflow]。
 
 /// Qt query.trimmed().toUcs4().size() (MusicLibrary.cpp:441): trimmed Unicode
 /// code point count. Dart String.length is UTF-16 code units and MUST NOT be

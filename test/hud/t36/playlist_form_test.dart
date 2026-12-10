@@ -142,19 +142,18 @@ void main() {
       expect(PlaylistFormSpec.loginSubmitLabel, '登录 →');
       expect(PlaylistFormSpec.fieldAccessibleName, '歌单名称');
       expect(PlaylistFormSpec.submitAccessibleName, '提交表单');
-      // NativeHudModal.cpp:241/242/35/60
+      // NativeHudModal.cpp:241 / :497-499
       expect(PlaylistFormSpec.labelCreate, '歌单名称');
       expect(PlaylistFormSpec.labelRename, '新歌单名称');
-      expect(PlaylistFormSpec.hintPlain, '按 ENTER 提交');
-      expect(PlaylistFormSpec.hintQq, '1–20 字 / 按 ENTER 提交');
+      expect(PlaylistFormSpec.nameHint(100), '1–100 字 / 按 ENTER 提交');
+      expect(PlaylistFormSpec.nameHint(20), '1–20 字 / 按 ENTER 提交');
       expect(PlaylistFormSpec.panelTitle, 'PLAYLIST EDITOR');
       expect(PlaylistFormSpec.panelSubtitle, '编辑我的歌单');
       expect(PlaylistFormSpec.panelHeader, 'RHINE LAB / MUSIC DATABASE / MUSIC DIRECTORY');
-      // Overlay.qml:395 / MusicMutation.cpp:412
+      // Overlay.qml:395 / MusicMutation.cpp:472
       expect(PlaylistFormSpec.fieldMaxLength, 100);
       expect(PlaylistFormSpec.loginPhoneMaxLength, 11);
-      expect(PlaylistFormSpec.nameMaximumQq, 20);
-      expect(PlaylistFormSpec.nameMaximumDefault, 100);
+      expect(PlaylistFormSpec.nameMaximumFallback, 100);
       // MusicMutation.cpp:414：请输入 1–N 字歌单名称（U+2013）
       expect(PlaylistFormSpec.nameInvalidMessage(100), '请输入 1–100 字歌单名称');
       expect(PlaylistFormSpec.nameInvalidMessage(20), '请输入 1–20 字歌单名称');
@@ -173,39 +172,35 @@ void main() {
     });
   });
 
-  group('校验：MusicMutation.cpp:410-420', () {
+  group('校验：MusicMutation.cpp:469-478（上限来自 descriptor）', () {
     test('空名 / 纯空白 → 拒绝并回显 1–100 文案；trim 后为空', () {
       for (final String raw in <String>['', '   ', '\t\n ']) {
         final PlaylistFormValidation result =
-            PlaylistFormValidator.validateName(rawName: raw, provider: 'netease');
+            PlaylistFormValidator.validateName(rawName: raw, maximum: 100);
         expect(result.accepted, isFalse, reason: raw);
         expect(result.trimmedName, '');
         expect(result.message, PlaylistFormSpec.nameInvalidMessage(100));
       }
     });
 
-    test('trimmed 后 1 与 100 个码点通过，101 个拒绝（netease/其它平台）', () {
+    test('trimmed 后 1 与 100 个码点通过，101 个拒绝（descriptor 上限 100）', () {
       final String one = 'a';
       final String hundred = List<String>.filled(100, 'a').join();
       final String hundredOne = List<String>.filled(101, 'a').join();
-      expect(PlaylistFormValidator.validateName(rawName: '  $one  ', provider: 'netease').accepted,
-          isTrue);
-      expect(PlaylistFormValidator.validateName(rawName: hundred, provider: 'netease').accepted, isTrue);
+      expect(PlaylistFormValidator.validateName(rawName: '  $one  ', maximum: 100).accepted, isTrue);
+      expect(PlaylistFormValidator.validateName(rawName: hundred, maximum: 100).accepted, isTrue);
       final PlaylistFormValidation tooLong =
-          PlaylistFormValidator.validateName(rawName: hundredOne, provider: 'netease');
+          PlaylistFormValidator.validateName(rawName: hundredOne, maximum: 100);
       expect(tooLong.accepted, isFalse);
       expect(tooLong.message, '请输入 1–100 字歌单名称');
     });
 
-    test('qq 上限 20 码点：20 通过、21 拒绝并回显 1–20 文案', () {
-      expect(PlaylistFormValidator.maximumFor('qq'), 20);
-      expect(PlaylistFormValidator.maximumFor('netease'), 100);
-      expect(PlaylistFormValidator.maximumFor('siren'), 100);
+    test('上限随 descriptor 声明：20 上限时 20 通过、21 拒绝（如 qq 的 manifest）', () {
       final String twenty = List<String>.filled(20, '字').join();
       final String twentyOne = List<String>.filled(21, '字').join();
-      expect(PlaylistFormValidator.validateName(rawName: twenty, provider: 'qq').accepted, isTrue);
+      expect(PlaylistFormValidator.validateName(rawName: twenty, maximum: 20).accepted, isTrue);
       final PlaylistFormValidation tooLong =
-          PlaylistFormValidator.validateName(rawName: twentyOne, provider: 'qq');
+          PlaylistFormValidator.validateName(rawName: twentyOne, maximum: 20);
       expect(tooLong.accepted, isFalse);
       expect(tooLong.message, '请输入 1–20 字歌单名称');
     });
@@ -215,16 +210,16 @@ void main() {
       final String fifty = List<String>.filled(50, emoji).join();
       expect(fifty.length, 100); // UTF-16 码元
       expect(fifty.runes.length, 50); // 码点
-      expect(PlaylistFormValidator.validateName(rawName: fifty, provider: 'netease').accepted, isTrue);
-      // 51 个代理对 = 51 码点 > 20（qq）但 <= 100（其它）
+      expect(PlaylistFormValidator.validateName(rawName: fifty, maximum: 100).accepted, isTrue);
+      // 51 个代理对 = 51 码点：上限 20 拒绝、上限 100 通过
       final String fiftyOne = List<String>.filled(51, emoji).join();
-      expect(PlaylistFormValidator.validateName(rawName: fiftyOne, provider: 'netease').accepted, isTrue);
-      expect(PlaylistFormValidator.validateName(rawName: fiftyOne, provider: 'qq').accepted, isFalse);
+      expect(PlaylistFormValidator.validateName(rawName: fiftyOne, maximum: 100).accepted, isTrue);
+      expect(PlaylistFormValidator.validateName(rawName: fiftyOne, maximum: 20).accepted, isFalse);
     });
 
     test('校验结果带回 trimmedName（下游用 trimmed 值）', () {
       final PlaylistFormValidation result =
-          PlaylistFormValidator.validateName(rawName: '  我的歌单  ', provider: 'netease');
+          PlaylistFormValidator.validateName(rawName: '  我的歌单  ', maximum: 100);
       expect(result.accepted, isTrue);
       expect(result.trimmedName, '我的歌单');
       expect(result.message, '');
@@ -366,12 +361,22 @@ void main() {
       expect(view.fieldMaximumLength, 100);
       expect(view.nameMaximum, 100);
       expect(view.nameLabel, '歌单名称');
-      expect(view.nameHint, '按 ENTER 提交');
+      expect(view.nameHint, '1–100 字 / 按 ENTER 提交');
       expect(view.openable, isTrue);
     });
 
-    test('qq：hint 与上限随 provider 切换；rename 标签为「新歌单名称」', () {
-      const PlaylistFormView view = PlaylistFormView(formKind: PlaylistFormKind.rename, provider: 'qq');
+    test('上限缺省 100（descriptor 未声明时的 Qt 兜底，MusicMutation.cpp:472）', () {
+      const PlaylistFormView view = PlaylistFormView(formKind: PlaylistFormKind.create, provider: 'netease');
+      expect(view.playlistNameMaxLength, 100);
+      expect(view.nameMaximum, 100);
+    });
+
+    test('上限与提示随 descriptor 注入切换；rename 标签为「新歌单名称」', () {
+      const PlaylistFormView view = PlaylistFormView(
+        formKind: PlaylistFormKind.rename,
+        provider: 'qq',
+        playlistNameMaxLength: 20,
+      );
       expect(view.nameLabel, '新歌单名称');
       expect(view.nameHint, '1–20 字 / 按 ENTER 提交');
       expect(view.nameMaximum, 20);
@@ -411,7 +416,8 @@ void main() {
       expect(find.text(PlaylistFormSpec.panelSubtitle), findsOneWidget);
       expect(find.text(PlaylistFormSpec.backLabel), findsOneWidget);
       expect(find.text(PlaylistFormSpec.labelCreate), findsOneWidget);
-      expect(find.text(PlaylistFormSpec.hintPlain), findsOneWidget);
+      // 上限未注入时缺省 100（MusicMutation.cpp:472 的 Qt 兜底）。
+      expect(find.text(PlaylistFormSpec.nameHint(100)), findsOneWidget);
       expect(find.text(PlaylistFormSpec.submitLabel), findsOneWidget);
       // 状态行为空时不渲染
       expect(find.byKey(PlaylistFormKeys.status), findsNothing);

@@ -764,7 +764,7 @@ class LiteSectionHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final LitePalette palette = LitePalette.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 6),
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
       child: Row(
         children: <Widget>[
           Container(
@@ -780,21 +780,33 @@ class LiteSectionHeading extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          Text(
-            title,
-            style: TextStyle(
-              color: palette.ink,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+          // 标题与右侧 caption 都必须可收缩：紧凑屏（360 宽）下两者按固有宽度排
+          // 会横向溢出（实测 73px）。标题吃剩余宽度并省略，caption 封顶 160。
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: palette.ink,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-          const Spacer(),
-          Text(
-            caption,
-            style: TextStyle(
-              color: palette.muted,
-              fontSize: 7,
-              letterSpacing: .8,
+          const SizedBox(width: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 160),
+            child: Text(
+              caption,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: palette.muted,
+                fontSize: 7,
+                letterSpacing: .8,
+              ),
             ),
           ),
         ],
@@ -811,6 +823,10 @@ class LiteSettingRow extends StatelessWidget {
     this.onTap,
     this.icon = LiteGlyph.chevronRight,
     this.control,
+    this.last = false,
+    // 默认自带 20px 水平留白用于裸排在页面上；放进 LiteSurfaceCard 等已有
+    // 内边距的容器时传 EdgeInsets.symmetric(vertical: 8)，避免双重缩进。
+    this.padding = const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
     super.key,
   });
 
@@ -820,6 +836,8 @@ class LiteSettingRow extends StatelessWidget {
   final VoidCallback? onTap;
   final LiteGlyph icon;
   final Widget? control;
+  final bool last;
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
@@ -829,9 +847,13 @@ class LiteSettingRow extends StatelessWidget {
       child: Container(
         // [row] 内容距上下分割线的留白 = (minHeight-按钮)/2；10.5px 是 14px 的 3/4。
         constraints: const BoxConstraints(minHeight: 55),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        padding: padding,
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: palette.line, width: .7)),
+          border: Border(
+            bottom: last
+                ? BorderSide.none
+                : BorderSide(color: palette.line, width: .7),
+          ),
         ),
         child: Row(
           children: <Widget>[

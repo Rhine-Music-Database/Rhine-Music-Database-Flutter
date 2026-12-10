@@ -29,6 +29,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const toolchain = require('./android-toolchain.cjs');
+const { applyFlickPatches, restoreFlickPatches } = require('./flick-patches.cjs');
 
 const root = path.resolve(__dirname, '..');
 process.chdir(root);
@@ -464,7 +465,9 @@ if (flutterOnly) {
     }
 }
 
-// 5) Flutter 出包。release 的 R8/资源压缩规则由 android/app/proguard-rules.pro 与
+// 5) Flick 补丁：cargokit 在 Gradle 里编译 rust_builder 前先把 patches/flick/
+//    应用到子模块工作树（幂等；CI 与本地同一份补丁）。
+// 6) Flutter 出包。release 的 R8/资源压缩规则由 android/app/proguard-rules.pro 与
 //    android/app/src/main/res/raw/keep.xml 保活 Qt 的反射入口，CI 与本地完全一致。
 //    --split-per-abi + 单个 --target-platform：AGP 只切出 arm64-v8a 一片，不再出
 //    universal APK（isUniversalApk=false）。README/CI 拿到的永远是 ABI 明确的包。
@@ -473,93 +476,108 @@ if (flutterOnly) {
 //    FlutterPlugin.kt:659-676）。本项目只出 arm64 一片，不需要 ABI 区分码，
 //    显式关掉后 APK 的 versionCode 就是 pubspec.yaml 里写的 `+N`——否则
 //    `+79900` 会被写成 81900，和版本口径对不上。
-run(
-    flutter,
-    [
-        'build',
-        'apk',
-        modeFlag,
-        '--target',
-        'lib/android_entrypoints.dart',
-        '--split-per-abi',
-        '--target-platform',
-        'android-arm64',
-        '--android-project-arg',
-        `rhineJavacHome=${javacHome}`,
-        '--android-project-arg',
-        'force-version-code-ignoring-abi=true',
-        ...(flutterVerbose ? ['--verbose'] : []),
-    ],
-    { env: environment },
-);
+//
+//    子模块**不允许保持 dirty**：补丁改动只存在于 Gradle 编译期，出包结束
+//    （成功或失败）都在 finally 里还原——中断遗留的 dirty 也会被下次运行的
+//    finally 收拾（与 build-qt-android.cjs 的 Qt 补丁同一铁律）。所以从应用
+//    补丁到全部收尾校验都包在 try 里，任何一步失败都不会把补丁留在树上。
+try {
+    applyFlickPatches(root);
 
-// --split-per-abi 后产物按 ABI 命名（flutter_tools listApkPaths: app-<abi>-<buildType>.apk）。
-const apkDirectory = path.resolve('build/app/outputs/flutter-apk');
-const apk = path.join(apkDirectory, `app-arm64-v8a-${debug ? 'debug' : 'release'}.apk`);
-assertFile(apk, 'Flutter 构建结束但没有找到 arm64-v8a 分片 APK。');
+    run(
+        flutter,
+        [
+            'build',
+            'apk',
+            modeFlag,
+            '--target',
+            'lib/android_entrypoints.dart',
+            '--split-per-abi',
+            '--target-platform',
+            'android-arm64',
+            '--android-project-arg',
+            `rhineJavacHome=${javacHome}`,
+            '--android-project-arg',
+            'force-version-code-ignoring-abi=true',
+            ...(flutterVerbose ? ['--verbose'] : []),
+        ],
+        { env: environment },
+    );
 
-// 从产物本身确认"只有 arm64-v8a"：分 ABI 后 AGP 按 .so 目录切分片，依赖里混进别的 ABI
-// 就会多出分片。查目录有没有残留文件会误判历史产物，所以直接读 APK 的 native-code。
-// 找不到 aapt2 时只告警：这条是护栏，不该成为本地出包的硬依赖。
-function readBadging(file) {
-    const buildTools = path.join(sdk, 'build-tools');
-    if (!fs.existsSync(buildTools)) {
-        return null;
-    }
-    const candidates = fs
-        .readdirSync(buildTools)
-        .filter((version) => fs.existsSync(path.join(buildTools, version, 'aapt2')))
-        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    if (candidates.length === 0) {
-        return null;
-    }
-    const badging = spawnSync(path.join(buildTools, candidates.pop(), 'aapt2'), ['dump', 'badging', file], {
-        encoding: 'utf8',
-        maxBuffer: 8 << 20,
-    });
-    return badging.status === 0 ? badging.stdout || '' : null;
-}
+    // --split-per-abi 后产物按 ABI 命名（flutter_tools listApkPaths: app-<abi>-<buildType>.apk）。
+    const apkDirectory = path.resolve('build/app/outputs/flutter-apk');
+    const apk = path.join(apkDirectory, `app-arm64-v8a-${debug ? 'debug' : 'release'}.apk`);
+    assertFile(apk, 'Flutter 构建结束但没有找到 arm64-v8a 分片 APK。');
 
-function nativeCodeOf(badging) {
-    const line = /^native-code:(.*)$/m.exec(badging);
-    return line ? [...line[1].matchAll(/'([^']+)'/g)].map((match) => match[1]) : [];
-}
-
-function versionCodeOf(badging) {
-    const match = /versionCode='(\d+)'/.exec(badging);
-    return match ? Number(match[1]) : null;
-}
-
-const badging = readBadging(apk);
-const nativeCode = badging === null ? null : nativeCodeOf(badging);
-const versionCode = badging === null ? null : versionCodeOf(badging);
-if (badging === null) {
-    console.warn('  跳过 ABI / versionCode 校验：build-tools 里找不到可用的 aapt2。');
-} else {
-    if (nativeCode.length !== 1 || nativeCode[0] !== 'arm64-v8a') {
-        throw new Error(
-            `APK 的 native-code 不是单一 arm64-v8a：${nativeCode.join(', ') || '(空)'}——检查依赖或 staging 里的 .so ABI。`,
+    // 从产物本身确认"只有 arm64-v8a"：分 ABI 后 AGP 按 .so 目录切分片，依赖里混进别的 ABI
+    // 就会多出分片。查目录有没有残留文件会误判历史产物，所以直接读 APK 的 native-code。
+    // 找不到 aapt2 时只告警：这条是护栏，不该成为本地出包的硬依赖。
+    function readBadging(file) {
+        const buildTools = path.join(sdk, 'build-tools');
+        if (!fs.existsSync(buildTools)) {
+            return null;
+        }
+        const candidates = fs
+            .readdirSync(buildTools)
+            .filter((version) => fs.existsSync(path.join(buildTools, version, 'aapt2')))
+            .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+        if (candidates.length === 0) {
+            return null;
+        }
+        const badging = spawnSync(
+            path.join(buildTools, candidates.pop(), 'aapt2'),
+            ['dump', 'badging', file],
+            { encoding: 'utf8', maxBuffer: 8 << 20 },
         );
+        return badging.status === 0 ? badging.stdout || '' : null;
     }
-    // versionCode 必须**等于** pubspec 的 build number：分 ABI 时 Flutter 会再加
-    // `ABI 系数*1000`（arm64-v8a = +2000），本项目用 force-version-code-ignoring-abi
-    // 关掉了它。这条断言把"偏移又生效"挡在出包这一步，而不是等发版时才发现版本号对不上。
-    const pubspec = fs.readFileSync(path.resolve('pubspec.yaml'), 'utf8');
-    const buildNumberMatch = /^version:\s*[^\s+]+\+(\d+)\s*$/m.exec(pubspec);
-    const buildNumber = buildNumberMatch ? Number(buildNumberMatch[1]) : NaN;
-    if (!Number.isInteger(buildNumber)) {
-        throw new Error('pubspec.yaml 的 version 缺少 +<build number>，无法核对 APK 的 versionCode。');
-    }
-    if (versionCode !== buildNumber) {
-        throw new Error(
-            `APK 的 versionCode ${versionCode} ≠ pubspec.yaml 的 +${buildNumber}——ABI 偏移又生效了` +
-                '（Flutter 分片会给 versionCode 加 ABI 系数*1000，arm64-v8a 是 +2000）。' +
-                '检查 --android-project-arg force-version-code-ignoring-abi=true 是否还在。',
-        );
-    }
-    console.log(`  versionCode ${versionCode} = pubspec +${buildNumber}（ABI 偏移已关闭）`);
-}
 
-console.log(
-    `\nAPK: ${apk}${nativeCode ? ` (native-code ${nativeCode.join(', ')}${versionCode === null ? '' : `, versionCode ${versionCode}`})` : ''}`,
-);
+    function nativeCodeOf(badging) {
+        const line = /^native-code:(.*)$/m.exec(badging);
+        return line ? [...line[1].matchAll(/'([^']+)'/g)].map((match) => match[1]) : [];
+    }
+
+    function versionCodeOf(badging) {
+        const match = /versionCode='(\d+)'/.exec(badging);
+        return match ? Number(match[1]) : null;
+    }
+
+    const badging = readBadging(apk);
+    const nativeCode = badging === null ? null : nativeCodeOf(badging);
+    const versionCode = badging === null ? null : versionCodeOf(badging);
+    if (badging === null) {
+        console.warn('  跳过 ABI / versionCode 校验：build-tools 里找不到可用的 aapt2。');
+    } else {
+        if (nativeCode.length !== 1 || nativeCode[0] !== 'arm64-v8a') {
+            throw new Error(
+                `APK 的 native-code 不是单一 arm64-v8a：${nativeCode.join(', ') || '(空)'}——检查依赖或 staging 里的 .so ABI。`,
+            );
+        }
+        // versionCode 必须**等于** pubspec 的 build number：分 ABI 时 Flutter 会再加
+        // `ABI 系数*1000`（arm64-v8a = +2000），本项目用 force-version-code-ignoring-abi
+        // 关掉了它。这条断言把"偏移又生效"挡在出包这一步，而不是等发版时才发现版本号对不上。
+        const pubspec = fs.readFileSync(path.resolve('pubspec.yaml'), 'utf8');
+        const buildNumberMatch = /^version:\s*[^\s+]+\+(\d+)\s*$/m.exec(pubspec);
+        const buildNumber = buildNumberMatch ? Number(buildNumberMatch[1]) : NaN;
+        if (!Number.isInteger(buildNumber)) {
+            throw new Error('pubspec.yaml 的 version 缺少 +<build number>，无法核对 APK 的 versionCode。');
+        }
+        if (versionCode !== buildNumber) {
+            throw new Error(
+                `APK 的 versionCode ${versionCode} ≠ pubspec.yaml 的 +${buildNumber}——ABI 偏移又生效了` +
+                    '（Flutter 分片会给 versionCode 加 ABI 系数*1000，arm64-v8a 是 +2000）。' +
+                    '检查 --android-project-arg force-version-code-ignoring-abi=true 是否还在。',
+            );
+        }
+        console.log(`  versionCode ${versionCode} = pubspec +${buildNumber}（ABI 偏移已关闭）`);
+    }
+
+    console.log(
+        `\nAPK: ${apk}${nativeCode ? ` (native-code ${nativeCode.join(', ')}${versionCode === null ? '' : `, versionCode ${versionCode}`})` : ''}`,
+    );
+} finally {
+    const reverted = restoreFlickPatches(root);
+    if (reverted.length > 0) {
+        console.log(`Flick patches reverted: ${reverted.join(', ')}`);
+    }
+}

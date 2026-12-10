@@ -1,3 +1,4 @@
+// [file] detail_sort_modal.dart - 区块索引: [detail-sort-modal]
 // 详情页排序弹层（视觉与静态动作串）
 // 横屏 1:1 源：Qt/src/NativeHudModal.cpp
 //   :122-141 detail-sort 分支 | :124 translate | :125 hits 清空
@@ -14,6 +15,7 @@
 import 'package:rhine_music_database/hud/modals/modal_shell.dart';
 import 'package:rhine_music_database/hud/pages/chrome.dart';
 
+// [detail-sort-modal] DetailSortModal
 /// 详情页排序弹层，Qt modal id 为 'detail-sort'。
 ///
 /// 外壳提供：无遮罩、无标题区、面板底（dark 不带 calibratedWhite 标签）、

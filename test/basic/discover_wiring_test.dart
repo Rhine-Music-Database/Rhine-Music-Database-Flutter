@@ -188,4 +188,51 @@ void main() {
       isEmpty,
     );
   });
+
+  test('竖屏帧：远端 tab 失败时给 `discover:section-retry:<tab>`', () {
+    final BasicHudFrame frame = BasicHudFrame.build(
+      state: _libraryState(),
+      width: 393,
+      height: 852,
+      portrait: true,
+      ports: _realPorts(),
+      modal: 'discover',
+      discover: const BasicDiscoverSnapshot(
+        tabs: <PortraitDiscoverChip>[
+          PortraitDiscoverChip(label: '推荐歌单', action: '${basicDiscoverTabPrefix}playlists'),
+        ],
+        tab: 'playlists',
+        status: '读取失败，请稍后重试',
+      ),
+    );
+    expect(
+      _hits(frame),
+      contains('${portraitDiscoverSectionRetryPrefix}playlists'),
+    );
+    expect(_texts(frame).join('|'), contains('重试'));
+  });
+
+  test('竖屏帧：播放历史的空态不给重试（本地数据没有远端来源）', () {
+    final BasicHudFrame frame = BasicHudFrame.build(
+      state: _libraryState(),
+      width: 393,
+      height: 852,
+      portrait: true,
+      ports: _realPorts(),
+      modal: 'discover',
+      discover: const BasicDiscoverSnapshot(
+        tabs: <PortraitDiscoverChip>[
+          PortraitDiscoverChip(label: '播放历史', action: '${basicDiscoverTabPrefix}history'),
+        ],
+        tab: basicDiscoverHistoryTab,
+        status: '还没有播放记录',
+      ),
+    );
+    expect(
+      _hits(frame).where(
+        (String a) => a.startsWith(portraitDiscoverSectionRetryPrefix),
+      ),
+      isEmpty,
+    );
+  });
 }

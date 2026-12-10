@@ -1,3 +1,4 @@
+// [file] basic_models.dart - 区块索引: [siren-song] [siren-album] [siren-song-detail] [siren-exception] [basic-phase] [basic-clean-artist]
 /// 塞壬唱片基本版的冻结数据契约（Qt → Flutter 迁移）。
 ///
 /// 本文件是跨 lane 契约 v1 的唯一写者；改名必须先通知其他 lane。
@@ -22,6 +23,7 @@ const String sirenDefaultArtist = '塞壬唱片-MSR';
 /// 歌词文本长度上限（MusicBridge/client/siren.mjs:497-513 的 1000000 字符）。
 const int sirenMaxLyricLength = 1000000;
 
+// [siren-song] SirenSong
 /// 塞壬唱片曲库中的一首歌（siren.mjs songItem :189-216）。
 ///
 /// 曲库阶段 [sourceUrl]、[lyricUrl] 为空、[durationMs] 为 0：上游 /api/songs 不提供它们
@@ -148,6 +150,7 @@ class SirenSong {
   String toString() => 'SirenSong($id, $title)';
 }
 
+// [siren-album] SirenAlbum
 /// 塞壬唱片曲库中的一张专辑（siren.mjs albumItem :218-255）。
 class SirenAlbum {
   const SirenAlbum({
@@ -218,6 +221,7 @@ class SirenAlbum {
   String toString() => 'SirenAlbum($id, $name)';
 }
 
+// [siren-song-detail] SirenSongDetail
 /// /api/song/<id> 的即时详情（siren.mjs:282-296、:482-495、:497-513）。
 ///
 /// 只保留播放与歌词需要的两个带时效字段，外加标题；不做本地缓存——
@@ -389,6 +393,7 @@ class BasicDirectory {
   String toString() => 'BasicDirectory($id, $title, $index/${songs.length})';
 }
 
+// [siren-exception] SirenException
 /// 可显示的塞壬唱片错误（文案与 siren.mjs 的 Error 一致，不另起一套）。
 class SirenException implements Exception {
   const SirenException(this.message, [this.cause]);
@@ -489,6 +494,7 @@ class BasicLyricsDocument {
   }
 }
 
+// [basic-phase] BasicPhase
 /// 基础版的一级页面（Qt MusicSiren 的 archive/lanes 收窄成一个库页 + 详情 + 歌词）。
 enum BasicPhase { boot, library, detail, lyrics }
 
@@ -598,6 +604,7 @@ String basicLaneEmptyNotice(
   }
 }
 
+// [basic-clean-artist] basicCleanArtist
 /// 插件的 `artist` 串常带尾随分隔符或孤立顿号，统一整理成「A / B / C」再显示。
 String basicCleanArtist(String raw) {
   // 插件回来的串里常混零宽空格（U+200B）与不换行空格（U+00A0），`trim()` 不认，

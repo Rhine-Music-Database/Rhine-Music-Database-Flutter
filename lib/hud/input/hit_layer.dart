@@ -1,3 +1,4 @@
+// [file] hit_layer.dart - 区块索引: [stage-geometry] [touch-expansion]
 /// 命中层：Qt/qml/Overlay.qml（权威命中消费层）与 Qt/src/NativeHud.cpp:102-124 的 1:1 迁移。
 ///
 /// 不可变约束（逐条有 Qt 出处）：
@@ -42,6 +43,7 @@ import 'dart:ui' show Offset, Rect;
 import '../protocol/hud_hit.dart';
 import '../scale/hud_scale.dart';
 
+// [stage-geometry] StageGeometry
 /// 舞台几何：Qt/qml/Overlay.qml:22-23。
 ///
 /// 竖屏全链路只允许一个 scale。挂进 PortraitStage 的缩放子树后，
@@ -167,6 +169,7 @@ class StageGeometry {
       );
 }
 
+// [touch-expansion] TouchExpansion
 /// 触摸外扩：Qt/qml/Overlay.qml:38-43。
 class TouchExpansion {
   const TouchExpansion._();

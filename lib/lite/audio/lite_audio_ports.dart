@@ -1,3 +1,4 @@
+// [file] lite_audio_ports.dart - 区块索引: [lite-ir-file-selection] [lite-uac2-port]
 library;
 
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'lite_audio_models.dart';
 
 const String liteAudioChannelName = 'rhine.music.database/lite_audio';
 
+// [lite-ir-file-selection] LiteIrFileSelection
 class LiteIrFileSelection {
   const LiteIrFileSelection({required this.path, required this.name});
 
@@ -29,6 +31,24 @@ abstract interface class LiteAudioPort {
 
 abstract interface class LiteAudioOptionsPort {
   Future<void> applyOptions(LiteUac2Settings settings);
+}
+
+/// 播放引擎的实时流信息查询（当前音频链路真值，不是曲目元数据）。
+///
+/// 实现（Flick 引擎端口）直读运行中引擎的输出配置与解码器 codec 参数；
+/// 引擎未初始化/未起播时返回 null，调用方据此回落空串。
+abstract interface class LiteStreamInfoPort {
+  /// 引擎当前输出采样率（Hz）；不可用时为 null。
+  int? engineSampleRate();
+
+  /// 引擎当前输出声道数；不可用时为 null。
+  int? engineChannels();
+
+  /// 当前源的位深（bit，解码器 codec 参数真值）；未知（如 MP3 不上报）为 null。
+  int? engineBitDepth();
+
+  /// 当前源的平均码率（bps，解码器上报）；未知为 null。
+  int? engineBitrate();
 }
 
 class MethodChannelLiteAudio implements LiteAudioPort {
@@ -119,6 +139,7 @@ class MethodChannelLiteAudio implements LiteAudioPort {
   }
 }
 
+// [lite-uac2-port] LiteUac2Port
 abstract interface class LiteUac2Port {
   Future<List<LiteUac2Device>> devices();
 

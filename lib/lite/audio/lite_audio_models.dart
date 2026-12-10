@@ -1,7 +1,9 @@
+// [file] lite_audio_models.dart - 区块索引: [lite-audio-engine] [lite-tone-control] [lite-auto-eq-profile] [lite-equalizer-config] [lite-compressor-config] [lite-limiter-config]
 library;
 
 const Object _unset = Object();
 
+// [lite-audio-engine] LiteAudioEngine
 enum LiteAudioEngine { androidManaged, lowLatency, usbDac }
 
 class LiteEngineStatus {
@@ -72,6 +74,7 @@ class LiteDspStatus {
   }
 }
 
+// [lite-tone-control] LiteToneControl
 class LiteToneControl {
   const LiteToneControl({this.lowDb = 0, this.midDb = 0, this.highDb = 0});
 
@@ -153,6 +156,7 @@ class LiteParametricEqBand {
   int get hashCode => Object.hash(frequencyHz, gainDb, q, type);
 }
 
+// [lite-auto-eq-profile] LiteAutoEqProfile
 class LiteAutoEqProfile {
   const LiteAutoEqProfile({
     required this.id,
@@ -237,6 +241,7 @@ class LiteAutoEqProfile {
   );
 }
 
+// [lite-equalizer-config] LiteEqualizerConfig
 class LiteEqualizerConfig {
   const LiteEqualizerConfig({
     this.enabled = false,
@@ -295,6 +300,7 @@ class LiteEqualizerConfig {
   int get hashCode => Object.hash(enabled, preampDb, tone, autoEq);
 }
 
+// [lite-compressor-config] LiteCompressorConfig
 class LiteCompressorConfig {
   const LiteCompressorConfig({
     this.enabled = false,
@@ -382,6 +388,7 @@ class LiteCompressorConfig {
   );
 }
 
+// [lite-limiter-config] LiteLimiterConfig
 class LiteLimiterConfig {
   const LiteLimiterConfig({
     this.enabled = false,

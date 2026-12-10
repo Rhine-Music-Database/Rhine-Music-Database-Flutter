@@ -1,3 +1,4 @@
+// [file] settings_row.dart - 区块索引: [settings-row-kind] [settings-choice] [settings-row-metrics] [settings-row-placement] [settings-text-fit] [settings-draw-op]
 /// Qt 设置卡片「行」层的 Flutter 移植：几何、绘制指令、命中区、展开、编辑浮层与提交结果。
 ///
 /// 唯一权威源是 Qt Android 横屏实现（仓库根 = Rhine-Music-Database）：
@@ -38,6 +39,7 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' show Rect;
 
+// [settings-row-kind] SettingsRowKind
 /// SettingKind（Qt/src/SettingsSchema.h:39-48）逐值对应。
 /// Switch 与 Choice 共用 drawChoice（SettingsCard.cpp:206-212）。
 enum SettingsRowKind { switchRow, choice, stepper, slider, textInput, action, link, custom }
@@ -110,6 +112,7 @@ class SettingsPalette {
       );
 }
 
+// [settings-choice] SettingsChoice
 /// 一个下拉选项（RowModel::choices 的单项）。
 class SettingsChoice {
   /// choice.value：既用于和 row.value.canonical 比较，也拼进命中动作。
@@ -252,6 +255,7 @@ class SettingsRowSpec {
   }
 }
 
+// [settings-row-metrics] SettingsRowMetrics
 /// 几何常量与两个纯函数（Qt/src/SettingsCard.cpp:9-34）。
 ///
 /// 卡片级组装（layout()、表头、滚动）属于 settings_modal 原子；常量表放在这里，
@@ -338,6 +342,7 @@ class SettingsRowLayout {
       );
 }
 
+// [settings-row-placement] SettingsRowPlacement
 /// 一行布局 + 光标推进量（Qt/src/SettingsCard.cpp:281 的 cursor += RowStep + optionsHeight）。
 class SettingsRowPlacement {
   final SettingsRowLayout layout;
@@ -395,6 +400,7 @@ SettingsRowLayout placeProjectLink({
   );
 }
 
+// [settings-text-fit] SettingsTextFit
 /// 文本截断钩子，对应 Canvas::fit（Qt/src/SettingsCard.h:73）。
 ///
 /// 真实测量由注入的实现给出（见 lib/hud/text/text_fitter.dart）；本模块只负责
@@ -459,6 +465,7 @@ List<SettingsHitRegion> clipSettingsHits(List<SettingsHitRegion> regions, Rect a
   return clipped;
 }
 
+// [settings-draw-op] SettingsDrawOp
 /// 绘制指令记录。测试用它逐条比对 Qt 的绘制调用序列。
 abstract class SettingsDrawOp {
   const SettingsDrawOp();

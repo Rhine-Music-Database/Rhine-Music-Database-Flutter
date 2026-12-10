@@ -1,3 +1,4 @@
+// [file] viewer_state.dart - 区块索引: [viewer-transition] [animation-clock] [detail-fade-clock] [viewer-close-outcome]
 /// Viewer state machine: opening, closing, reset, clarity and the frosted
 /// surface, ported from the Qt 3D viewer overlay.
 ///
@@ -85,6 +86,7 @@ const double kDetailFadeSeconds = 0.5;
 /// Wall-clock milliseconds per second, so the divide reads like the C++.
 const double _msPerSecond = 1000.0;
 
+// [viewer-transition] ViewerTransition
 /// Transition the state machine reports in `viewerState["transition"]`
 /// (`NativeViewer.h:63`: `QString m_transition = "closed"`).
 enum ViewerTransition {
@@ -161,6 +163,7 @@ enum ViewerAction {
 
 // Frame clock.
 
+// [animation-clock] AnimationClock
 /// The scene's pseudo clock and Qt's per-frame delta rule.
 ///
 /// `NativeViewer::update` computes (`NativeViewer.cpp:225-226`):
@@ -219,6 +222,7 @@ final class AnimationClock {
 
 // Wall-clock detail fade.
 
+// [detail-fade-clock] DetailFadeClock
 /// The 500 ms wall-clock hand-over of the detail page fade.
 ///
 /// `NativeHud::draw` latches the wall clock when the frame reports the detail
@@ -291,6 +295,7 @@ final class DetailFadeClock {
 
 // Close outcome.
 
+// [viewer-close-outcome] ViewerCloseOutcome
 /// What the HUD must show once `close` finished fading.
 ///
 /// Qt has no such value: `NativeViewer::update` simply sets `m_open = false`

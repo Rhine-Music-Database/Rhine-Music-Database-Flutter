@@ -1,3 +1,4 @@
+// [file] platform_switcher.dart - 区块索引: [platform-switcher]
 /// 平台切换器：Qt `MusicLibrary::switchProvider` 的 Dart 侧投影。
 ///
 /// 真值来源（逐条对应，改行为先改这里并同步测试）：
@@ -23,6 +24,7 @@ import '../provider/provider_descriptor.dart';
 import '../provider/provider_registry.dart';
 import '../provider/provider_service.dart';
 
+// [platform-switcher] PlatformSwitcher
 /// 平台切换器。
 ///
 /// 一次 [choose] 的副作用顺序（照 Qt `switchProvider` 与 `setProviderVariant`）：

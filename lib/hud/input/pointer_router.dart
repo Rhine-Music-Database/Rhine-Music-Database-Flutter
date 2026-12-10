@@ -1,3 +1,4 @@
+// [file] pointer_router.dart - 区块索引: [pointer-phase] [pointer-ports] [pointer-router]
 /// 指针路由：Qt/qml/Overlay.qml 事件层与 Engine 的 pointer() 的 1:1 迁移。
 ///
 /// 坐标：PointerEvent.position / delta 是窗口局部逻辑坐标，内部经 toStage 换算成舞台坐标；
@@ -18,6 +19,7 @@ import '../protocol/hud_hit.dart';
 import 'hit_layer.dart';
 import 'wheel_router.dart';
 
+// [pointer-phase] PointerPhase
 /// 输入层可见的事件相位，字符串与 Qt 转发给场景的类型名一致。
 class PointerPhase {
   const PointerPhase._();
@@ -74,6 +76,7 @@ class PointerLayer {
   static const String inputLayer = 'inputLayer';
 }
 
+// [pointer-ports] PointerPorts
 /// 宿主端口：副作用全部注入，路由本身不碰 UI。
 abstract class PointerPorts {
   /// 触发命中动作（对应 QML 的 rhine.action(action)）。
@@ -145,6 +148,7 @@ class PointerOutcome {
   final String layer;
 }
 
+// [pointer-router] PointerRouter
 /// 指针路由器：只做判定与转发，任何副作用都走 [PointerPorts]。
 class PointerRouter {
   PointerRouter({

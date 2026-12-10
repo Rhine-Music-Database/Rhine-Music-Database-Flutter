@@ -1,3 +1,4 @@
+// [file] basic_settings.dart - 区块索引: [basic-setting-id] [basic-setting-allows-descriptor] [basic-settings-sections] [basic-settings-restart] [basic-settings-disc-rotation-command] [basic-settings-rejection-message]
 // 设置模型（typed，纯 Dart，无 UI / 无持久化 / 无副作用），源为 Qt 的 SettingsSchema
 // 与 NativeHudSettings。
 //
@@ -9,6 +10,7 @@ library;
 import '../hud/modals/settings_modal.dart';
 import '../hud/widgets/settings_row.dart';
 
+// [basic-setting-id] BasicSettingId
 /// ONLY14 的 14 个合同项，顺序 = Qt descriptor order 顺序
 /// （配色 / 初始化动画 / 手动显示 / 音质 / 详情页自动播放 / 点击播放单曲 / 右侧遮罩 /
 ///  图形后端 / 垂直同步 / 渲染分辨率 / 抗锯齿与超分 / 唱片旋转 / 当前版本 / 项目与开源参考）。
@@ -121,6 +123,7 @@ const List<String> basicSettingsRejectedActionPrefixes = <String>[
   'music:qr',
 ];
 
+// [basic-setting-allows-descriptor] basicSettingAllowsDescriptor
 /// descriptor id 是否在 ONLY14 之内。
 bool basicSettingAllowsDescriptor(String descriptorId) =>
     basicSettingsAllowedDescriptorIds.contains(descriptorId);
@@ -322,6 +325,7 @@ const SettingsSectionSpec basicProjectSection = SettingsSectionSpec(
   customHeight: 0,
 );
 
+// [basic-settings-sections] basicSettingsSections
 /// 面板四个区块（顺序即绘制顺序）。
 List<SettingsSectionSpec> basicSettingsSections() => const <SettingsSectionSpec>[
       basicPreferencesSection,
@@ -434,6 +438,7 @@ BasicSettingsPanelModel basicSettingsPanelModel({
 
 // 命中动作串 -> typed 命令
 
+// [basic-settings-restart] BasicSettingsRestart
 /// 写入后是否需要重启才生效（Qt 各行 restartHint 为“重启生效”）。
 enum BasicSettingsRestart { none, nextLaunch }
 
@@ -502,6 +507,7 @@ final class BasicSettingsWriteCommand extends BasicSettingsCommand {
   String toString() => 'BasicSettingsWriteCommand($descriptorId: $currentValue -> $value)';
 }
 
+// [basic-settings-disc-rotation-command] BasicSettingsDiscRotationCommand
 /// 唱片旋转切换。开启前必须先过风险确认（Qt NativeHudController.cpp:711-722
 /// 弹 disc-rotation-warning，NativeHudModal.cpp:203-209 两个按钮）。
 final class BasicSettingsDiscRotationCommand extends BasicSettingsCommand {
@@ -580,6 +586,7 @@ enum BasicSettingsRejection {
   missingProjectUrl,
 }
 
+// [basic-settings-rejection-message] basicSettingsRejectionMessage
 /// 拒绝文案（宿主可直接显示；绝不声称“已生效”）。
 String basicSettingsRejectionMessage(BasicSettingsRejection rejection) {
   switch (rejection) {

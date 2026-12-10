@@ -1,3 +1,4 @@
+// [file] lite_flick_runtime.dart - 区块索引: [lite-flick-runtime]
 library;
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../flick_bridge/api/audio_api.dart' as rust_audio;
 import '../../flick_bridge/frb_generated.dart';
 
+// [lite-flick-runtime] LiteFlickRuntime
 /// Loads the Rust/Oboe engine once for LiteMode.
 ///
 /// FullMode never imports this file, so its MediaPlayer path is untouched.

@@ -1,3 +1,4 @@
+// [file] siren_repository.dart - 区块索引: [siren-http-result]
 /// 塞壬唱片（monster-siren）真实网络仓库：唯一网络出口。
 ///
 /// 真值来源（只读）：
@@ -29,6 +30,7 @@ const String sirenOrigin = 'https://monster-siren.hypergryph.com';
 /// 上游要求的 User-Agent（MusicBridge/client/siren.mjs:90）。
 const String sirenUserAgent = 'RhineMusicDatabase/1.0';
 
+// [siren-http-result] SirenHttpResult
 /// 一次 HTTP 取回的原始结果；[get] 注入点用它承接网络层，便于测试只写不跑。
 class SirenHttpResult {
   const SirenHttpResult({required this.statusCode, required this.bytes});

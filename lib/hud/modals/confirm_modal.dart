@@ -1,3 +1,4 @@
+// [file] confirm_modal.dart - 区块索引: [confirm-modal-measure-text] [confirm-modal-frame]
 /// Flutter HUD port of the Qt landscape modal `confirm`.
 ///
 /// One-to-one port of `NativeHud::modalDraw`'s generic (full-modal) layer plus
@@ -24,6 +25,7 @@
 /// not implemented here: the confirm panel draws only fills and text.
 library;
 
+// [confirm-modal-measure-text] ConfirmModalMeasureText
 /// Signature of the injected text measurer.
 ///
 /// Mirrors Qt `Glyphs::width(text, size, weight, tracking)`
@@ -152,6 +154,7 @@ class ConfirmModalMotion {
       3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t;
 }
 
+// [confirm-modal-frame] ConfirmModalFrame
 /// Flattened draw result of one confirm-modal frame.
 ///
 /// [commands] use the Qt `op()` shapes and [hits] use the six-field hit order

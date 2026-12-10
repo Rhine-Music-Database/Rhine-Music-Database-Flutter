@@ -1,3 +1,4 @@
+// [file] song_detail.dart - 区块索引: [song-detail-rect] [song-detail-player-state] [song-detail-glyphs-port] [song-detail-pad] [song-detail-body]
 /// Qt 歌曲详情页（stage 单位）的纯数据构建器。
 ///
 /// 真值来源（逐字移植，行号对应 Qt/src）：
@@ -27,6 +28,7 @@ library;
 // 本文件只依赖 dart:math（min/max），不引入任何 Flutter 依赖。
 import 'dart:math' as math;
 
+// [song-detail-rect] SongDetailRect
 /// 舞台矩形（Qt stage 单位，1920 基准宽）。
 class SongDetailRect {
   const SongDetailRect(this.x, this.y, this.width, this.height);
@@ -128,6 +130,7 @@ class SongDetailItem {
   String get identity => '$provider:$id';
 }
 
+// [song-detail-player-state] SongDetailPlayerState
 /// Qt music.player 中被本页读取的字段（NativeHudDetail.cpp:103-117）。
 class SongDetailPlayerState {
   const SongDetailPlayerState({
@@ -164,6 +167,9 @@ class SongDetailState {
     this.uid = '',
     this.providerName = '',
     this.isSiren = false,
+    this.officialEntry = '',
+    this.subscriptionStatusSupported = false,
+    this.previewAvailable = false,
     this.canMutateLike = false,
     this.commentsAvailable = false,
     this.likedInIds = false,
@@ -217,6 +223,17 @@ class SongDetailState {
   /// Qt music.isSiren()。
   final bool isSiren;
 
+  /// descriptor 的 `strings.officialEntry`（Qt NativeHudDetail.cpp:288-290 的
+  /// `registry.text(provider, "officialEntry")`），未声明为空串。
+  final String officialEntry;
+
+  /// descriptor 的 `operations.subscriptionStatus`（Qt NativeHudDetail.cpp:223 的
+  /// `supportsOperation("subscriptionStatus")`，仅已登录时参与判定）。
+  final bool subscriptionStatusSupported;
+
+  /// descriptor 的 `capabilities.preview`（Qt NativeHudDetail.cpp:292）。
+  final bool previewAvailable;
+
   /// Qt music.canMutate("/like")。
   final bool canMutateLike;
 
@@ -231,10 +248,10 @@ class SongDetailState {
   /// MusicData::indexOfId(music.lists[1], id) >= 0（NativeHudDetail.cpp:121）。
   final bool likedInList;
 
-  /// QQ 分支的订阅态：music.subscriptionStates.value(item.key, "unknown") 的宿主解析结果；
+  /// 平台订阅态：music.subscriptionStates.value(item.key, "unknown") 的宿主解析
+  /// 结果（仅声明了 operations.subscriptionStatus 的平台参与判定）；
   /// null 等价于 Qt 的缺省 "unknown"（NativeHudDetail.cpp:123-129）。
   final String? likeSubscriptionState;
-
   /// Qt m_songQueueFeedbackKey（NativeHudDetail.cpp:134-137）。
   final String? queueFeedbackKey;
 
@@ -256,6 +273,7 @@ class SongDetailState {
   final String localQuality;
 }
 
+// [song-detail-glyphs-port] SongDetailGlyphsPort
 /// 字形度量端口（Qt Glyphs，Glyphs.h:25-28）。
 abstract class SongDetailGlyphsPort {
   /// Qt Glyphs::width(text, size, weight, tracking = 0)。
@@ -350,6 +368,7 @@ List<Object?> _cardInverse(bool dark) =>
 /// Qt SongDetailCard 的 Amber（SongDetailCard.cpp:5）。
 const List<Object?> songDetailAmber = <Object?>[0.835, 0.639, 0.282, 1];
 
+// [song-detail-pad] songDetailPad
 /// Qt MusicData::pad(value, width = 2)（MusicData.cpp:148-150）。
 String songDetailPad(int value, [int width = 2]) =>
     value.toString().padLeft(width, '0');
@@ -726,6 +745,7 @@ void _paintCard(_Painter p, _CardModel model) {
   }
 }
 
+// [song-detail-body] songDetailBody
 /// Qt NativeHud::body()（NativeHudDetail.cpp:8-43）。
 /// 注意：本页只在 !albumTracks 分支调用它，且此时 kind 必为 "song"；仍按 Qt 原样保留全部分支。
 String songDetailBody(SongDetailState state) {
@@ -889,7 +909,10 @@ SongDetailDrawing renderSongDetail(
     bool liked = state.likedInIds || state.likedInList;
     // 不再带 ♥/♡ 字面：MiSans 缺这两个码点，回退字体画成向下的三角。
     String label = liked ? '已喜欢' : '喜欢';
-    if (state.provider == 'qq') {
+    // Qt NativeHudDetail.cpp:223-232：订阅态修正只对声明了 subscriptionStatus
+    // 操作且已登录的平台生效（manifest 的 operations.subscriptionStatus），
+    // 与平台 id 无关。
+    if (state.uid.isNotEmpty && state.subscriptionStatusSupported) {
       final String subscription = state.likeSubscriptionState ?? 'unknown';
       liked = subscription == 'subscribed';
       label = liked ? '已喜欢' : '喜欢';
@@ -1057,8 +1080,10 @@ SongDetailDrawing renderSongDetail(
   // NativeHudDetail.cpp:203-214：底部分隔线与三格状态按钮。
   p.rule(x, 898, usable, 0.18);
   if (state.officialPlayback && !state.local) {
+    // Qt NativeHudDetail.cpp:288-290：文案取 descriptor 的 strings.officialEntry，
+    // 未声明时回退 "<providerName> ↗"。
     p.button(
-      state.provider != 'netease' ? '${state.providerName} ↗' : '官方客户端 ↗',
+      state.officialEntry.isEmpty ? '${state.providerName} ↗' : state.officialEntry,
       x,
       910,
       buttonWidth,
@@ -1067,7 +1092,9 @@ SongDetailDrawing renderSongDetail(
       13,
     );
   }
-  if (state.provider == 'qq') {
+  // Qt NativeHudDetail.cpp:292-293：capability(provider, "preview", false)，
+  // manifest 的 capabilities.preview（qq 与 bodian 都声明了 true）。
+  if (state.previewAvailable) {
     p.button(
       '试听片段',
       x + buttonWidth + gap,

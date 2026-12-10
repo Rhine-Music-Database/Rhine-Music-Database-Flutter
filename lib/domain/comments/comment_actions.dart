@@ -1,3 +1,4 @@
+// [file] comment_actions.dart - 区块索引: [comment-action-kind] [is-comment-action] [apply-comment-action]
 // 评论命中动作表：把 `comments:*` 的命中串映射成控制器调用。
 //
 // 真值来自 Qt/src/NativeHudController.cpp:714-746（逐条对应，连 `mid(n)` 的前缀
@@ -29,6 +30,7 @@ const String commentActionPrefix = 'comments:';
 /// `comments:sort:` 之后的部分。
 const String commentSortActionPrefix = 'comments:sort:';
 
+// [comment-action-kind] CommentActionKind
 /// 一条 `comments:*` 动作解析出来的种类。
 enum CommentActionKind {
   /// 关闭评论面板（宿主负责收模态）。
@@ -87,6 +89,7 @@ enum CommentActionResult {
   closed,
 }
 
+// [is-comment-action] isCommentAction
 /// 是否是评论面板的命中动作（含无法解析的那些，宿主据此吞掉而不是当未知动作）。
 bool isCommentAction(String action) => action.startsWith(commentActionPrefix);
 
@@ -148,6 +151,7 @@ ProviderCommentSort commentSortFromValue(String value) {
   return ProviderCommentSort.hot;
 }
 
+// [apply-comment-action] applyCommentAction
 /// 对控制器执行一条已解析的动作。
 Future<CommentActionResult> applyCommentAction(
   CommentActionRequest request,

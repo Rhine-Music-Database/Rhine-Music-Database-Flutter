@@ -23,7 +23,6 @@ import '../../plugin/plugin_models.dart';
 import '../../platform/capability_matrix.dart';
 import '../../provider/platform_switcher.dart';
 import '../../provider/plugin_bridge.dart';
-import '../../provider/plugin_cookies.dart';
 import '../../provider/plugin_gateway.dart';
 import '../../provider/provider_assets.dart';
 import '../../provider/provider_descriptor.dart';
@@ -73,7 +72,8 @@ class _LiteAppState extends State<LiteApp> {
   LiteFlightSource? Function(SirenSong)? _captureFlightFromBar;
 
   final BasicSettingsPort _port = SharedPreferencesBasicSettingsPort();
-  late final PluginManager _plugins = widget.pluginManager ?? PluginManager();
+  late final PluginManager _plugins =
+      widget.pluginManager ?? PluginManager(reloadRuntime: _bridge.restart);
   final PluginBridgeClient _bridge = PluginBridgeClient();
   late final LiteFlickDspPort _flickDsp = LiteFlickDspPort();
   late final LiteFlickAudioPort _audio = LiteFlickAudioPort(
@@ -123,7 +123,7 @@ class _LiteAppState extends State<LiteApp> {
     const MvState(),
   );
   String _accountId = '';
-  bool _restoring = false;
+  bool get _restoring => _login?.restoring ?? false;
   bool _dark = false;
   bool _ready = false;
   bool _closing = false;
@@ -260,16 +260,16 @@ class _LiteAppState extends State<LiteApp> {
     );
   }
 
-  ProviderGateway _createGateway(ProviderDescriptor descriptor) {
+  ProviderGateway _createGateway(ProviderDescriptor descriptor, {String? variant}) {
     if (!descriptor.userInstalled) {
       return UnavailableProviderGateway(descriptor, reason: '当前来源不支持该功能');
     }
-    final String key = 'plugin-cookies-${descriptor.id}';
-    return PluginGateway(
+    return PluginGateway.withPreferences(
       descriptor: descriptor,
       bridge: _bridge,
-      cookies: decodePluginCookies(_preferences.read(key)),
-      onCookies: (values) => _preferences.write(key, jsonEncode(values)),
+      read: _preferences.read,
+      write: _preferences.write,
+      variant: variant,
     );
   }
 
@@ -281,6 +281,9 @@ class _LiteAppState extends State<LiteApp> {
       });
     }
     _closeLogin();
+    if (_service case final ProviderService previous) {
+      if (previous.gateway case final PluginGateway gateway) gateway.deactivate();
+    }
     _mv?.close();
     _comments?.close();
     _service = service;
@@ -298,7 +301,7 @@ class _LiteAppState extends State<LiteApp> {
     _controller.attachRemoteSearch(
       descriptor?.userInstalled == true ? service.gateway : null,
       providerId: descriptor?.id ?? '',
-      providerName: descriptor?.name ?? '',
+      providerName: descriptor?.nameForVariant(_variantFor(service)) ?? '',
       columns: descriptor?.columns ?? basicSirenColumns,
       quality:
           descriptor?.qualityOptions.any(
@@ -335,24 +338,9 @@ class _LiteAppState extends State<LiteApp> {
       final LoginController login = LoginController(preferences: _preferences);
       _login = login;
       login.addListener(_loginChanged);
-      _restoring = true;
-      unawaited(_restoreAccount(login, descriptor!, service.gateway));
+      unawaited(login.open(descriptor!, service.gateway, variant: _variantFor(service)));
     }
     if (mounted) setState(() {});
-  }
-
-  Future<void> _restoreAccount(
-    LoginController login,
-    ProviderDescriptor descriptor,
-    ProviderGateway gateway,
-  ) async {
-    try {
-      await login.open(descriptor, gateway);
-    } finally {
-      if (mounted && identical(login, _login)) {
-        setState(() => _restoring = false);
-      }
-    }
   }
 
   void _loginChanged() {
@@ -437,8 +425,13 @@ class _LiteAppState extends State<LiteApp> {
     _login?.close();
     _login = null;
     _accountId = '';
-    _restoring = false;
   }
+
+  String _variantFor(ProviderService? service) =>
+      switch (service?.gateway) {
+        PluginGateway(:final variant) => variant,
+        _ => '',
+      };
 
   Future<void> _chooseProvider(BuildContext context) async {
     final ProviderService? service = _service;
@@ -467,20 +460,54 @@ class _LiteAppState extends State<LiteApp> {
         LiteDialogAction<String>('取消', ''),
       ],
     );
-    if (!mounted ||
-        !identical(service, _service) ||
-        target == null ||
-        target.isEmpty ||
-        target == service.currentId) {
-      return;
+    if (!context.mounted || !identical(service, _service) || target == null) return;
+    final ProviderDescriptor? provider = service.registry.descriptor(target);
+    if (provider == null) return;
+    String variant = '';
+    if (provider.variants.isNotEmpty) {
+      final String preferred = target == service.currentId
+          ? _variantFor(service)
+          : provider.resolveVariant(_preferences.read(provider.variantPreferenceKey));
+      final String? selected = await showLiteDialog<String>(
+        context: context,
+        title: provider.name,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final option in provider.variants)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: LiteChoiceBox(
+                  label: '${option['label'] ?? option['id']}',
+                  selected: option['id'] == preferred,
+                  onTap: () => Navigator.pop(context, option['id']),
+                ),
+              ),
+          ],
+        ),
+        actions: const [LiteDialogAction<String>('取消', '')],
+      );
+      if (!mounted || !identical(service, _service) || selected == null || selected.isEmpty) return;
+      variant = selected;
     }
+    if (target == service.currentId && variant == _variantFor(service)) return;
     await _controller.pause();
-    if (!mounted || !identical(service, _service) || !service.select(target)) {
-      return;
+    if (!mounted || !identical(service, _service)) return;
+    if (provider.variantPreferenceKey.isNotEmpty && variant.isNotEmpty) {
+      _preferences.write(provider.variantPreferenceKey, variant);
     }
+    final ProviderService next = ProviderService(
+      registry: service.registry,
+      initialProvider: target,
+      gatewayFactory: (descriptor) => _createGateway(
+        descriptor,
+        variant: descriptor.id == target ? variant : null,
+      ),
+    );
     _controller.clearUpcoming();
     _preferences.write(PlatformSwitcher.providerPreferenceKey, target);
-    _installProvider(service, reset: true);
+    _installProvider(next, reset: true);
   }
 
   // [row] 点歌曲行直接起播；点到的就是当前这首时改为进详情页，不打断播放。
@@ -524,6 +551,7 @@ class _LiteAppState extends State<LiteApp> {
         child: LiteSongPage(
           controller: _controller,
           song: song,
+          audioLink: _audioLink,
           onOpenQueue: _openQueue,
           onOpenComments: _openComments,
           onOpenAudioSettings: _openAudioSettings,
@@ -557,6 +585,7 @@ class _LiteAppState extends State<LiteApp> {
       controller: _controller,
       song: initial,
       followPlaying: true,
+      audioLink: _audioLink,
       flightKeys: keys,
       onOpenQueue: _openQueue,
       onOpenComments: _openComments,
@@ -892,6 +921,7 @@ class _LiteAppState extends State<LiteApp> {
             descriptor: descriptor,
             login: _login,
             accountRestoring: _restoring,
+            variant: _variantFor(service),
             onChooseProvider: () => _chooseProvider(context),
             onAccount: () => _navigation.openDetail(
               LitePullToRefresh(
@@ -900,7 +930,7 @@ class _LiteAppState extends State<LiteApp> {
                 child: LiteAccountPage(
                   descriptor: descriptor,
                   login: _login,
-                  restoring: _restoring,
+                  variant: _variantFor(service),
                   onLogout: _logout,
                 ),
               ),

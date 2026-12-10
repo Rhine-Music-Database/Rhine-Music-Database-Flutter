@@ -1,3 +1,4 @@
+// [file] scene_math.dart - 区块索引: [clamp01] [spring] [mat4] [frustum] [scene-cell] [visible-cells]
 /// Faithful Dart port of the Qt scene math used by the 3D wall and the 3D
 /// viewer.
 ///
@@ -84,6 +85,7 @@ const int kLaneRowOrigin = 12;
 
 // Scalar helpers — SceneMotion.cpp:9-14, 42-49.
 
+// [clamp01] clamp01
 /// `clamp(v, 0, 1)` — SceneMotion.cpp:9-11.
 double clamp01(double value) => value < 0 ? 0 : (value > 1 ? 1 : value);
 
@@ -166,6 +168,7 @@ double trackCurve(List<CurveKey> keys, double time, {bool stationaryEnds = false
       (cube - square) * span * tangent(lower + 1);
 }
 
+// [spring] Spring
 /// Critically damped spring — SceneMotion.h:27-32, SceneMotion.cpp:113-119.
 class Spring {
   Spring([this.value = 0, this.velocity = 0]);
@@ -229,6 +232,7 @@ class Vec3 {
   String toString() => 'Vec3($x, $y, $z)';
 }
 
+// [mat4] Mat4
 /// Qt `SceneMath::Matrix` — 16 doubles in column-major order.
 class Mat4 {
   Mat4([List<double>? values]) : values = Float64List.fromList(values ?? _identityOrder);
@@ -427,6 +431,7 @@ class Mat4 {
   String toString() => 'Mat4(${values.toList()})';
 }
 
+// [frustum] Frustum
 /// Qt `SceneMath::Frustum` — six normalized planes in
 /// left, right, bottom, top, near, far order.
 class Frustum {
@@ -482,6 +487,7 @@ class Frustum {
 
 // Wall geometry — NativeScene.cpp:63-78, NativeSceneCamera.cpp:109-171.
 
+// [scene-cell] SceneCell
 /// A lane/row address on the 3D wall — Qt `SceneMath::Cell` / NativeScene::Cell.
 class SceneCell {
   const SceneCell(this.lane, this.row);
@@ -560,6 +566,7 @@ CellIndexRange cellIndexRange({
       maxRow: ((maximum.z + 0.6 - trackZ) / kRowPitch + kRowCentre).ceil() + 2,
     );
 
+// [visible-cells] visibleCells
 /// NativeSceneCamera.cpp:113-173 — the culled cell list.
 ///
 /// `projection` must already be the cull projection (see [cullProjection]) and

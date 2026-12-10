@@ -1,3 +1,4 @@
+// [file] portrait_layout.dart - 区块索引: [portrait-unit] [portrait-nav] [portrait-player] [paint-portrait-footer]
 /// 竖屏（compact）主页：`Qt/src/ResponsiveHudPages.cpp:46-172` 的 archive 页，
 /// 加上 `Qt/src/ResponsiveHudLayout.cpp:329-420` 的迷你播放条与底部导航。
 ///
@@ -16,6 +17,7 @@ import 'portrait_canvas.dart';
 /// 393 网格：设计稿宽（Qt `ResponsiveHudLayout` 的 393）。
 const double portraitDesignWidth = 393;
 
+// [portrait-unit] portraitUnit
 /// 舞台像素 / 网格。
 ///
 /// Qt 原文是 `m_unit = stageWidth / 393`（393 网格铺满舞台宽），屏幕一宽
@@ -87,6 +89,7 @@ double portraitGestureInsetOf({
   return (safeBottomLogical / pxPerGrid).clamp(0.0, portraitGestureInset);
 }
 
+// [portrait-nav] PortraitNav
 /// 底栏四项。
 enum PortraitNav { archive, discover, search, settings }
 
@@ -171,6 +174,7 @@ class PortraitArchive {
   }
 }
 
+// [portrait-player] PortraitPlayer
 /// 播放条输入（只认真实在播的曲目）。
 class PortraitPlayer {
   const PortraitPlayer({
@@ -250,6 +254,7 @@ PortraitFrame paintPortraitHome(
   );
 }
 
+// [paint-portrait-footer] paintPortraitFooter
 /// 画播放条 + 底栏（贴在 `h - portraitFooterHeight`），并把 `contentBottom` 收到它们上方。
 /// 目录内页没有页脚，由这个入口补画。
 void paintPortraitFooter(

@@ -1,3 +1,4 @@
+// [file] discover_card.dart - 区块索引: [discover-choice] [discover-layout] [discover-card]
 ///  —— 「发现音乐」卡片（DiscoverMusicCard）的 1:1 Dart 移植。
 ///
 /// 唯一真值源：Qt Android 横屏实现（行号即证据，勿凭记忆改数）：
@@ -107,6 +108,7 @@ const double discoverArchiveTop = 526;
 /// 旋转角（Qt/src/DiscoverMusicCard.cpp:227 字面量 0.0872664626，即 5°）。
 const double discoverFramedRotation = 0.0872664626;
 
+// [discover-choice] DiscoverChoice
 /// 一个标签页/工具/分类选项（Qt/src/DiscoverMusicCard.h:10-15）。
 ///
 /// 字段可变，与 C++ 聚合类型一致：装配方可以先建对象再补字段。
@@ -215,6 +217,7 @@ class DiscoverModel {
   String toString() => 'DiscoverModel($bounds, dark=$dark, tab=$tab, loadedCount=$loadedCount, scroll=$scroll, categoryPicker=$categoryPicker)';
 }
 
+// [discover-layout] DiscoverLayout
 /// 档案网格几何（Qt/src/DiscoverMusicCard.h:54-59）。
 class DiscoverLayout {
   const DiscoverLayout({
@@ -275,6 +278,7 @@ abstract class DiscoverCanvas {
   void command(List<Object?> command);
 }
 
+// [discover-card] DiscoverCard
 /// 发现卡片：纯静态几何 + 一次绘制（Qt/src/DiscoverMusicCard.h:60-63）。
 class DiscoverCard {
   const DiscoverCard._();

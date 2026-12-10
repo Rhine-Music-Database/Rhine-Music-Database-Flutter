@@ -1,3 +1,4 @@
+// [file] basic_media_session.dart - 区块索引: [basic-media-identity]
 /// Basic 播放面板与系统媒体控件（通知 / 锁屏 / 蓝牙按键）之间的最小适配器。
 ///
 /// 这一层只做两件事：
@@ -21,6 +22,7 @@ import 'package:flutter/foundation.dart';
 import '../platform/media_session.dart';
 import 'platform_playback.dart';
 
+// [basic-media-identity] BasicMediaIdentity
 /// 在播身份：来自 BasicViewState.playingTrack（真实在播曲目），不是 UI 选中行。
 ///
 /// [coverFilePath] 必须是 MediaSessionHost 能用 BitmapFactory.decodeFile 读到的

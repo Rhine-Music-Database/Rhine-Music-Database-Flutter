@@ -1,6 +1,8 @@
+// [file] gallery.dart - 区块索引: [gallery-port]
 // [file] gallery.dart - 相册写入端口：详情页长按封面保存到系统相册。
 import 'package:flutter/services.dart';
 
+// [gallery-port] GalleryPort
 /// 把图片字节写进媒体库的通用标准目录（Android：Pictures/RHINE Music），
 /// 系统相册应用立即可见。
 ///

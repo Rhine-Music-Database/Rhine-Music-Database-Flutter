@@ -1,9 +1,11 @@
+// [file] mode_settings_controller.dart - 区块索引: [mode-label]
 import 'package:flutter/foundation.dart';
 
 import 'mode_store.dart';
 
 const String modeRestartHint = '请完全退出应用，再从桌面图标启动以应用变更。';
 
+// [mode-label] modeLabel
 String modeLabel(RhineMode mode) => switch (mode) {
   RhineMode.full => '驻派模式',
   RhineMode.lite => '行动模式',

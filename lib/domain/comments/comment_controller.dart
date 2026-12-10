@@ -1,3 +1,4 @@
+// [file] comment_controller.dart - 区块索引: [comment-phase] [comment-state] [comment-controller]
 /// 评论控制器：把 [ProviderGateway] 的评论/回复调用收敛成一份可观察状态。
 ///
 /// 契约来源（不写行号，源文件仍在追加片段）：
@@ -11,6 +12,7 @@ library;
 
 import '../../provider/provider_gateway.dart';
 
+// [comment-phase] CommentPhase
 /// 评论区的阶段。
 enum CommentPhase {
   /// 未开始（或已 [CommentController.close]）。
@@ -78,6 +80,7 @@ class CommentRepliesState {
   }
 }
 
+// [comment-state] CommentState
 /// 评论区的完整快照（不可变）。
 class CommentState {
   const CommentState({
@@ -145,6 +148,7 @@ class CommentState {
   }
 }
 
+// [comment-controller] CommentController
 /// 评论控制器。
 ///
 /// 只保存 `trackId`/`trackLabel` 用来在 [setSort] / [refresh] 时重放首屏请求；

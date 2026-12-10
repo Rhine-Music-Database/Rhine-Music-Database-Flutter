@@ -1,3 +1,4 @@
+// [file] scene_motion.dart - 区块索引: [smooth] [curve-key] [extraction] [cell]
 /// Pure motion math shared by the archive wall, ported from the Qt client.
 ///
 /// Source of truth (fixed; `git hash-object` of each file is identical at
@@ -49,6 +50,7 @@ const double kReturnAngleRateReduced = 35;
 /// Clamps [value] to `[0, 1]` (`std::clamp`, SceneMotion.cpp:9-11).
 double _clamp01(double value) => value < 0 ? 0 : (value > 1 ? 1 : value);
 
+// [smooth] smooth
 /// Quintic smootherstep used as the Qt soft step (SceneMotion.cpp:42-45).
 ///
 /// `v * v * v * (10 + v * (-15 + 6 * v))` on the clamped input.
@@ -110,6 +112,7 @@ double settlingWave(double distance, double time) {
       (smooth(age / 0.62) + 0.18 * ring * smooth(age / 0.16));
 }
 
+// [curve-key] CurveKey
 /// One key of a [track] curve: a [time] in seconds and its [value].
 class CurveKey {
   /// Creates a key at [time] holding [value].
@@ -197,6 +200,7 @@ double track(Curve keys, double time, {bool stationaryEnds = false}) {
       (cube - square) * span * end;
 }
 
+// [extraction] extraction
 /// Camera lift that carries the wall into the detail page
 /// (SceneMotion.cpp:97-101).
 ///
@@ -274,6 +278,7 @@ class Spring {
   }
 }
 
+// [cell] Cell
 /// Archive grid address with the Qt `lane:row` key (SceneMotion.cpp:120-122).
 class Cell {
   /// Creates a cell; the Qt aggregate defaults both coordinates to zero.

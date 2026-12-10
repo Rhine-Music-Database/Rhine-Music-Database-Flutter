@@ -25,12 +25,10 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <application
         android:allowBackup="false"
-        android:appComponentFactory="rhine.music.database.RhineComponentFactory"
         android:label="RHINE MUSIC DATABASE"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:usesCleartextTraffic="true"
-        tools:replace="android:appComponentFactory">
+        android:usesCleartextTraffic="true">
         <!-- usesCleartextTraffic：插件平台的 MV 直链是 http（网易云 CDN
              vodkgeyttp8.vod.126.net/…mp4?wsSecret=…），Android 9+ 默认拒绝明文，
              video_player(ExoPlayer) 会直接报「Cleartext HTTP traffic not permitted」。
@@ -49,6 +47,7 @@
         <provider android:name="io.sentry.ndk.SentryNdkPreloadProvider" tools:node="remove" />
         <activity
             android:name=".EntryActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|navigation|mcc|mnc|density|uiMode"
             android:enableOnBackInvokedCallback="false"
             android:exported="true"
             android:launchMode="singleTop"
@@ -81,7 +80,7 @@
             android:exported="false"
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|navigation|mcc|mnc|density|uiMode"
-            android:enableOnBackInvokedCallback="true"
+            android:enableOnBackInvokedCallback="false"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize">
             <meta-data

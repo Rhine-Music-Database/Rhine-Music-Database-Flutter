@@ -1,3 +1,4 @@
+// [file] qt_platform_view.dart - 区块索引: [qt-platform-composition-mode] [qt-app-state] [qt-host-status] [qt-platform-view-args] [qt-window-shape] [qt-platform-view]
 //  候选 A（PlatformView 切片）的 Flutter 半边：宿主契约 + 真实的 AndroidView 端口。
 //
 // 设计铁律（来自本文件 的任务约束与计划  段）：
@@ -111,6 +112,7 @@ const String qtPlatformCompositionTextureLayer = 'texture-layer';
 /// 组合模式：平台视图直接进 Android 视图层级（Hybrid Composition / View Composition）。
 const String qtPlatformCompositionViewComposition = 'view-composition';
 
+// [qt-platform-composition-mode] QtPlatformCompositionMode
 /// Qt 表面容器 × Flutter 合成模式的组合契约（冻结契约 v2 第 (1) 条）。
 ///
 /// 为什么必须显式而不能靠默认值：容器种类是 **Qt 自己选的** ——
@@ -180,6 +182,7 @@ abstract final class QtOwnerVocabulary {
   static const String safeAreaUnavailable = 'unavailable-no-qactivitybase';
 }
 
+// [qt-app-state] QtAppState
 /// Qt 的应用状态位。数值直接抄 QtNative.java:224-229（注释明确写着
 /// "Keep in sync with src/corelib/global/qnamespace.h"，即这是稳定 ABI，不要自己发明）。
 enum QtAppState {
@@ -253,6 +256,7 @@ abstract final class QtProbeKeys {
   static const String viewCompositionRequired = 'viewCompositionRequired';
 }
 
+// [qt-host-status] QtHostStatus
 /// 平台侧 probe() 的结构化结果。
 ///
 /// 解析刻意容忍字段缺失：平台侧版本落后时给出 archBlocked + 缺失清单，
@@ -433,6 +437,7 @@ List<String> _stringList(Object? raw) {
 String _stringOr(Object? raw, String fallback) =>
     raw is String && raw.isNotEmpty ? raw : fallback;
 
+// [qt-platform-view-args] QtPlatformViewArgs
 /// 创建平台视图时下发的参数。校验条件复刻 Qt 自己的入口检查，避免把明显非法的
 /// 参数送过 JNI 之后再从 tombstone 里读错误。
 @immutable
@@ -488,6 +493,7 @@ class QtPlatformViewArgs {
   };
 }
 
+// [qt-window-shape] QtWindowShape
 /// 窗口形状的 Qt 侧事实。数值来自 Qt 源，Flutter 侧只做「对齐/校验」，
 /// 不再自己实现一遍 QtActivity 那套窗口设置（那会和 Flutter 抢窗口，见 archNotes）。
 abstract final class QtWindowShape {
@@ -591,6 +597,7 @@ class QtPlatformViewController extends ChangeNotifier {
   }
 }
 
+// [qt-platform-view] QtPlatformView
 /// 候选 A 的 Flutter 入口 widget。
 ///
 /// 平台不支持 / 平台侧拒绝时，本 widget 渲染 [QtPlatformViewUnavailablePanel]——

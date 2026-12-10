@@ -190,6 +190,10 @@ abstract class RustLibApi extends BaseApi {
 
   Future<AudioRuntimeDebugState> crateApiAudioApiAudioGetRuntimeDebugState();
 
+  int? crateApiAudioApiAudioGetBitDepth();
+
+  int? crateApiAudioApiAudioGetBitrate();
+
   int? crateApiAudioApiAudioGetSampleRate();
 
   String crateApiAudioApiAudioGetState();
@@ -1400,6 +1404,50 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiAudioApiAudioGetSampleRateConstMeta =>
       const TaskConstMeta(debugName: "audio_get_sample_rate", argNames: []);
+
+  @override
+  int? crateApiAudioApiAudioGetBitDepth() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 129)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_u_32,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAudioApiAudioGetBitDepthConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAudioApiAudioGetBitDepthConstMeta =>
+      const TaskConstMeta(debugName: "audio_get_bit_depth", argNames: []);
+
+  @override
+  int? crateApiAudioApiAudioGetBitrate() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 130)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_u_32,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAudioApiAudioGetBitrateConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAudioApiAudioGetBitrateConstMeta =>
+      const TaskConstMeta(debugName: "audio_get_bitrate", argNames: []);
 
   @override
   String crateApiAudioApiAudioGetState() {

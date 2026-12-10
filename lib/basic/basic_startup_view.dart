@@ -1,3 +1,4 @@
+// [file] basic_startup_view.dart - 区块索引: [build-basic-boot-commands] [basic-boot-glyph-layer] [basic-startup-view]
 /// 初始化页面：Qt `NativeHudBoot::boot()` 的真实视觉层，同时给 boot_page 提供
 /// hudBuilder 的实现，把 glyph 命令（access / logo / auth / welcome / brand / powered）
 /// 逐条搬成 HUD 命令流。
@@ -205,6 +206,7 @@ double _artWidth(BasicGlyphPorts ports, String key, double size, {double trackin
   return width;
 }
 
+// [build-basic-boot-commands] buildBasicBootCommands
 /// 生成 boot 页的 glyph 层命令（背景/白闪/scan 由 boot_page.dart 产出）。
 /// [tracks] 提供 Qt 的 logo/brand 曲线；未接线时为 0，不伪造进度。
 List<Object?> buildBasicBootCommands({
@@ -411,6 +413,7 @@ List<Object?> buildBasicBootCommands({
   return commands;
 }
 
+// [basic-boot-glyph-layer] BasicBootGlyphLayer
 /// boot glyph 层：把命令流交给共享 painter（真实 glyph advance / 基线 / art 不偏移）。
 class BasicBootGlyphLayer extends StatelessWidget {
   const BasicBootGlyphLayer({
@@ -482,6 +485,7 @@ class BasicBootGlyphLayer extends StatelessWidget {
 
 // 3) 页面：门槛层（boot_page.dart）+ glyph 层 + 35s 闸门 / skip 交割
 
+// [basic-startup-view] BasicStartupView
 /// 初始化页面：真实门槛页 + glyph 层，交割（35s 到点或 ENTER SYSTEM）回调宿主收页。
 ///
 /// 状态流程与 Qt 一致：`NativeScene` 进入 boot → elapsed 从 1.76 起算 → 35s 硬闸门

@@ -1,3 +1,4 @@
+// [file] portrait_canvas.dart - 区块索引: [portrait-metrics]
 /// 竖屏（compact）画布：`Qt/src/ResponsiveHudCanvas.cpp` 的 Dart 移植。
 ///
 /// 设计坐标是 393 pt 宽的手机网格：整份命令流先 `save` + `scale(unit, unit)`，
@@ -18,6 +19,7 @@ import '../protocol/hud_hit.dart';
 /// 定义在画布这一层，`portrait_layout.dart` 与各页面都从这里取，避免各写一份。
 const double portraitFooterBarHeight = 110;
 
+// [portrait-metrics] PortraitMetrics
 /// 字形度量端口（Qt 侧是 `Glyphs`）。
 ///
 /// 注入而不是自己量：HUD 的文字宽度必须与绘制用同一套字形，

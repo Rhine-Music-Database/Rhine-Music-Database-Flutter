@@ -78,6 +78,15 @@ void main() {
             (PluginManifestError e) => e.message, 'message', '插件 API 版本不兼容')),
       );
       expect(
+        () => parsePluginManifest(<String, Object?>{..._manifest('netease', '2.1.1'), 'apiVersion': '1.0'}),
+        throwsA(isA<PluginManifestError>().having(
+            (PluginManifestError e) => e.message, 'message', '插件 API 版本不兼容')),
+      );
+      // 同主版本 minor 更新必须放行：区间由 Node 侧 checkCompatibility 裁决，
+      // Dart 门禁锁死 minor 会让插件更新后验证失败。
+      expect(parsePluginManifest(<String, Object?>{..._manifest('netease', '2.1.1'), 'apiVersion': '2.1'}).apiVersion,
+          '2.1');
+      expect(
         () => parsePluginManifest(_manifest('netease', '2.1.1', entry: '../evil.cjs')),
         throwsA(isA<PluginManifestError>()
             .having((PluginManifestError e) => e.message, 'message', '插件入口无效')),

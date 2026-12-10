@@ -1,3 +1,4 @@
+// [file] archive_probe.dart - 区块索引: [slice-page] [page-command-stream] [build-slice-page-streams]
 ///  - one slice state, four HUD command streams (spike, no network/storage).
 ///
 /// This probe **does not draw**. It feeds one [SliceState] snapshot through the
@@ -39,6 +40,7 @@ import '../../hud/protocol/hud_command.dart';
 import 'glyph_loader.dart';
 import 'hud_painter.dart';
 
+// [slice-page] SlicePage
 /// The four slice pages covered by .
 enum SlicePage { archive, detail, search, queue }
 
@@ -109,6 +111,7 @@ class SliceState {
       };
 }
 
+// [page-command-stream] PageCommandStream
 /// One page's wire commands, decoded commands, hits and decode issues.
 final class PageCommandStream {
   PageCommandStream._({
@@ -316,6 +319,7 @@ PageCommandStream queuePageCommands(SliceState state, {GlyphLoadResult? glyphs})
   return PageCommandStream.capture(page: SlicePage.queue, wire: drawing.commands, hits: drawing.hits);
 }
 
+// [build-slice-page-streams] buildSlicePageStreams
 /// All four page streams from one state snapshot.
 Map<SlicePage, PageCommandStream> buildSlicePageStreams(SliceState state, {GlyphLoadResult? glyphs}) {
   final GlyphLoadResult atlas = glyphs ?? loadSpikeGlyphs();

@@ -458,10 +458,22 @@ val syncMusicBridgeAssets = tasks.register<org.gradle.api.tasks.Sync>("syncMusic
 // dependencies into a Flutter build that no longer uses them.
 val qtFullJavaRoot: File =
     layout.buildDirectory.dir("generated/qt-full-java").get().asFile
+val qtFullMediaServiceSource: File =
+    File(repoRootDir, "Qt/android/src/rhine/music/database/RhineMediaService.java")
 val syncQtFullJava = tasks.register<org.gradle.api.tasks.Sync>("syncQtFullJava") {
     description = "Copy the Qt FullMode media service into the Android Java source set"
     group = "qt"
-    from(File(repoRootDir, "Qt/android/src/rhine/music/database/RhineMediaService.java"))
+    // Sync 对缺失的单个输入文件是静默空拷贝：manifest 声明的 service 类不会编译进包，
+    // 安装后 FullMode 启动媒体会话才抛 ClassNotFoundException。这里显式挡住。
+    doFirst {
+        if (!qtFullMediaServiceSource.isFile) {
+            throw org.gradle.api.GradleException(
+                "缺 ${qtFullMediaServiceSource.absolutePath}：FullMode 的 RhineMediaService " +
+                    "由清单声明并由 C++ JNI 按名调用，缺了会在运行时 ClassNotFoundException。",
+            )
+        }
+    }
+    from(qtFullMediaServiceSource)
     into(File(qtFullJavaRoot, "rhine/music/database"))
 }
 

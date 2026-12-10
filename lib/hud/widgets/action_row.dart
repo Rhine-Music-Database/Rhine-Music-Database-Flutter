@@ -1,3 +1,4 @@
+// [file] action_row.dart - 区块索引: [hud-flat-command] [glyphs-port] [with-alpha] [action-row-column-width] [fit-action-row-labels] [footer-action-slot]
 ///  —— 动作行（三列按钮行）的纯数据构建器。
 ///
 /// 真值来源（逐行对照 Qt/src，行号即证据）：
@@ -30,6 +31,7 @@
 ///    HUD 级助手用 hudInk（五元色 + calibrated 标记，NativeHud.cpp:10-15）。
 library;
 
+// [hud-flat-command] HudFlatCommand
 /// 一条 Qt 绘制命令：QJsonArray（NativeHud::op，Qt/src/NativeHud.cpp:16-18）。
 typedef HudFlatCommand = List<Object?>;
 
@@ -95,6 +97,7 @@ class DrawingBuilder {
       );
 }
 
+// [glyphs-port] GlyphsPort
 /// 字形端口：对应 Qt Glyphs::width(value, size, weight)（NativeHud.cpp:57-68）。
 ///
 /// 只要求“同参同值”的纯测量：同一字符串在同样 size/weight 下多次测量结果必须一致，
@@ -156,6 +159,7 @@ List<Object?> hudInk(bool dark) => dark
     ? const <Object?>[0.92, 0.92, 0.92, 1, 'calibratedWhite']
     : const <Object?>[0.08, 0.085, 0.075, 1, 'calibratedRGB'];
 
+// [with-alpha] withAlpha
 /// 复制后替换 alpha：Qt 的 auto color = ink(); color[3] = opacity;
 /// （SongDetailCard.cpp:12-13、:34-35，NativeHud.cpp:126-127）不会改到调色板本身。
 List<Object?> withAlpha(List<Object?> color, double alpha) {
@@ -239,6 +243,7 @@ const double kSongDetailSecondaryRowY = 532;
 /// 调用方做标签裁剪时从列宽里扣掉的左右内边距和（NativeHudDetail.cpp:144/147 的 buttonWidth - 24）。
 const double kActionRowFitInset = 24;
 
+// [action-row-column-width] actionRowColumnWidth
 /// 一格的列宽：(model.width - gap * 2) / 3（SongDetailCard.cpp:21）。
 ///
 /// 这里是浮点除法，不取整 —— Qt 的 const auto width 是 double，
@@ -354,6 +359,7 @@ Drawing buildActionRow(ActionRowModel model) {
   return builder.build();
 }
 
+// [fit-action-row-labels] fitActionRowLabels
 /// 复现调用方的标签裁剪（NativeHudDetail.cpp:142-148）。
 ///
 /// Qt 先算 buttonWidth = (usable - gap*2)/3（:62），再对每格
@@ -411,6 +417,7 @@ Drawing songDetailActionRows({
   return builder.build();
 }
 
+// [footer-action-slot] FooterActionSlot
 /// 封面动作行的一格（NativeHudDetail.cpp:203-213 的三个条件按钮）。
 class FooterActionSlot {
   const FooterActionSlot(this.label, this.route);

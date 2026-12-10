@@ -1,3 +1,4 @@
+// [file] key_router.dart - 区块索引: [key-symbol] [hud-action] [shortcut-context] [engine-key-ports] [hud-key-ports] [hud-key-snapshot]
 /// 键盘 / 快捷键输入路由：Qt/src/Engine.cpp:952-1012（keyEvent / keyEventImpl /
 /// searchAccepted）、Qt/src/NativeHudController.cpp:887-943（NativeHud::key）、
 /// Qt/qml/Overlay.qml:50-62（焦点恢复）、:118-120（inputLayer 的 Keys.onPressed）与
@@ -61,6 +62,7 @@ import 'wheel_router.dart' show HudScroll, HudScrollOffsets, HudWheelConstants;
 
 // 键的语义名与事件
 
+// [key-symbol] KeySymbol
 /// Engine 交给 NativeHud::key 的 value 字符串（Engine.cpp:974-995 的翻译结果），
 /// 以及由 event.text 直接透传的空格与 "/"。
 class KeySymbol {
@@ -130,6 +132,7 @@ class HudKeyEvent {
       'HudKeyEvent(symbol=$symbol key=$key text=$text command=$command)';
 }
 
+// [hud-action] HudAction
 /// action(...) 的字面量表：键盘路径上会发出的全部动作名，逐条有 Qt 出处。
 ///
 /// 单独成类的原因：同目录 text_input_overlay.dart 的 _onEscape 也发同一个 "close-modal"
@@ -192,6 +195,7 @@ class KeyCodec {
 
 // 第 1 层：QML 全局快捷键（Overlay.qml:158-178）
 
+// [shortcut-context] ShortcutContext
 /// Qt.ShortcutContext 的两个取值（Overlay.qml:158-163 只在这两者间取舍）。
 class ShortcutContext {
   const ShortcutContext._();
@@ -318,6 +322,7 @@ class ShortcutRouter {
 
 // 第 2 层：Engine 的 keyEvent / searchAccepted（Engine.cpp:952-1012）
 
+// [engine-key-ports] EngineKeyPorts
 /// Engine 侧的端口：Engine.cpp 里真正被调用的三处。
 abstract class EngineKeyPorts {
   /// Engine.cpp:966 等 —— app->action(...)。
@@ -388,6 +393,7 @@ class EngineKeyRouter {
 
 // 第 3 层：NativeHud::key（NativeHudController.cpp:887-943）
 
+// [hud-key-ports] HudKeyPorts
 /// NativeHud 侧的端口：每个方法对应 Qt 里一处真正的调用。
 abstract class HudKeyPorts {
   /// :906 —— m_music->play()。
@@ -559,6 +565,7 @@ class HudKeyRouter {
   }
 }
 
+// [hud-key-snapshot] HudKeySnapshot
 /// HudKeyRouter 需要的状态投影（NativeHud 的 frame / state 子集）。
 class HudKeySnapshot {
   const HudKeySnapshot({

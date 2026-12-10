@@ -1,3 +1,4 @@
+// [file] search_panel.dart - 区块索引: [search-panel-row] [search-panel-max-scroll]
 /// 横屏检索弹层（`modal == 'search'`）的面板内容：检索条 + 分类 tab + 分组 tab +
 /// 结果行 + 页脚状态。
 ///
@@ -44,6 +45,7 @@ import 'package:rhine_music_database/hud/pages/chrome.dart'
         hudRule,
         hudText;
 
+// [search-panel-row] SearchPanelRow
 /// 一条检索结果行。
 ///
 /// 字段逐项对应 Qt `NativeHudSearch.cpp:176-214` 的 `resultListRow`：
@@ -100,6 +102,7 @@ SearchPanelGeometry searchPanelGeometry(double stageWidth) {
   );
 }
 
+// [search-panel-max-scroll] searchPanelMaxScroll
 /// 结果行的可滚动范围（舞台像素）：0 表示一屏放得下
 /// （Qt `NativeHud::searchScrollMaximum`：`HudScroll::maximum(rows*72, 430)`）。
 double searchPanelMaxScroll(double stageWidth, int rowCount) {

@@ -1,3 +1,4 @@
+// [file] boot_page.dart - 区块索引: [portrait-enter-system-text-size] [boot-step] [boot-clock] [boot-layout] [build-boot-background-commands] [build-boot-scan-commands]
 /// Boot 门槛页（Qt Android → Flutter 1:1 迁移，boot 阶段叠加层）。
 ///
 /// 阶段语义：time < 26.92 时背景不透明；之后背景淡出、底下 3D archive 透出，
@@ -264,6 +265,7 @@ const double kPortraitTextSizeRatio = 0.55;
 const double kPortraitTextSizeMin = 18;
 const double kPortraitTextSizeMax = 32;
 
+// [portrait-enter-system-text-size] portraitEnterSystemTextSize
 /// 竖屏 ENTER SYSTEM 字号：`clamp(buttonHeight * 0.55, 18, 32)`。
 double portraitEnterSystemTextSize(double buttonHeight) {
   return (buttonHeight * kPortraitTextSizeRatio).clamp(
@@ -336,6 +338,7 @@ String bootTyped(String text, double frame, double start, double end) {
 
 // 4) 时间轴采样（Qt/src/BootTimeline.cpp:126-214 的等价实现）
 
+// [boot-step] BootStep
 /// step（Qt/src/BootTimeline.cpp:129-138 的字符串，同名枚举）。
 enum BootStep { access, logo, auth, scan, welcome }
 
@@ -618,6 +621,7 @@ BootFrame sampleBootFrame(
 
 // 5) 时钟与控制器（可测状态机）
 
+// [boot-clock] BootClock
 /// 单调时钟抽象（产品用 [StopwatchBootClock]，测试用 Fake）。
 abstract class BootClock {
   /// 单调递增秒数（不要求与墙钟对齐）。
@@ -793,6 +797,7 @@ class BootController extends ChangeNotifier {
 
 // 6) 布局（横屏 1:1 Qt；竖屏新增响应式语义）
 
+// [boot-layout] BootLayout
 /// 布局解析结果（纯数据，便于静态核对）。
 class BootLayout {
   const BootLayout({
@@ -919,6 +924,7 @@ HudColor _bootPaper(bool dark) => decodeHudColor(
 double _scanTrack(BootTrackSource tracks, double frame, String key) =>
     tracks.value(kTrackScanPrefix + key, frame);
 
+// [build-boot-background-commands] buildBootBackgroundCommands
 /// `gradient` 图层命令：Qt/src/NativeHudBoot.cpp:162-168。
 ///
 /// save(); translate(offset, 0); if (backgroundOpacity > 0) { save(); alpha(...);
@@ -990,6 +996,7 @@ List<HudCommand> buildBootFlashCommands({
   ];
 }
 
+// [build-boot-scan-commands] buildBootScanCommands
 /// `arc` 图层命令：Qt/src/NativeHudBoot.cpp:330-350（`scan()` 的弧段）。
 ///
 /// save(); translate(960, 540); scale(ringScale); translate(-960, -540); alpha(ringOpacity);

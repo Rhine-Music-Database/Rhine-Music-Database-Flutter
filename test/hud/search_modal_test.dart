@@ -474,20 +474,7 @@ void main() {
     });
   });
 
-  group('query limits (MusicLibrary.cpp:435-455)', () {
-    test('provider qq is 60, everything else 100', () {
-      expect(searchQueryLimit('qq'), 60);
-      for (final String provider in <String>[
-        'netease',
-        'kugou',
-        'local',
-        'siren',
-        '',
-      ]) {
-        expect(searchQueryLimit(provider), 100, reason: provider);
-      }
-    });
-
+  group('query limits (MusicLibrary.cpp:879-885)', () {
     test('length counts trimmed code points, not UTF-16 units', () {
       expect(searchQueryLength('abc'), 3);
       expect(searchQueryLength('  abc  '), 3);

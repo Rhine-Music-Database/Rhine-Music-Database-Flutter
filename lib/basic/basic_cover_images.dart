@@ -1,3 +1,4 @@
+// [file] basic_cover_images.dart - 区块索引: [basic-cover-images]
 /// 封面像素：把 Siren 的专辑封面 URL 变成可绘制的 `ui.Image`。
 ///
 /// HUD 命令流里的 image 只带键，像素由宿主提供；复用 [BasicArtCache] 做下载/落盘/去重，
@@ -36,6 +37,7 @@ const int kBasicCoverImageDecodeSize = 512;
 /// 停手，避免每一帧都重新跨 isolate 抓一次。
 const int kBasicCoverImageMaxFailures = 3;
 
+// [basic-cover-images] BasicCoverImages
 /// 封面 URL → `ui.Image` 的异步缓存。
 class BasicCoverImages {
   BasicCoverImages({

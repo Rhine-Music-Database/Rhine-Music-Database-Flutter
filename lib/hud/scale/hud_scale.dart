@@ -1,3 +1,4 @@
+// [file] hud_scale.dart - 区块索引: [hud-scale]
 /// 屏幕尺寸 / DPI 适配：把「舞台像素」换算成「逻辑 dp」的唯一出口。
 ///
 /// 横屏：`stageScale = 逻辑高 / 1080`，舞台高恒 1080。
@@ -9,6 +10,7 @@ library;
 
 import 'dart:math' as math;
 
+// [hud-scale] HudScale
 class HudScale {
   const HudScale._();
 

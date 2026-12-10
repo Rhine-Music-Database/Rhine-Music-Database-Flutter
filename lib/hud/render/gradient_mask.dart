@@ -1,3 +1,4 @@
+// [file] gradient_mask.dart - 区块索引: [hud-right-mask-ease]
 // HUD gradient renderers ported 1:1 from the Qt client.
 //
 // Qt source of truth:
@@ -29,6 +30,7 @@ import 'dart:ui' as ui;
 /// [hudRightMaskSteps] + 1 == 17 colour stops.
 const int hudRightMaskSteps = 16;
 
+// [hud-right-mask-ease] hudRightMaskEase
 /// Qt's smoothstep easing for one right-mask stop.
 ///
 /// `Qt/src/Glyphs.cpp:800`:

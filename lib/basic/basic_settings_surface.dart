@@ -1,3 +1,4 @@
+// [file] basic_settings_surface.dart - 区块索引: [paint-basic-settings-disc-rotation] [paint-basic-settings-version] [basic-settings-hud-canvas]
 // 设置面板的渲染与命中面（纯 Dart，命令 + 命中注入，不依赖 Flutter widget）。
 // 源：Qt/src/NativeHudSettings.cpp（:163-225 面板 / :310-330 performance / :344-370 update）
 //     + Qt/src/SettingsCard.cpp（:36-45 表头 / :294-327 卡片循环）
@@ -32,6 +33,7 @@ SettingsPalette basicSettingsPalette({required bool dark}) => SettingsPalette.fr
       dark: dark,
     );
 
+// [paint-basic-settings-disc-rotation] paintBasicSettingsDiscRotation
 /// 唱片旋转行（Qt `row(102, ...)`）：英文小标题 DISC ROTATION / 中文标题 / 300×48 控件 /
 /// 分隔线 / 13pt 帮助文本。不画第一行（性能面板，未授权）。
 ///
@@ -99,6 +101,7 @@ void paintBasicSettingsDiscRotation({
   );
 }
 
+// [paint-basic-settings-version] paintBasicSettingsVersion
 /// 当前版本行（Qt NativeHudSettings.cpp:344-349 的前两行文本）。
 ///
 /// 只画版本文本 + 非发布构建的 commit 标题；**不画**启动检查 / 检查更新 /
@@ -290,6 +293,7 @@ class BasicSettingsSurface {
       clipSettingsHits(hits, viewport, first: first);
 }
 
+// [basic-settings-hud-canvas] BasicSettingsHudCanvas
 /// 把面板绘制命令与命中区桥接到 HUD 的 op / hit 协议（chrome.dart）。
 ///
 /// 只做翻译，不含任何布局逻辑：

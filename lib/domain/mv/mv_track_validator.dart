@@ -1,3 +1,4 @@
+// [file] mv_track_validator.dart - 区块索引: [mv-track-validator]
 /// Qt -> Flutter 迁移 · MV 侧的纯函数部分。
 ///
 /// Qt 移植源：Qt/src/MvController.cpp
@@ -34,6 +35,7 @@ const double mvSeekPlayingThresholdMs = 400;
 /// 暂停时的 seek 阈值（毫秒）：Qt/src/MvController.cpp:691
 const double mvSeekPausedThresholdMs = 100;
 
+// [mv-track-validator] MvTrackValidator
 /// MV 侧纯函数。
 abstract final class MvTrackValidator {
   /// 校验 MV 播放地址，合法返回 null，否则返回 [mvInvalidUrlStatus]。

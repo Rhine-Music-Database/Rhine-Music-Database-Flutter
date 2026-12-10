@@ -1,3 +1,4 @@
+// [file] app_storage.dart - 区块索引: [join-path] [io-file-system-port] [app-storage]
 /// Storage path + file-IO foundation for the Qt-Android -> Flutter parity port.
 ///
 /// Faithful to Qt/src/AppStorage.cpp and Qt/src/AppStorage.h at the same
@@ -40,6 +41,7 @@ const int kSessionLimitBytes = 67108864;
 /// (Qt/src/LocalCollections.cpp:40 "file.size() > 16 * 1024 * 1024").
 const int kCollectionLimitBytes = 16777216;
 
+// [join-path] joinPath
 /// Joins [base] and [leaf] with exactly one "/" separator.
 ///
 /// - an empty [base] yields [leaf] with its leading "/" collapsed and no
@@ -119,6 +121,7 @@ abstract class FileSystemPort {
   Future<void> removeTree(String path);
 }
 
+// [io-file-system-port] IoFileSystemPort
 /// [FileSystemPort] backed by dart:io.
 class IoFileSystemPort implements FileSystemPort {
   const IoFileSystemPort();
@@ -244,6 +247,7 @@ class IoFileSystemPort implements FileSystemPort {
   }
 }
 
+// [app-storage] AppStorage
 /// Product-side storage facade.
 ///
 /// One instance is created by the host wiring layer with the resolved

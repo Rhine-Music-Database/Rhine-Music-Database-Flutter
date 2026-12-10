@@ -1,4 +1,17 @@
+// [file] plugin_cookies.dart - 区块索引: [decode-plugin-secrets]
 import 'dart:convert';
+
+// [decode-plugin-secrets] decodePluginSecrets
+Map<String, Object?> decodePluginSecrets(String raw) {
+  if (raw.isEmpty) return <String, Object?>{};
+  try {
+    final Object? decoded = jsonDecode(raw);
+    if (decoded is Map<String, Object?>) return decoded;
+  } on FormatException {
+    // A damaged session can be recreated by logging in again.
+  }
+  return <String, Object?>{};
+}
 
 /// Decodes the shared plugin session, including the old Set-Cookie list.
 Map<String, String> decodePluginCookies(String raw) {

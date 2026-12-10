@@ -1,3 +1,4 @@
+// [file] scene_frame.dart - 区块索引: [scene-frame-format-exception] [linear-rgb] [scene-actor-identity] [scene-current]
 /// Scene frame: the value model of the Qt scene frame that the 3D wall and the
 /// 3D viewer share.
 ///
@@ -116,6 +117,7 @@ const List<String> sceneFrameOwnedKeys = <String>[
   'actors',
 ];
 
+// [scene-frame-format-exception] SceneFrameFormatException
 /// Thrown when a frame value cannot be read as the Qt structure it claims to
 /// be.
 ///
@@ -184,6 +186,7 @@ final class SceneSize {
 
 // Linear colour.
 
+// [linear-rgb] LinearRgb
 /// One linear-RGB colour, alpha-free.
 ///
 /// Qt `SceneAppearance::color` (`Qt/src/SceneAppearance.cpp:20-27`) converts a
@@ -322,6 +325,7 @@ final class LinearRgb {
 
 // Identities.
 
+// [scene-actor-identity] SceneActorIdentity
 /// One entry of the frame's `actors` array — `NativeSceneFrame.cpp:143-146`:
 ///
 ///     actors.append(QJsonObject{{"id", actor.id},
@@ -400,6 +404,7 @@ final class SceneActorIdentity {
       'SceneActorIdentity($id, musicKey: $musicKey, selected: $selected, shadowOnly: $shadowOnly)';
 }
 
+// [scene-current] SceneCurrent
 /// Which record a frame is about, when the caller knows it out of band.
 ///
 /// This is **not** a frame key. Qt returns the current record through the step

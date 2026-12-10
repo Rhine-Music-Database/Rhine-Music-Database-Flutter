@@ -58,6 +58,7 @@ class LiteVolumeSection extends StatelessWidget {
                   title: '防止削波',
                   subtitle: 'ANTI-CLIPPING',
                   value: config.antlClip,
+                  last: true,
                   onChanged: (bool value) =>
                       unawaited(link.update(config.copyWith(antlClip: value))),
                 ),

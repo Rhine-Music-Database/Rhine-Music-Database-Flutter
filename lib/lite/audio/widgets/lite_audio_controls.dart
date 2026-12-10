@@ -1,3 +1,4 @@
+// [file] lite_audio_controls.dart - 区块索引: [lite-audio-guide] [lite-audio-toggle-row] [lite-audio-section-heading] [lite-audio-status-line] [lite-audio-eq-graph]
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../app/lite_theme.dart';
 import '../../widgets/lite_controls.dart';
 
+// [lite-audio-guide] LiteAudioGuide
 class LiteAudioGuide extends StatelessWidget {
   const LiteAudioGuide({
     required this.title,
@@ -67,6 +69,7 @@ class LiteAudioGuide extends StatelessWidget {
   }
 }
 
+// [lite-audio-toggle-row] LiteAudioToggleRow
 class LiteAudioToggleRow extends StatelessWidget {
   const LiteAudioToggleRow({
     required this.title,
@@ -75,6 +78,7 @@ class LiteAudioToggleRow extends StatelessWidget {
     required this.onChanged,
     this.description = '',
     this.enabled = true,
+    this.last = false,
     super.key,
   });
 
@@ -84,6 +88,7 @@ class LiteAudioToggleRow extends StatelessWidget {
   final bool value;
   final ValueChanged<bool> onChanged;
   final bool enabled;
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +102,11 @@ class LiteAudioToggleRow extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.fromLTRB(0, 11, 0, 11),
           decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: palette.line, width: .7)),
+            border: Border(
+              bottom: last
+                  ? BorderSide.none
+                  : BorderSide(color: palette.line, width: .7),
+            ),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -159,6 +168,7 @@ class LiteAudioToggleRow extends StatelessWidget {
   }
 }
 
+// [lite-audio-section-heading] LiteAudioSectionHeading
 class LiteAudioSectionHeading extends StatelessWidget {
   const LiteAudioSectionHeading({
     required this.index,
@@ -192,7 +202,7 @@ class LiteAudioSectionHeading extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               title,
@@ -218,6 +228,7 @@ class LiteAudioSectionHeading extends StatelessWidget {
   }
 }
 
+// [lite-audio-status-line] LiteAudioStatusLine
 class LiteAudioStatusLine extends StatelessWidget {
   const LiteAudioStatusLine({
     required this.text,
@@ -351,6 +362,7 @@ class LiteAudioSliderRow extends StatelessWidget {
   }
 }
 
+// [lite-audio-eq-graph] LiteAudioEqGraph
 class LiteAudioEqGraph extends StatelessWidget {
   const LiteAudioEqGraph({
     required this.gains,

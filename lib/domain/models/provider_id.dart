@@ -1,3 +1,4 @@
+// [file] provider_id.dart - 区块索引: [provider-id]
 // Qt -> Flutter 迁移 · 共享模型 SHARED-S2：provider 身份模型（ProviderId）。
 //
 // 契约来源（逐条对照 Qt 原文，行号即依据）：
@@ -18,6 +19,7 @@
 // 本文件是纯值对象，不含请求执行与生命周期逻辑：Qt 的迟到响应屏障（QPointer owner + valid()）
 // 由 Dart 调用方负责，见 lib/domain/models/api_result.dart 顶部文档。
 
+// [provider-id] ProviderId
 /// Qt/src/MusicApi.h:21 的 QString provider。
 ///
 /// [wire] 与 Qt 字符串完全同字面（不 trim、不归一、大小写敏感）；唯一例外是 [parse] 的缺省分支

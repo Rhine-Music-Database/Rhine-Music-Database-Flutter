@@ -54,4 +54,6 @@
 | Flutter/Qt 宿主架构 | `docs/flutter-migration/adr/0001-host-architecture.md` |
 | HUD 传输契约 | `docs/flutter-migration/contracts/hud-protocol.md` |
 | 音频与播放链路 | `docs/audio/service-chain.md` |
+| Lite 音频链路（Flick Rust/Oboe/UAC2） | `docs/superpowers/specs/2026-12-05-lite-audiolink-design.md` |
+| 迁移验收与测试状态 | `docs/flutter-migration/acceptance/feature-parity-20261121.md` |
 | Flutter 移动端设计 | `docs/RHINE-MOBILE-DESIGN.md` |

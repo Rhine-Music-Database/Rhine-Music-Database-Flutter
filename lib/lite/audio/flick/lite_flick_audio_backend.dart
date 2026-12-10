@@ -1,3 +1,4 @@
+// [file] lite_flick_audio_backend.dart - 区块索引: [lite-flick-source] [flick-native-audio-backend]
 library;
 
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import 'lite_flick_runtime.dart';
 
 const String _liteAudioChannel = 'rhine.music.database/lite_audio';
 
+// [lite-flick-source] LiteFlickSource
 class LiteFlickSource {
   const LiteFlickSource._({this.path, this.url, this.headers = const {}});
 
@@ -62,8 +64,15 @@ abstract interface class LiteFlickAudioBackend {
   rust_audio.AudioEventType? pollEvent();
 
   int? getSampleRate();
+
+  int? getChannels();
+
+  int? getBitDepth();
+
+  int? getBitrate();
 }
 
+// [flick-native-audio-backend] FlickNativeAudioBackend
 class FlickNativeAudioBackend implements LiteFlickAudioBackend {
   const FlickNativeAudioBackend({
     this.stagingChannel = const MethodChannel(_liteAudioChannel),
@@ -181,5 +190,24 @@ class FlickNativeAudioBackend implements LiteFlickAudioBackend {
   int? getSampleRate() {
     if (!LiteFlickRuntime.instance.initialized) return null;
     return rust_audio.audioGetSampleRate();
+  }
+
+  @override
+  int? getChannels() {
+    if (!LiteFlickRuntime.instance.initialized) return null;
+    final BigInt? channels = rust_audio.audioGetChannels();
+    return channels?.toInt();
+  }
+
+  @override
+  int? getBitDepth() {
+    if (!LiteFlickRuntime.instance.initialized) return null;
+    return rust_audio.audioGetBitDepth();
+  }
+
+  @override
+  int? getBitrate() {
+    if (!LiteFlickRuntime.instance.initialized) return null;
+    return rust_audio.audioGetBitrate();
   }
 }

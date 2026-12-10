@@ -57,7 +57,6 @@ PlaylistPickerModal _picker({
   bool search = false,
   double opacity = 1,
   double offset = 0,
-  String provider = 'netease',
   String status = 'ok',
   int listOffset = 0,
   List<PlaylistPickerRow>? playlists,
@@ -72,7 +71,6 @@ PlaylistPickerModal _picker({
       search: search,
       opacity: opacity,
       offset: offset,
-      provider: provider,
       status: status,
       listOffset: listOffset,
       playlists: playlists ?? _rows(3),
@@ -455,10 +453,10 @@ void main() {
         reason: 'x + usable - 190, y + 758, 120x32 (Qt/src/NativeHudModal.cpp:238)');
   });
 
-  test('K. qq: a non-editable row is skipped but its index slot is still consumed', () {
-    // Qt/src/NativeHudModal.cpp:231-233 'continue' after ++index.
+  test('K. a non-editable row is skipped but its index slot is still consumed', () {
+    // Qt/src/NativeHudModal.cpp:479-481 'continue' after ++index — the generic
+    // canEditPlaylist predicate applies to every provider.
     final PlaylistPickerFrame frame = _picker(
-      provider: 'qq',
       playlists: <PlaylistPickerRow>[
         PlaylistPickerRow(id: 'q0', title: 'READONLY', editable: false),
         PlaylistPickerRow(id: 'q1', title: 'MINE', editable: true),
@@ -468,32 +466,20 @@ void main() {
     expect(frame.hits[1],
         <Object?>[383.0, 472.0, 1154.0, 52.0, 'music:playlist-pick:q1', 'MINE'],
         reason: 'the skipped row still consumes index 0, so the kept row is at +60');
-    // One editable row exists, so the QQ empty state must NOT be painted (:224-228).
+    // One editable row exists, so the empty state must NOT be painted (:474-478).
     expect(
         frame.commands.where((List<Object?> c) =>
             c[0] == 'text' && c[1] == '暂无可编辑的自建普通歌单，请先创建歌单。'),
         isEmpty);
   });
 
-  test('L. non-qq: read-only rows are painted', () {
-    // Qt/src/NativeHudModal.cpp:231 gates the skip on provider == 'qq' only.
+  test('M. empty state at y + 320 when no row is editable; the header back button and the pager stay hit-testable', () {
     final PlaylistPickerFrame frame = _picker(
-      provider: 'netease',
-      playlists: _rows(2, readOnly: <int>{0}),
-    ).build();
-    expect(frame.hits.length, 5, reason: '1 back + 2 rows + 2 pager');
-    expect(frame.hits[1][4], 'music:playlist-pick:pl-0');
-    expect(frame.hits[2][4], 'music:playlist-pick:pl-1');
-  });
-
-  test('M. qq empty state at y + 320, size 16; the header back button and the pager stay hit-testable', () {
-    final PlaylistPickerFrame frame = _picker(
-      provider: 'qq',
       playlists: <PlaylistPickerRow>[
         PlaylistPickerRow(id: 'q0', title: 'READONLY', editable: false),
       ],
     ).build();
-    // Qt/src/NativeHudModal.cpp:227 text('暂无可编辑的自建普通歌单，请先创建歌单。', x + 53, y + 320, 16).
+    // Qt/src/NativeHudModal.cpp:476 text('暂无可编辑的自建普通歌单，请先创建歌单。', x + 53, y + 320, 16).
     // Recount (unchanged by MF-2): 18 = save + alpha + scrim + translate + panel
     // + category + back(fill + text) + title + subtitle + body title + empty state
     // + prev(fill + text) + next(fill + text) + status + restore. The header back
@@ -509,8 +495,9 @@ void main() {
       0.0,
       _darkInk,
     ]);
-    // provider == 'qq' gates only the row loop (Qt/src/NativeHudModal.cpp:231) and the
-    // empty state (:224-228). The header back button is painted for every generic
+    // The editable-only row loop (Qt/src/NativeHudModal.cpp:479-481) and the
+    // empty state (:474-478) are gated by the generic canEditPlaylist predicate.
+    // The header back button is painted for every generic
     // modal at :199-200 before the body, so it stays hit-testable here and stays
     // first (Qt/src/NativeHud.cpp:112 appends the hit before the fill).
     expect(frame.hits.map((List<Object?> hit) => hit[4]).toList(),

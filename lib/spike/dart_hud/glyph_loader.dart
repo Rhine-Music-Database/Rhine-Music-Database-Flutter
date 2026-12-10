@@ -1,3 +1,4 @@
+// [file] glyph_loader.dart - 区块索引: [glyph-entry] [glyph-load-result]
 ///  - glyph atlas reader for the Dart HUD spike (isolated, fail-closed).
 ///
 /// This loader only *reads* `Assets/fonts/misans-glyphs.json` and probes the
@@ -45,6 +46,7 @@ const List<String> kGlyphFontRelativePaths = <String>[
 /// Font-build metadata file probed alongside the fonts.
 const String kMusicFontsVersionRelativePath = 'Assets/fonts/music-fonts.version';
 
+// [glyph-entry] GlyphEntry
 /// One glyph: an em-fraction advance and the exact SVG outline string.
 final class GlyphEntry {
   const GlyphEntry({required this.character, required this.advance, required this.path});
@@ -110,6 +112,7 @@ final class GlyphFileProbe {
   String toString() => 'GlyphFileProbe($path, exists=$exists, bytes=$bytes)';
 }
 
+// [glyph-load-result] GlyphLoadResult
 /// Structured outcome of [loadSpikeGlyphs]. Never thrown, always returned.
 final class GlyphLoadResult {
   const GlyphLoadResult({

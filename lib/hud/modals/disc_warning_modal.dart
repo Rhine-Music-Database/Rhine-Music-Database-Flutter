@@ -1,3 +1,4 @@
+// [file] disc_warning_modal.dart - 区块索引: [disc-warning-modal]
 // 唱片旋转风险弹层（视觉与静态动作串）
 // 横屏 1:1 源：Qt/src/NativeHudModal.cpp
 //   :83-84 save / alpha | :163-165 scrim | :166 translate
@@ -15,6 +16,7 @@
 import 'package:rhine_music_database/hud/modals/modal_shell.dart';
 import 'package:rhine_music_database/hud/pages/chrome.dart';
 
+// [disc-warning-modal] DiscWarningModal
 /// "DISC ROTATION" 风险确认弹层。
 ///
 /// Qt 的 modal id 是 'disc-rotation-warning'（NativeHudController.cpp:716），

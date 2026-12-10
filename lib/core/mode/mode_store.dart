@@ -1,5 +1,7 @@
+// [file] mode_store.dart - 区块索引: [rhine-mode]
 import 'package:flutter/services.dart';
 
+// [rhine-mode] RhineMode
 enum RhineMode { full, lite }
 
 enum ModeSelection { missing, full, lite, invalid }

@@ -1,3 +1,4 @@
+// [file] lyrics_modal_host.dart - 区块索引: [lyrics-modal-measure-text] [lyrics-source-selection]
 /// LyricsModalHost: the runtime receiver that connects the HUD lyric panel's
 /// action strings to the two  popovers and turns user gestures into domain
 /// suggestions.
@@ -26,6 +27,7 @@ import 'lyrics_offset_modal.dart';
 import 'lyrics_panel.dart';
 import 'lyrics_source_modal.dart';
 
+// [lyrics-modal-measure-text] LyricsModalMeasureText
 /// Measures text for both popovers. [LyricsOffsetMeasureText] and
 /// [LyricsSourceMeasureText] have this exact signature, so one injection point
 /// serves both frames.
@@ -82,6 +84,7 @@ final class LyricOffsetChange extends LyricsModalResult {
       'newOffset: $newOffset, global: $global)';
 }
 
+// [lyrics-source-selection] LyricsSourceSelection
 /// Suggested local-source selection. Qt hands the raw third segment of
 /// `player:lyrics-source:<id>` to LyricsController::selectLocalSource and then
 /// closes the popover (NativeHudController.cpp:342-345); validation stays in

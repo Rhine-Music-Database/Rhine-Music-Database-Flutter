@@ -1,3 +1,4 @@
+// [file] basic_settings_port.dart - 区块索引: [basic-settings-package-info] [shared-preferences-basic-settings-port] [memory-basic-settings-port]
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -10,6 +11,7 @@ const String basicSettingsChannelName = 'rhine.music.database/basic_settings';
 /// 平台没有报告 versionName 时的可见版本串（如实说“未知”，不编版本号）。
 const String basicSettingsUnknownVersion = '未知版本';
 
+// [basic-settings-package-info] BasicSettingsPackageInfo
 class BasicSettingsPackageInfo {
   const BasicSettingsPackageInfo({
     required this.packageName,
@@ -131,6 +133,7 @@ class MethodChannelBasicSettingsPort implements BasicSettingsPort {
   }
 }
 
+// [shared-preferences-basic-settings-port] SharedPreferencesBasicSettingsPort
 /// 用 Flutter 官方 shared_preferences 真实落盘。
 ///
 /// 键是完整 `<prefix><panel key>`（与 Qt 的 `"panel/" + key` 同一字符串），值一律字符串，
@@ -205,6 +208,7 @@ class SharedPreferencesBasicSettingsPort implements BasicSettingsPort {
   Future<bool> openUrl(String url) => _host.openUrl(url);
 }
 
+// [memory-basic-settings-port] MemoryBasicSettingsPort
 class MemoryBasicSettingsPort implements BasicSettingsPort {
   MemoryBasicSettingsPort({
     Map<String, String>? values,

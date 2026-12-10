@@ -1,3 +1,4 @@
+// [file] basic_settings_view.dart - 区块索引: [basic-settings-sink] [basic-settings-overlay-state] [basic-settings-overlay-hit-actions]
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
@@ -13,6 +14,7 @@ import 'basic_hud_resources.dart';
 import 'basic_settings.dart';
 import 'basic_settings_surface.dart';
 
+// [basic-settings-sink] BasicSettingsSink
 /// 收集 op / hit 的 HUD sink（设置浮层的私有实现）。
 class BasicSettingsSink implements HudSurfaceSink {
   final List<List<Object?>> commands = <List<Object?>>[];
@@ -75,6 +77,7 @@ class BasicSettingsOverlay extends StatefulWidget {
   State<BasicSettingsOverlay> createState() => BasicSettingsOverlayState();
 }
 
+// [basic-settings-overlay-state] BasicSettingsOverlayState
 class BasicSettingsOverlayState extends State<BasicSettingsOverlay> {
   double _scroll = 0;
   bool _dragActive = false;
@@ -329,6 +332,7 @@ class BasicSettingsOverlayState extends State<BasicSettingsOverlay> {
   }
 }
 
+// [basic-settings-overlay-hit-actions] basicSettingsOverlayHitActions
 /// 供测试/诊断读取：某个模型在给定舞台上的命中动作集合（不参与绘制）。
 List<String> basicSettingsOverlayHitActions(
     HudStage stage, BasicSettingsPanelModel model, bool dark) {

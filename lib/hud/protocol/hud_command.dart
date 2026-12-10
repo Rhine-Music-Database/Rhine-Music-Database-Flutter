@@ -1,5 +1,7 @@
+// [file] hud_command.dart - 区块索引: [hud-command] [hud-clip] [hud-text] [hud-stroke-path] [hud-right-mask] [hud-srgb-encode]
 import 'dart:math' as math;
 
+// [hud-command] HudCommand
 /// One decoded native HUD drawing command, in delivery order.
 ///
 /// Wire source: the Qt dispatch chain in `Qt/src/Glyphs.cpp:637-829`. Every
@@ -63,6 +65,7 @@ final class HudRotate extends HudCommand {
   final double radians;
 }
 
+// [hud-clip] HudClip
 /// `clip` - intersects the clip region with the given logical rectangle
 /// (`c.setClipRect(QRectF(...), Qt::IntersectClip)`, `Qt/src/Glyphs.cpp:676-678`).
 final class HudClip extends HudCommand {
@@ -121,6 +124,7 @@ final class HudEllipse extends HudCommand {
   final double height;
 }
 
+// [hud-text] HudText
 /// `text` - draws a lettering run at size 1000 glyph space
 /// (`Qt/src/Glyphs.cpp:702-716`, body at `Qt/src/Glyphs.cpp:530-564`).
 final class HudText extends HudCommand {
@@ -181,6 +185,7 @@ final class HudFillPath extends HudCommand {
   final HudColor color;
 }
 
+// [hud-stroke-path] HudStrokePath
 /// `path` - strokes a named prebuilt path with an optional dash pattern
 /// (`Qt/src/Glyphs.cpp:738-760`).
 ///
@@ -239,6 +244,7 @@ final class HudArc extends HudCommand {
   final HudColor color;
 }
 
+// [hud-right-mask] HudRightMask
 /// `right-mask` - the archived-view right edge fade
 /// (`Qt/src/Glyphs.cpp:775-805`).
 ///
@@ -323,6 +329,7 @@ final class HudColor {
 /// The full conversion is `srgb(pow(v, 1.8))`; alpha never takes part in it.
 const double hudCalibratedGamma = 1.8;
 
+// [hud-srgb-encode] hudSrgbEncode
 /// sRGB transfer function Qt applies after the calibrated gamma step
 /// (`Qt/src/Glyphs.cpp:44`):
 /// `linear <= 0.0031308 ? 12.92 * linear : 1.055 * pow(linear, 1/2.4) - 0.055`.

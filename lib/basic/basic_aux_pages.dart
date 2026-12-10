@@ -1,6 +1,8 @@
+// [file] basic_aux_pages.dart - 区块索引: [basic-aux-pages] [basic-album-info-page-model]
 import '../hud/portrait/portrait_pages_album_info.dart';
 import '../hud/portrait/portrait_pages_artist.dart';
 
+// [basic-aux-pages] BasicAuxPages
 /// 「辅助页面」的数据包：歌手页 / 歌曲百科 / 专辑信息。
 ///
 /// 这三页的数据真值都在 [BasicController]（插件平台要等网络回执），
@@ -65,6 +67,7 @@ class BasicWikiPageModel {
   final bool loading;
 }
 
+// [basic-album-info-page-model] BasicAlbumInfoPageModel
 /// 专辑信息页的真值（同专辑曲目行的动作串由本模型一起给）。
 class BasicAlbumInfoPageModel {
   const BasicAlbumInfoPageModel({

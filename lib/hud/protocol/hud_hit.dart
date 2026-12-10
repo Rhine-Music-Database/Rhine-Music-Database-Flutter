@@ -1,3 +1,4 @@
+// [file] hud_hit.dart - 区块索引: [hud-hit] [append-hud-player-bar-fixed]
 /// Native HUD hit target model and decoder.
 ///
 /// Wire source: `NativeHud::hit` inserts exactly six fields
@@ -18,6 +19,7 @@
 /// written back into these source rectangles.
 library;
 
+// [hud-hit] HudHit
 /// One decoded hit target, in delivery order.
 final class HudHit {
   const HudHit({
@@ -95,6 +97,7 @@ final class HudHit {
 /// The optional hit key a player-bar producer appends after the six fields.
 const String hudPlayerBarFixedField = 'fixed';
 
+// [append-hud-player-bar-fixed] appendHudPlayerBarFixed
 /// Returns [hit] with `fixed: true` appended, for player-bar targets only.
 ///
 /// `Qt/src/PlayerBar.cpp:46-53` is the only producer of that flag in the Qt

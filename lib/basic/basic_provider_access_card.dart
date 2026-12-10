@@ -1,3 +1,4 @@
+// [file] basic_provider_access_card.dart - 区块索引: [basic-provider-access-card]
 /// 设置页顶部「ACCESS / 音乐平台」卡的 widget 版。
 ///
 /// 为什么放在 widget 层而不是搬 HuD 画笔：设置整页是真实 Flutter 控件
@@ -18,6 +19,7 @@ const double basicProviderAccessCardHeight = 96;
 const double basicProviderAccessCardStride = 116;
 const double basicProviderAccessInset = 20;
 
+// [basic-provider-access-card] BasicProviderAccessCard
 /// 设置页第一屏的平台访问卡。
 class BasicProviderAccessCard extends StatelessWidget {
   const BasicProviderAccessCard({

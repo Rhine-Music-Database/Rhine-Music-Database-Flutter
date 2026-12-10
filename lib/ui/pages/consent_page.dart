@@ -1,3 +1,4 @@
+// [file] consent_page.dart - 区块索引: [business-entry-owner]
 // Consent 门槛页（对应 Qt ConsentActivity 的 presentation 层）。
 //
 // Qt 行为（Qt/android/src/rhine/music/database/ConsentActivity.java）：
@@ -23,6 +24,7 @@ import 'package:rhine_music_database/app/consent_gate.dart';
 
 // 页面
 
+// [business-entry-owner] BusinessEntryOwner
 /// 谁执行 ConsentActivity.java:148-155 的「startActivity(QtActivity)」。
 ///
 /// Qt 只有一处导航；Flutter 有两个天然落点：流程机的 [ConsentPorts.enterBusiness]

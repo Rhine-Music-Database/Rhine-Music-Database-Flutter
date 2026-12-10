@@ -1,3 +1,4 @@
+// [file] portrait_pages_song.dart - 区块索引: [paint-portrait-song-page] [paint-portrait-lyrics-page]
 /// 竖屏（compact）「唱片档案」详情页与「歌词」页：命令流排版，不建 widget。
 ///
 /// 真值来源（几何/层级逐条对齐，C++ 语法改写为 Dart 命令流）：
@@ -70,6 +71,7 @@ String _metaLine(String artist, String album) {
   return '$artist   /   $album';
 }
 
+// [paint-portrait-song-page] paintPortraitSongPage
 /// 唱片档案（详情）页。返回前必须调用 c.finish()。
 ///
 /// 纵向排布自上而下累加（见 [_songLayout]）：卡片吃剩下的高度，三段间距按富余等比放大。
@@ -596,6 +598,7 @@ void _songFooterRow(
   }
 }
 
+// [paint-portrait-lyrics-page] paintPortraitLyricsPage
 /// 歌词页（沉浸播放条 + 滚动歌词）。返回前必须调用 c.finish()。
 void paintPortraitLyricsPage(
   PortraitCanvas c, {

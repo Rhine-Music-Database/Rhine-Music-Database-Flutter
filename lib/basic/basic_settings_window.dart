@@ -1,3 +1,4 @@
+// [file] basic_settings_window.dart - 区块索引: [basic-settings-control-key] [basic-settings-window-actions]
 // FINAL-ACCEPTANCE-155  settings window = real Flutter widget layer
 //
 // m03428（LATEST_DIRECT_USER_FLUTTER_SETTINGS4）把设置页从"HUD 命令/命中
@@ -33,11 +34,13 @@ import 'basic_provider_access_card.dart';
 import '../hud/protocol/hud_frame.dart' show HudStage;
 import '../hud/widgets/settings_row.dart';
 import 'basic_settings.dart';
+import 'basic_settings_search.dart';
 import 'basic_settings_surface.dart';
 
 /// 设置窗口根 widget 的 key（测试用 finder）。
 const Key basicSettingsWindowKey = ValueKey<String>('settings-window');
 
+// [basic-settings-control-key] basicSettingsControlKey
 /// 单行控件的 key 前缀：`settings-control-<rowId>`。
 String basicSettingsControlKey(String rowId) => 'settings-control-$rowId';
 
@@ -58,7 +61,12 @@ class BasicSettingsWindow extends StatefulWidget {
     this.providerUserName = '',
     this.providerSupportsLogin = false,
     this.onProviderAction,
+    this.searchQuery = '',
   });
+
+  /// 设置检索输入串（空 = 分类排版）。横屏只有命中过滤，没有输入框——输入框在
+  /// 竖屏设置页；这里保证带查询进来时卡片只排命中项，而不是画全部设置。
+  final String searchQuery;
 
   /// 横屏设置第一屏的平台卡真值（Qt `SettingsCard.cpp:256-295` 的 providerCard）。
   /// 空名 = 没有平台数据，那张卡就不画。
@@ -233,8 +241,10 @@ class _BasicSettingsWindowState extends State<BasicSettingsWindow> {
       y: bounds.top,
       width: bounds.width,
     );
-    final SettingsCardLayout baseLayout =
-        layoutSettingsCard(viewport: viewport, model: widget.model.sections);
+    final SettingsCardLayout baseLayout = layoutSettingsCard(
+      viewport: viewport,
+      model: _panelModel().sections,
+    );
     // 末尾入口卡不在 settings 模型里：把内容高度补一行链接的高度，
     // 滚动上界用同一份 contentHeight 重算，否则卡片会被裁在可视区外。
     final double pluginsEntryHeight =
@@ -330,7 +340,7 @@ class _BasicSettingsWindowState extends State<BasicSettingsWindow> {
                   ),
                 ),
                 // 3) 框架文本 + 返回按钮（真实 widget，不是画出来的字）。
-                _frame(widget.model, bounds, palette),
+                _frame(_panelModel(), bounds, palette),
                 // 4) 卡片视口：真实 SingleChildScrollView + 真实控件。
                 Positioned.fromRect(
                   rect: viewport,
@@ -501,9 +511,16 @@ class _BasicSettingsWindowState extends State<BasicSettingsWindow> {
     );
   }
 
+  /// 检索态下按查询过滤模型；空查询原样返回（不复制对象，避免多余重建）。
+  BasicSettingsPanelModel _panelModel() {
+    final String query = widget.searchQuery.trim();
+    return query.isEmpty
+        ? widget.model
+        : basicSettingsPanelModelWithQuery(widget.model, query);
+  }
+
   // 卡片内容
-  List<Widget> _cardChildren(
-    SettingsCardLayout layout,
+  List<Widget> _cardChildren(    SettingsCardLayout layout,
     Rect viewport,
     SettingsPalette palette,
   ) {
@@ -1240,6 +1257,7 @@ class _BasicSettingsWindowState extends State<BasicSettingsWindow> {
 
 }
 
+// [basic-settings-window-actions] basicSettingsWindowActions
 /// 供测试/semantics 断言：本层现在展示的控件动作（不含滚动两枚）。
 /// 供测试/semantics 断言：本层现在展示的控件动作（不含滚动两枚）。
 @visibleForTesting

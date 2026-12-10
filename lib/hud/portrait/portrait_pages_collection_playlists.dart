@@ -1,3 +1,4 @@
+// [file] portrait_pages_collection_playlists.dart - 区块索引: [portrait-playlist-row]
 /// 竖屏（compact）「我的歌单」整页：命令流排版，不建 widget。
 ///
 /// 这是资料库 lane 2 的**整页视图**。真源：
@@ -26,6 +27,7 @@ import 'dart:ui' show Rect;
 
 import 'portrait_canvas.dart';
 
+// [portrait-playlist-row] PortraitPlaylistRow
 /// 一行歌单：id（留给后续「播放全部/打开歌单」接线）、标题、曲目数。
 class PortraitPlaylistRow {
   const PortraitPlaylistRow({

@@ -1,3 +1,4 @@
+// [file] hud_frame.dart - 区块索引: [hud-frame-view] [hud-protocol-exception] [hud-frame-gate]
 import 'hud_command.dart';
 import 'hud_hit.dart';
 
@@ -119,6 +120,7 @@ const List<String> hudDeliveredFrameKeys = <String>[
   'stats',
 ];
 
+// [hud-frame-view] HudFrameView
 /// Read-only typed view over the delivered frame object.
 ///
 /// Only the keys the HUD family actually consumes are typed here, each one
@@ -195,6 +197,7 @@ final class HudFrameView {
   }
 }
 
+// [hud-protocol-exception] HudProtocolException
 /// Raised when a delivered snapshot cannot be interpreted at all.
 ///
 /// Structural violations throw instead of degrading: a half-understood
@@ -299,6 +302,7 @@ final class HudFrameEnvelope {
       appliedGeneration == null || generation > appliedGeneration;
 }
 
+// [hud-frame-gate] HudFrameGate
 /// Tracks which snapshot generation is currently on screen.
 ///
 /// Applying is all-or-nothing: a snapshot that is not newer is dropped whole,

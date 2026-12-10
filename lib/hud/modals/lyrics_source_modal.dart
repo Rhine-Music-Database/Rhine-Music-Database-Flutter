@@ -1,3 +1,4 @@
+// [file] lyrics_source_modal.dart - 区块索引: [lyrics-source-measure-text] [lyrics-source-motion] [lyrics-source-select-id]
 /// Qt HUD "lyrics-source" popover — a 1:1 port of the landscape stage branch.
 ///
 /// Every number and string below traces back to the Qt sources:
@@ -17,6 +18,7 @@ library;
 
 // Injected hooks — contract rules 4 and 5
 
+// [lyrics-source-measure-text] LyricsSourceMeasureText
 /// Measures [text] at [size] / [weight] with [tracking], in stage pixels.
 ///
 /// Mirrors the m_glyphs->width(...) call sites of NativeHud::fit()
@@ -91,6 +93,7 @@ const List<Object?> _lightInk = <Object?>[
 
 // Motion — contract rule 6, Qt/src/UiMotion.h:24-42 and UiMotion.cpp:86-120
 
+// [lyrics-source-motion] LyricsSourceMotion
 /// UiMotion::SurfaceMotion: the fade/slide every HUD surface shares.
 ///
 /// Qt seeds the surface fully transparent and slid 12 px down
@@ -262,6 +265,7 @@ String? lyricsSourceActionEffect(String action) {
   return null;
 }
 
+// [lyrics-source-select-id] lyricsSourceSelectId
 /// The source id Qt hands to `LyricsController::selectLocalSource` — the raw
 /// third segment, `parts.value(2)` (Qt/src/NativeHudController.cpp:343),
 /// passed through unchanged and `''` when the action has no third segment

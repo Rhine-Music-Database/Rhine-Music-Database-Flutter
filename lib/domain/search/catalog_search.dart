@@ -1,3 +1,4 @@
+// [file] catalog_search.dart - 区块索引: [search-outcome] [catalog-search-index] [catalog-search-history]
 // 分类检索（歌曲 / 专辑 / 歌单 / 歌手）的纯领域层实现。
 //
 // 规范来源：Qt/src/MusicSiren.cpp:91-190 `MusicLibrary::searchSirenLocal`——
@@ -58,6 +59,7 @@ const int catalogSearchHistoryLimit = 12;
 /// 检索平台名：塞壬曲库（Qt 里 `provider` 字段即此串）。
 const String catalogSearchProvider = 'siren';
 
+// [search-outcome] SearchOutcome
 /// 一次检索的分页结果。
 ///
 /// 字段逐项对齐 Qt MusicLibrary 的 `lists[0] / totals[0] / hasMore[0] / status`
@@ -115,6 +117,7 @@ class SearchOutcome {
       'SearchOutcome(kind: $kind, start: $start, items: ${items.length}, total: $total, hasMore: $hasMore)';
 }
 
+// [catalog-search-index] CatalogSearchIndex
 /// 曲库分类检索索引：构造期一次建好歌手归并表，之后按需分页。
 ///
 /// 曲库是内存数据（塞壬唱片），不涉及网络、并发或持久化：本类只做过滤与分页。
@@ -351,6 +354,7 @@ class CatalogSearchIndex {
   }
 }
 
+// [catalog-search-history] CatalogSearchHistory
 /// 最近搜索白名单（Qt MusicLibrary 的 `searchHistory`）。
 ///
 /// 读写都走 [PreferenceStore]：键名 `search-history`，落盘前缀 `panel/`、

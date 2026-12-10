@@ -227,7 +227,8 @@ Flutter 兼容 DTO 位于 `lib/platform/media_kit.dart`。构建和分发 Androi
 ## Flick
 
 Flick Player Contributors，MIT，固定提交
-`a6174cff4f7d773ac4343c8bf99f5f314d8510da`。来源：
+`cb2b505e75e45194a501892e058cc025b2cc8b28`（2026-12-06 由
+`a5408bc0aa32110eb88fa9c08205317fccaaea88` 追平上游 `main`，含 30 个提交）。来源：
 https://github.com/moss-apps/Flick 。仓库以子模块 `third_party/Flick` 保留上游源码，
 完整许可证位于 `third_party/Flick/LICENSE`。当前未修改上游源码；若在发布产物中
 编译或分发其中代码，须随包保留以下版权与许可声明。

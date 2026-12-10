@@ -1,3 +1,4 @@
+// [file] portrait_pages_provider.dart - 区块索引: [paint-portrait-provider-page] [paint-portrait-provider-access-card]
 /// 竖屏（compact）HUD 的「音乐平台」整页：命令流排版，不建 widget。
 ///
 /// 真源：
@@ -46,6 +47,7 @@ const double _gutter = 20;
 /// 墨块编号的横向中心（Qt `centered(number, 31.5, …)` 与 `fill({20, y, 23, 18})`）。
 const double _numberCenter = 31.5;
 
+// [paint-portrait-provider-page] paintPortraitProviderPage
 /// 竖屏「音乐平台」页。
 ///
 /// 返回下一页内容的 y（Qt 是 `return y + m_scroll + 20`，这里把 scroll 加回去，
@@ -253,6 +255,7 @@ void paintPortraitProviderPage(
   onLayout?.call(math.max(0.0, end - c.contentBottom));
 }
 
+// [paint-portrait-provider-access-card] paintPortraitProviderAccessCard
 /// 设置页那张 `ACCESS / 音乐平台` 卡的可复用版本
 /// （`Qt/src/ResponsiveHudPages.cpp:527-544`）。
 ///

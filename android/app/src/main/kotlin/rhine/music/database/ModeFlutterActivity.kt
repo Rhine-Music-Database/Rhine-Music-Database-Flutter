@@ -22,6 +22,11 @@ abstract class ModeFlutterActivity : FlutterActivity() {
     private var modeChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 进程重建或最近任务恢复时没有当次会话；先回 Flutter 入口，不能直接起业务界面。
+        if (!ModeLaunchSession.isAllowed(rhineMode)) {
+            ModeLaunchSession.startEntry(this)
+            return
+        }
         ModeLaunchSession.attach(this, rhineMode)
         super.onCreate(savedInstanceState)
     }
@@ -51,6 +56,7 @@ abstract class ModeFlutterActivity : FlutterActivity() {
         messenger?.let { owner ->
             BasicAudioChannel.uninstall(owner)
             BasicSettingsChannel.uninstall(owner)
+            PluginBridgeChannel.uninstall(owner)
             GalleryChannel.uninstall(owner)
             if (installLiteAudio) {
                 LiteAudioChannel.uninstall(owner)

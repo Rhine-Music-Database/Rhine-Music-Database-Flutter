@@ -1,3 +1,4 @@
+// [file] portrait_pages_search_kinds.dart - 区块索引: [portrait-search-kind-index]
 /// 竖屏（compact）HUD 的**分类检索页**：歌曲 / 歌手 / 专辑 / 歌单四类 + 分组条。
 ///
 /// 真源与几何来源：
@@ -59,6 +60,7 @@ const List<String> portraitSearchGroupLabels = <String>['原序', '歌手分组'
 /// 分组键（与横向 `kSearchGroupKeys` 同源：`Qt/src/NativeHudSearch.cpp:89`）。
 const List<String> portraitSearchGroupKeys = <String>['none', 'artist', 'album'];
 
+// [portrait-search-kind-index] portraitSearchKindIndex
 /// 当前分类在竖屏 tab 里的下标；未知分类回落到 0（Qt 只对 selectedType 取 0 兜底）。
 int portraitSearchKindIndex(String searchKind) {
   final int index = portraitSearchKindKeys.indexOf(searchKind);

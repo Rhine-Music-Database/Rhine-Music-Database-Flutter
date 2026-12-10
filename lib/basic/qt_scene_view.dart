@@ -1,3 +1,4 @@
+// [file] qt_scene_view.dart - 区块索引: [qt-scene-platform-label] [qt-scene-cover-of] [qt-scene-lane-identity] [basic-scene-settings] [qt-scene-state-snapshot] [qt-scene-window-base]
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -50,6 +51,7 @@ const String qtSceneChannelName = 'rhine.music/qt_scene';
 bool get qtScenePlatformSupported =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+// [qt-scene-platform-label] qtScenePlatformLabel
 String qtScenePlatformLabel() => kIsWeb ? 'Web' : defaultTargetPlatform.name;
 
 const Color _sceneBackground = Color(0xFF11181B);
@@ -286,6 +288,7 @@ int _qtSceneScanRow(
   return -1;
 }
 
+// [qt-scene-cover-of] qtSceneCoverOf
 /// 推给 Qt 的状态快照（JSON 字符串）。
 ///
 /// 只放 Qt 真正会用的键；未知键由 Qt 侧忽略。键的语义：
@@ -398,6 +401,7 @@ int _qtSceneLaneHash(List<BasicListItem> lane) {
   return hash;
 }
 
+// [qt-scene-lane-identity] qtSceneLaneIdentity
 /// 一列条目的完整有序身份：长度 + 全量顺序散列 + 首末 key。
 ///
 /// 只写 length:first:last 时「中间两条对调」不可见，代次不递增，
@@ -495,6 +499,7 @@ class QtSceneIdentityTracker {
 }
 
 
+// [basic-scene-settings] BasicSceneSettings
 /// 原生渲染参数：设置面板里那些**真的影响渲染**的项，随场景快照一起去 Qt。
 ///
 /// 这里只是同一个真值的投影：Dart 侧的唯一真值是 [BasicSettingsRuntime] 的持久化值，
@@ -606,6 +611,7 @@ class BasicSceneSettings {
       portrait, viewerSeq, viewerAction, bootPhase);
 }
 
+// [qt-scene-state-snapshot] qtSceneStateSnapshot
 String qtSceneStateSnapshot(
   BasicViewState state, {
   BasicSceneSettings? settings,
@@ -664,6 +670,7 @@ String qtSceneStateSnapshot(
   return jsonEncode(payload);
 }
 
+// [qt-scene-window-base] qtSceneWindowBase
 /// 40 格语义槽位（5 列 × 8 物理行）。
 ///
 /// Qt 侧已经有真实的 `m_columns` / `physicalSlots` 几何与物理选中（NativeScene.cpp

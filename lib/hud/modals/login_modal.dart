@@ -1,3 +1,4 @@
+// [file] login_modal.dart - 区块索引: [login-modal-title] [login-modal-frame]
 /// Flutter port of the Qt landscape 'login' modal body (modal == 'login').
 ///
 /// Content only. The shared frame — save(), alpha(motion.opacity), the full-stage
@@ -44,6 +45,7 @@ import 'package:rhine_music_database/provider/provider_gateway.dart' show Provid
 /// The modal id this body renders under (Qt modal == 'login', :287).
 const String kLoginModalId = 'login';
 
+// [login-modal-title] loginModalTitle
 /// Qt `modalTitle("login")` (Qt/src/NativeHudModal.cpp:27): `<platform label> LOGIN`.
 String loginModalTitle(String providerLabel) =>
     providerLabel.isEmpty ? 'LOGIN' : '$providerLabel LOGIN';
@@ -418,6 +420,7 @@ final class LoginModal {
   }
 }
 
+// [login-modal-frame] LoginModalFrame
 /// Painted frame of one login modal.
 final class LoginModalFrame {
   const LoginModalFrame({

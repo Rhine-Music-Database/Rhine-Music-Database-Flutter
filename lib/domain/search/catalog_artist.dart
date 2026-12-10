@@ -1,3 +1,4 @@
+// [file] catalog_artist.dart - 区块索引: [catalog-artist]
 // 音乐人归并检索：把曲库歌曲按作者归并成音乐人条目，再按查询做子串过滤。
 //
 // 规范来源：Qt/src/MusicSiren.cpp:91-190（searchSirenLocal 的 artist 分支）
@@ -10,6 +11,7 @@
 //
 // 纯 Dart：不依赖 Flutter，便于在领域层单测。
 
+// [catalog-artist] CatalogArtist
 /// 归并后的音乐人条目。
 class CatalogArtist {
   const CatalogArtist(this.id, this.name, this.trackCount);

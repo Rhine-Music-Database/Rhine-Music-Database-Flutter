@@ -1,3 +1,4 @@
+// [file] viewer_hud.dart - 区块索引: [viewer-hud-rect] [viewer-hud-geometry] [viewer-hud-action-accepted]
 /// Qt 查看器 HUD（stage 单位）的纯数据构建器。
 ///
 /// 真值来源（逐字移植，行号对应 Qt/src）：
@@ -41,6 +42,7 @@ library;
 
 import 'dart:math' as math;
 
+// [viewer-hud-rect] ViewerHudRect
 /// 舞台矩形（Qt stage 单位，1920 基准宽）。
 class ViewerHudRect {
   const ViewerHudRect(this.x, this.y, this.width, this.height);
@@ -152,6 +154,7 @@ class ViewerHudState {
       'resetting: $resetting, ready: $ready, dark: $dark)';
 }
 
+// [viewer-hud-geometry] ViewerHudGeometry
 /// 由舞台宽度派生的 11 个锚点 / 矩形，逐项对应 NativeHudDetail.cpp:518-528。
 ///
 /// 宽度是 viewer(width) 的唯一输入（NativeHud.cpp:224 draw(next, stageWidth, time)）；舞台高恒为 1080，
@@ -254,6 +257,7 @@ List<Object?> _hudInk(bool dark) => dark
     ? <Object?>[0.92, 0.92, 0.92, 1, 'calibratedWhite']
     : <Object?>[0.08, 0.085, 0.075, 1, 'calibratedRGB'];
 
+// [viewer-hud-action-accepted] viewerHudActionAccepted
 /// NativeViewer::action()（NativeViewer.cpp:108-130）的 HUD 侧镜像。
 ///
 /// - [ViewerHudState.isOpen] 为假或 [ViewerHudState.closing] 为真时，scene 丢弃所有 viewer:*

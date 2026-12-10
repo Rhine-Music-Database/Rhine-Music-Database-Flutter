@@ -1,3 +1,4 @@
+// [file] provider_plugins_section.dart - 区块索引: [provider-platform-card] [provider-playlist-editors] [paint-provider-platform-cards] [provider-card-note]
 /// 横屏 `provider` 弹层的**插件平台补充段**：注册表驱动的平台卡、插件平台分组、
 /// 当前平台标记，以及 Qt 真值里那张「第三方平台插件」卡。
 ///
@@ -60,6 +61,7 @@ const String providerPluginsCardNote = '插件市场 / 安装与启用';
 /// 第 6 张卡的正号（`:394` `centeredText("+", left + cardWidth / 2, y + 84, 54, "light", true);`）。
 const String providerPluginsCardGlyph = '+';
 
+// [provider-platform-card] ProviderPlatformCard
 /// 一张平台卡（`Qt/src/NativeHudModal.cpp:305-320` 的 `providerCardsState()` 行）。
 final class ProviderPlatformCard {
   const ProviderPlatformCard({
@@ -132,6 +134,7 @@ List<ProviderPlatformCard> providerPlatformCards({
   return <ProviderPlatformCard>[...builtin, ...plugins];
 }
 
+// [provider-playlist-editors] providerPlaylistEditors
 /// 支持歌单编辑的平台中文名（`Qt/src/NativeHudModal.cpp:322-338`
 /// `providerPlaylistEditors()`）。
 ///
@@ -219,6 +222,7 @@ ProviderCardsLayout providerCardsLayout({
   );
 }
 
+// [paint-provider-platform-cards] paintProviderPlatformCards
 /// 画平台卡组（`Qt/src/NativeHudModal.cpp:345-399`），不含第 6 张插件卡。
 ///
 /// 每张卡：填充 tint（选中 alpha 更高）→ `hit(…, "provider:<id>", name)` →
@@ -336,6 +340,7 @@ void paintProviderPluginsCard(
   }
 }
 
+// [provider-card-note] providerCardNote
 /// 卡内 note（`Qt/src/NativeHudModal.cpp:347-356`）：
 /// local/siren 恒「无需登录」，其余按 `authenticated` 二选一。
 String providerCardNote(ProviderPlatformCard card) {

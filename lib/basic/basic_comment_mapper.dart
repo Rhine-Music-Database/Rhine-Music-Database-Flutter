@@ -1,3 +1,4 @@
+// [file] basic_comment_mapper.dart - 区块索引: [basic-comment-compact-count]
 /// 评论领域状态 → 竖屏评论页只读视图模型的映射层（纯 Dart，不 import flutter/widgets）。
 ///
 /// 分工（三层各自的边界都是既有约定，不要在本文件里打穿）：
@@ -36,6 +37,7 @@ import '../../domain/comments/comment_controller.dart';
 import '../../provider/provider_gateway.dart';
 import '../hud/portrait/portrait_pages_comments.dart';
 
+// [basic-comment-compact-count] basicCommentCompactCount
 /// Qt `CommentsController::compactCount(int)`（`Qt/src/CommentsController.cpp:101-109`）。
 ///
 /// 规则（逐字照抄，**不是**「>=10000 就 (n/10000).toStringAsFixed(1) 万」的变体）：

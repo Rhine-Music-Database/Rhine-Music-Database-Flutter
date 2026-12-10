@@ -1,9 +1,11 @@
+// [file] provider_assets.dart - 区块索引: [provider-asset-loader]
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:rhine_music_database/provider/provider_descriptor.dart';
 import 'package:rhine_music_database/provider/provider_registry.dart';
 
+// [provider-asset-loader] ProviderAssetLoader
 /// 平台注册表的 Flutter 侧装载器：把内置 descriptor 读进 [ProviderRegistry]。
 ///
 /// 数据来源分两路（与 Qt `ProviderRegistry::load` 的优先级一致）：

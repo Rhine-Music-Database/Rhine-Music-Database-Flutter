@@ -150,18 +150,22 @@ void main() {
     expect(b.hits[2].label, '设置');
   });
 
-  test('footer session label mapping (NativeHud.cpp:357-373)', () {
+  test('footer session label comes from the injected descriptor sessionLabel (NativeHud.cpp:357-373)', () {
+    // Qt NativeHud.cpp:359-367 的分支只决定"用不用 registry.sessionLabel()"：
+    // local 恒用、siren 恒用、已登录的第三方用；游客一律 GUEST SESSION。
+    // 标签本身由 descriptor 的 display.sessionLabel 注入，不再按平台 id 写死。
     List<List<Object?>> rows = <List<Object?>>[
-      <Object?>[true, false, '', 'netease', 'LOCAL LIBRARY'],
-      <Object?>[false, false, '', 'netease', 'GUEST SESSION'],
-      <Object?>[false, true, '', 'netease', 'SIREN RECORDS'],
-      <Object?>[false, false, 'u1', 'netease', 'NETEASE SESSION'],
-      <Object?>[false, false, 'u1', 'qq', 'QQ SESSION'],
-      <Object?>[false, false, 'u1', 'kugou', 'KUGOU SESSION'],
+      <Object?>[true, false, '', 'LOCAL LIBRARY', 'LOCAL LIBRARY'],
+      <Object?>[false, false, '', 'NETEASE SESSION', 'GUEST SESSION'],
+      <Object?>[false, true, '', 'SIREN RECORDS', 'SIREN RECORDS'],
+      <Object?>[false, false, 'u1', 'NETEASE SESSION', 'NETEASE SESSION'],
+      <Object?>[false, false, 'u1', 'QQ SESSION', 'QQ SESSION'],
+      <Object?>[false, false, 'u1', 'KUGOU SESSION', 'KUGOU SESSION'],
+      <Object?>[false, false, 'u1', 'BODIAN SESSION', 'BODIAN SESSION'],
     ];
     for (final List<Object?> row in rows) {
       final FakeSink s = FakeSink();
-      HudChrome(s, FakeText()).footer(width: 1920, isLocal: row[0] as bool, isSiren: row[1] as bool, uid: row[2] as String, provider: row[3] as String);
+      HudChrome(s, FakeText()).footer(width: 1920, isLocal: row[0] as bool, isSiren: row[1] as bool, uid: row[2] as String, sessionLabel: row[3] as String);
       expect(s.ops.first, <Object?>['fill', <Object?>[119.0 / 255, 123.0 / 255, 96.0 / 255, 1], 59, 971, 5, 5]);
       final HudWireCommand t = s.ops[1];
       expect(t[0], 'text');
@@ -183,7 +187,7 @@ void main() {
   test('chromeView emission order: mask -> brand -> navigation -> footer (NativeHud.cpp:267-311)', () {
     final FakeSink s = FakeSink();
     HudChrome(s, FakeText()).chromeView(width: 1920, archiveMode: true, suppressMask: false, libraryName: 'LIB',
-        isLocal: true, isSiren: false, uid: 'u1', provider: 'netease', archiveMaskStrength: 50, updaterAvailable: false);
+        isLocal: true, isSiren: false, uid: 'u1', sessionLabel: 'NETEASE SESSION', archiveMaskStrength: 50, updaterAvailable: false);
     expect(s.ops[0][0], 'save');
     expect(s.ops[1][0], 'clip');
     expect(s.ops[2][0], 'right-mask');
@@ -206,14 +210,14 @@ void main() {
   test('chromeView suppresses mask outside archive mode or when suppressed', () {
     final FakeSink s = FakeSink();
     HudChrome(s, FakeText()).chromeView(width: 1920, archiveMode: false, suppressMask: false, libraryName: 'LIB',
-        isLocal: true, isSiren: false, uid: '', provider: 'netease', archiveMaskStrength: 50, updaterAvailable: false);
+        isLocal: true, isSiren: false, uid: '', sessionLabel: 'NETEASE SESSION', archiveMaskStrength: 50, updaterAvailable: false);
     expect(s.ops.any((HudWireCommand c) => c[0] == 'right-mask'), isFalse);
     // A1 review F6: NativeHud.cpp:272 also skips the mask when the caller reports suppression
     // (the Qt condition is !(lyricsMode && !player.current.isEmpty())). The rest of the chrome
     // band must still be emitted.
     final FakeSink t = FakeSink();
     HudChrome(t, FakeText()).chromeView(width: 1920, archiveMode: true, suppressMask: true, libraryName: 'LIB',
-        isLocal: true, isSiren: false, uid: 'u1', provider: 'netease', archiveMaskStrength: 50, updaterAvailable: false);
+        isLocal: true, isSiren: false, uid: 'u1', sessionLabel: 'NETEASE SESSION', archiveMaskStrength: 50, updaterAvailable: false);
     expect(t.ops.any((HudWireCommand c) => c[0] == 'right-mask'), isFalse);
     expect(t.ops.any((HudWireCommand c) => c[0] == 'save'), isFalse);
     expect(t.ops.any((HudWireCommand c) => c[0] == 'clip'), isFalse);

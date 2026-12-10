@@ -36,6 +36,7 @@ void main() {
       ));
   final String proguard = _source('android/app/proguard-rules.pro');
   final String androidBuild = _source('android/build.gradle.kts');
+  final String androidAppBuild = _source('android/app/build.gradle.kts');
   final String lite =
       _stripKotlinComments(_source(
         'android/app/src/main/kotlin/rhine/music/database/lite/MainActivity.kt',
@@ -52,6 +53,27 @@ void main() {
         contains('android:name=".EntryActivity"'),
       );
       expect(manifestCode, isNot(contains('.ModeGateActivity')));
+    });
+
+    test('EntryActivity keeps the Flutter engine across configuration changes', () {
+      final String entryActivity =
+          RegExp(r'<activity\s+android:name="\.EntryActivity"[^>]*>')
+              .firstMatch(manifestCode)!
+              .group(0)!;
+      for (final String change in <String>[
+        'orientation',
+        'screenSize',
+        'smallestScreenSize',
+        'uiMode',
+        'density',
+      ]) {
+        expect(
+          entryActivity,
+          contains(change),
+          reason:
+              '旋转/分屏重建会在同一进程里重启 Flutter 入口与诊断 SDK',
+        );
+      }
     });
 
     test('Full MainActivity points QtLoader at the staged application library', () {
@@ -115,8 +137,23 @@ void main() {
     test('stale business tasks return to Flutter entry instead of bypassing it', () {
       expect(session, contains('private const val FULL_COMPONENT = "rhine.music.database.MainActivity"'));
       expect(session, contains('private const val LITE_COMPONENT = "rhine.music.database.lite.MainActivity"'));
-      expect(session, contains('!ModeLaunchSession.isAllowed(mode)'));
-      expect(session, contains('return EntryActivity()'));
+      expect(session, contains('fun startEntry(activity: Activity)'));
+      // 不能用 AppComponentFactory 顶替宿主类：实例仍按原 ComponentName 记账，
+      // 入口的 CLEAR_TOP|SINGLE_TOP 会复用被顶替的实例自己。
+      expect(session, isNot(contains('CoreComponentFactory')));
+      expect(manifestCode, isNot(contains('appComponentFactory')));
+      final int gate = full.indexOf('ModeLaunchSession.isAllowed(RhineMode.FULL)');
+      final int qtSuper = full.indexOf('super.onCreate(savedInstanceState)');
+      expect(gate, greaterThanOrEqualTo(0));
+      expect(gate < qtSuper, isTrue);
+      final String modeHost =
+          _stripKotlinComments(_source(
+            'android/app/src/main/kotlin/rhine/music/database/ModeFlutterActivity.kt',
+          ));
+      final int liteGate = modeHost.indexOf('ModeLaunchSession.isAllowed(rhineMode)');
+      final int fltSuper = modeHost.indexOf('super.onCreate(savedInstanceState)');
+      expect(liteGate, greaterThanOrEqualTo(0));
+      expect(liteGate < fltSuper, isTrue);
     });
   });
 
@@ -158,6 +195,10 @@ void main() {
       expect(bridge, contains('revealSystemBars(Activity activity)'));
       expect(bridge, contains('controller.show(WindowInsets.Type.statusBars()'));
       expect(bridge, contains('TRANSIENT_BARS_MS = 3500L'));
+      // 延迟收栏不能把已销毁的 Activity 续命。
+      expect(bridge, contains('WeakReference<Activity>'));
+      expect(bridge, contains('public static void release(Activity activity)'));
+      expect(full, contains('RhineWindowBridge.release(this)'));
       final String androidWindow = _source('Qt/src/AndroidWindow.cpp');
       expect(androidWindow, contains('RhineWindowBridge'));
       expect(androidWindow, contains('configureWindow'));
@@ -283,6 +324,32 @@ void main() {
       expect(androidWindow, contains('std::function<void()> resumeWindow'));
     });
 
+    test('Flutter mode hosts release every static channel they install', () {
+      final String modeHost =
+          _stripKotlinComments(_source(
+            'android/app/src/main/kotlin/rhine/music/database/ModeFlutterActivity.kt',
+          ));
+      final String pluginChannel =
+          _stripKotlinComments(_source(
+            'android/app/src/main/kotlin/rhine/music/database/porting/PluginBridgeChannel.kt',
+          ));
+      final int destroy = modeHost.indexOf('override fun onDestroy()');
+      expect(destroy, greaterThanOrEqualTo(0));
+      final String teardown = modeHost.substring(destroy);
+      for (final String uninstall in <String>[
+        'BasicAudioChannel.uninstall(owner)',
+        'BasicSettingsChannel.uninstall(owner)',
+        'PluginBridgeChannel.uninstall(owner)',
+        'GalleryChannel.uninstall(owner)',
+        'LiteAudioChannel.uninstall(owner)',
+      ]) {
+        expect(teardown, contains(uninstall), reason: uninstall);
+      }
+      // 只拆自己的 messenger：旧宿主收尾不能拆掉新宿主刚装上的 handler。
+      expect(pluginChannel, contains('installedMessenger !== messenger'));
+      expect(pluginChannel, contains('setMethodCallHandler(null)'));
+    });
+
     test('Flick receives AGP and Flutter profile before variants are locked', () {
       expect(androidBuild, contains('project(":rust_lib_flick_player")'));
       expect(
@@ -290,6 +357,18 @@ void main() {
         contains('pluginManager.apply("com.android.library")'),
       );
       expect(androidBuild, contains('buildTypes.create("profile")'));
+    });
+
+    test('FullMode media service source is guarded before the silent Sync', () {
+      expect(
+        androidAppBuild,
+        contains('Qt/android/src/rhine/music/database/RhineMediaService.java'),
+      );
+      expect(androidAppBuild, contains('qtFullMediaServiceSource.isFile'));
+      expect(
+        androidAppBuild,
+        contains('ClassNotFoundException'),
+      );
     });
 
     test('Qt and Flutter migrate the same plugin session cookies', () {
@@ -433,6 +512,22 @@ void main() {
       expect(policy, contains('androidInstancePoolOnGles()'));
       expect(policy, contains('androidSkipIdleMotionWork()'));
       expect(policy, contains('androidDifferentialGlobals()'));
+    });
+  });
+
+  group('lite/MainActivity.kt 行动模式横屏提醒', () {
+    final String liteKt = File(
+      'android/app/src/main/kotlin/rhine/music/database/lite/MainActivity.kt',
+    ).readAsStringSync();
+    final String liteCode = _stripKotlinComments(liteKt);
+
+    test('不锁方向，横屏提醒走原生 AlertDialog 且由 onConfigurationChanged 接管', () {
+      expect(liteCode.contains('setRequestedOrientation'), isFalse);
+      expect(liteCode.contains('android:screenOrientation'), isFalse);
+      expect(liteCode.contains('AlertDialog.Builder'), isTrue);
+      expect(liteCode.contains('onConfigurationChanged'), isTrue);
+      expect(liteCode.contains('super.onConfigurationChanged(newConfig)'), isTrue,
+          reason: '转发给 FlutterActivity，保持 Flutter 自身的显示指标更新');
     });
   });
 }

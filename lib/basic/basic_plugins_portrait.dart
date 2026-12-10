@@ -1,3 +1,4 @@
+// [file] basic_plugins_portrait.dart - 区块索引: [basic-portrait-plugins-page] [basic-portrait-plugin-detail-page] [basic-landscape-plugins-page] [basic-landscape-plugin-detail-page]
 // 插件管理页 / 插件详情页（竖屏整页 + 横屏 modal）。
 //
 // 竖屏同 `basic_settings_portrait.dart`：HUD 画纸色/页头/迷你播放条/底栏，内容区是
@@ -86,6 +87,7 @@ const double _landscapeInstalledRowHeight = 74;
 /// 市场行右侧主操作宽（Qt `actionWidth = 126`）。
 const double _landscapeMarketActionWidth = 126;
 
+// [basic-portrait-plugins-page] BasicPortraitPluginsPage
 /// 竖屏插件管理页：市场列表 + 已安装列表。
 class BasicPortraitPluginsPage extends StatefulWidget {
   const BasicPortraitPluginsPage({
@@ -690,6 +692,7 @@ Widget _pluginUninstallConfirm({
   );
 }
 
+// [basic-portrait-plugin-detail-page] BasicPortraitPluginDetailPage
 /// 竖屏「插件详情」页（Qt `ResponsiveHudPages.cpp:793-852`）。
 class BasicPortraitPluginDetailPage extends StatelessWidget {
   const BasicPortraitPluginDetailPage({
@@ -948,6 +951,7 @@ class BasicPortraitPluginDetailPage extends StatelessWidget {
 // 市场行 82、已安装行 74；缩放与设置横屏窗口同式（stage.scale 缩一次）。
 // ===========================================================================
 
+// [basic-landscape-plugins-page] BasicLandscapePluginsPage
 /// 横屏「插件管理」：市场栏 + 已安装栏，两栏独立滚动。
 class BasicLandscapePluginsPage extends StatefulWidget {
   const BasicLandscapePluginsPage({
@@ -1388,6 +1392,7 @@ class _BasicLandscapePluginsPageState extends State<BasicLandscapePluginsPage> {
   }
 }
 
+// [basic-landscape-plugin-detail-page] BasicLandscapePluginDetailPage
 /// 横屏「插件详情」（Qt `NativeHudModal.cpp:627-686`）。
 class BasicLandscapePluginDetailPage extends StatelessWidget {
   const BasicLandscapePluginDetailPage({

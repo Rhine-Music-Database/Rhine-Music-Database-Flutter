@@ -1,3 +1,4 @@
+// [file] lite_flick_dsp_port.dart - 区块索引: [lite-flick-dsp-backend] [flick-native-dsp-backend] [lite-flick-dsp-port] [build-flick-eq-bands]
 library;
 
 import 'dart:async';
@@ -14,6 +15,7 @@ import '../lite_audio_models.dart';
 import '../lite_audio_ports.dart';
 import 'lite_flick_runtime.dart';
 
+// [lite-flick-dsp-backend] LiteFlickDspBackend
 abstract interface class LiteFlickDspBackend {
   Future<void> ensureInitialized();
 
@@ -71,6 +73,7 @@ abstract interface class LiteFlickDspBackend {
   String get activeEngine;
 }
 
+// [flick-native-dsp-backend] FlickNativeDspBackend
 class FlickNativeDspBackend implements LiteFlickDspBackend {
   const FlickNativeDspBackend();
 
@@ -278,6 +281,7 @@ class FlickNativeDspBackend implements LiteFlickDspBackend {
   }
 }
 
+// [lite-flick-dsp-port] LiteFlickDspPort
 class LiteFlickDspPort implements LiteAudioPort, LiteAudioOptionsPort {
   LiteFlickDspPort({
     LiteFlickDspBackend? backend,
@@ -534,6 +538,7 @@ class LiteFlickDspPort implements LiteAudioPort, LiteAudioOptionsPort {
   }
 }
 
+// [build-flick-eq-bands] buildFlickEqBands
 List<rust_eq.EqBandSpec> buildFlickEqBands({
   required bool enabled,
   required LiteToneControl tone,

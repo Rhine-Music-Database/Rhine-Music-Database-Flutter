@@ -1,3 +1,4 @@
+// [file] basic_hud.dart - 区块索引: [basic-navigation-left] [basic-prefetch-direction] [basic-discover-prefetch-identity] [basic-hud-region-rects] [basic-hud-owns-stage-point] [basic-hud-surface]
 import 'dart:collection';
 import 'dart:math' as math;
 
@@ -83,6 +84,7 @@ const double basicPortraitListOffset = 1080.0;
 const double basicPortraitListShift =
     basicPortraitListOffset - ruler.trackRulerWindowTop;
 
+// [basic-navigation-left] basicNavigationLeft
 /// 侧栏起点：Qt NativeHud.cpp:408 `navigationLeft(width) = width - 789`。
 double basicNavigationLeft(double width) => width - 789;
 
@@ -155,6 +157,7 @@ final class _MappedReadOnlyList<S, T> extends ListBase<T> {
       throw UnsupportedError('read-only projection');
 }
 
+// [basic-prefetch-direction] BasicPrefetchDirection
 /// 一帧的扁平命令流 + 命中集合。绘制（HudStagePainter）与命中（HitLayer）
 /// 消费同一份，禁止各自再推导坐标。
 /// 相邻行封面预热的方向追踪器（HUD 一侧，纯状态，不碰几何也不碰网络）。
@@ -274,6 +277,7 @@ class BasicHudPrefetch {
   }
 }
 
+// [basic-discover-prefetch-identity] basicDiscoverPrefetchIdentity
 /// 竖屏发现页的预热身份：模态页 + tab + 瓦片列数。
 ///
 /// tab 变了内容就换了（「推荐歌单」与「新歌速递」是两套列表），列数变了行边界
@@ -433,6 +437,16 @@ class BasicHudFrame {
     /// 当前平台显示名（Qt `providerName()`）。切到插件平台后横屏页头/页脚、
     /// 详情页的 provider 字段都必须跟着换，不能继续写死「塞壬唱片」。
     String providerName = basicLibraryName,
+    /// 页脚会话标签（Qt `ProviderRegistry::sessionLabel(provider)`，descriptor 的
+    /// `display.sessionLabel`，缺省 `label + ' SESSION'`；descriptor 缺失时为空）。
+    /// 页脚不再按平台 id 写死。
+    String providerSessionLabel = '',
+    /// descriptor 的 `strings.officialEntry`（详情页官方入口文案）。
+    String officialEntry = '',
+    /// descriptor 的 `operations.subscriptionStatus`（详情页订阅态修正门）。
+    bool subscriptionStatusSupported = false,
+    /// descriptor 的 `capabilities.preview`（详情页「试听片段」门）。
+    bool previewAvailable = false,
     /// 当前平台是否就是内置塞壬（Qt `isSiren()`）。false 时横屏页头的
     /// 「＋ 塞壬曲库」应变成「＋ 我的音乐」、页脚 session 不再是 SIREN RECORDS。
     bool isSirenProvider = true,
@@ -629,7 +643,9 @@ class BasicHudFrame {
       isLocal: localPlatform,
       isSiren: sirenPlatform,
       uid: accountUid,
-      provider: providerId,
+      // 页脚会话串：descriptor 的 display.sessionLabel（Qt
+      // ProviderRegistry::sessionLabel(provider)），由宿主解析后传入。
+      sessionLabel: providerSessionLabel,
       archiveMaskStrength: archiveMaskStrength.round(),
       updaterAvailable: false,
     );
@@ -648,6 +664,9 @@ class BasicHudFrame {
           providerName: providerName,
           isSiren: sirenPlatform,
           commentsAvailable: commentsAvailable,
+          officialEntry: officialEntry,
+          subscriptionStatusSupported: subscriptionStatusSupported,
+          previewAvailable: previewAvailable,
           // 喜欢态与本机集合同源（Qt `NativeHud.cpp:472` 的 `selectedLiked`）：
           // 端口没接上就当"未知/未喜欢"，不伪造已喜欢。
           songLiked: state.song == null
@@ -2311,6 +2330,7 @@ class BasicHudFrame {
                     name: descriptor.name,
                     label: descriptor.label,
                     detail: descriptor.detail,
+                    editablePlaylist: descriptor.playlistEditable,
                   ),
             ],
     ).build();
@@ -2544,6 +2564,12 @@ class BasicHudFrame {
     bool isSiren = true,
     /// 「查看评论」是否可用（Qt `music.commentsAvailable()`）。
     bool commentsAvailable = false,
+    /// descriptor 的 `strings.officialEntry`（Qt NativeHudDetail.cpp:288-290）。
+    String officialEntry = '',
+    /// descriptor 的 `operations.subscriptionStatus`（Qt NativeHudDetail.cpp:223）。
+    bool subscriptionStatusSupported = false,
+    /// descriptor 的 `capabilities.preview`（Qt NativeHudDetail.cpp:292）。
+    bool previewAvailable = false,
     /// 当前曲目是否已在本机喜欢集合里（Qt `likedIDs` / `lists[1]`）。
     bool songLiked = false,
     /// 当前平台是否允许改喜欢态（Qt `music.canMutate("/like")`）。
@@ -2578,6 +2604,9 @@ class BasicHudFrame {
       likedInIds: songLiked,
       likedInList: songLiked,
       commentsAvailable: commentsAvailable,
+      officialEntry: officialEntry,
+      subscriptionStatusSupported: subscriptionStatusSupported,
+      previewAvailable: previewAvailable,
       providerName: providerName,
       uid: '',
       detailLoading: state.songWikiLoading,
@@ -2741,6 +2770,7 @@ Rect basicLibraryListStageRect({
   );
 }
 
+// [basic-hud-region-rects] basicHudRegionRects
 /// HUD 自己的触摸区域（stage 坐标，闭区间）：每个命中形状（含 android 的触控
 /// 余量，口径与 [HitLayer.effectiveRect] 同一处）＋曲目列矩形。
 ///
@@ -2821,6 +2851,7 @@ List<Rect> basicHudOwnedStageRects({
   );
 }
 
+// [basic-hud-owns-stage-point] basicHudOwnsStagePoint
 /// 这条 stage 坐标的指针是否归 HUD 消费（闭区间，与 [HitLayer.containsClosed]
 /// 同一约定：右/下边界也算命中）。
 bool basicHudOwnsStagePoint(
@@ -2904,6 +2935,7 @@ class _LibraryDragRecognizer extends VerticalDragGestureRecognizer {
   }
 }
 
+// [basic-hud-surface] BasicHudSurface
 /// 命中/绘制共用外壳：CustomPaint 只重放本帧命令，手势层只解析命中。
 class BasicHudSurface extends StatefulWidget {
   const BasicHudSurface({
@@ -2962,6 +2994,10 @@ class BasicHudSurface extends StatefulWidget {
     this.providers = const <ProviderDescriptor>[],
     this.providerId = '',
     this.providerName = '',
+    this.providerSessionLabel = '',
+    this.officialEntry = '',
+    this.subscriptionStatusSupported = false,
+    this.previewAvailable = false,
     this.isSirenProvider = true,
     this.accountUid = '',
     this.localPlatform = false,
@@ -3015,6 +3051,18 @@ class BasicHudSurface extends StatefulWidget {
   /// 当前平台显示名与「是否内置塞壬」：竖屏/横屏页头、详情页 provider 字段都读它。
   final String providerName;
   final bool isSirenProvider;
+
+  /// 页脚会话标签（descriptor 的 `display.sessionLabel`）。
+  final String providerSessionLabel;
+
+  /// descriptor 的 `strings.officialEntry`（详情页官方入口文案）。
+  final String officialEntry;
+
+  /// descriptor 的 `operations.subscriptionStatus`（详情页订阅态修正门）。
+  final bool subscriptionStatusSupported;
+
+  /// descriptor 的 `capabilities.preview`（详情页「试听片段」门）。
+  final bool previewAvailable;
 
   /// 当前登录用户 id（空 = 未登录）。
   final String accountUid;
@@ -3629,6 +3677,10 @@ class _BasicHudSurfaceState extends State<BasicHudSurface>
       localMusicEnabled: widget.localMusicEnabled,
       // 平台显示名与「是否内置塞壬」必须透到帧里，否则页头仍画「＋ 塞壬曲库」。
       providerName: widget.providerName,
+      providerSessionLabel: widget.providerSessionLabel,
+      officialEntry: widget.officialEntry,
+      subscriptionStatusSupported: widget.subscriptionStatusSupported,
+      previewAvailable: widget.previewAvailable,
       isSirenProvider: widget.isSirenProvider,
       accountUid: widget.accountUid,
       localPlatform: widget.localPlatform,

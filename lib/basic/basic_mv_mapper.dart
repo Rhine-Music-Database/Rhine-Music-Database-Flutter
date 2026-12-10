@@ -1,3 +1,4 @@
+// [file] basic_mv_mapper.dart - 区块索引: [basic-mv-panel-model-of]
 /// 领域层 [`MvState`] → 竖屏/横屏 MV 面板视图模型 [`MvPanelModel`] 的映射。
 ///
 /// 与 `basic_comment_mapper.dart` 同一分工：hud 层（`lib/hud/**`）刻意不 import
@@ -13,6 +14,7 @@ import '../domain/mv/mv_controller.dart';
 import '../hud/portrait/portrait_pages_mv.dart';
 import '../provider/provider_gateway.dart' show ProviderMvVersion;
 
+// [basic-mv-panel-model-of] basicMvPanelModelOf
 /// 把 MV 领域态映射成面板模型。
 ///
 /// [decodable] 看当前是否已解析出可播放地址；拿不到才画「本机未接入视频解码」。

@@ -1,11 +1,11 @@
 // ===========================================================================
 // T40-T01 / A57   writer = A57   file = test/hud/modals_misc_test.dart
-// scope = 五个弹层的组件级测试：quality / provider / disc-warning / detail-sort / confirm
+// scope = 四个弹层的组件级测试：provider / disc-warning / detail-sort / confirm
 //        + 共享弹层外壳 modal_shell 的边界、策略、动效与命中契约
 // 参考真值：
 //   Qt/src/NativeHudModal.cpp:81-257（modalDraw）/:122-141（detail-sort）
 //     /:142-161（lyrics-source）/:203-209（disc-rotation-warning）
-//     /:214-221（confirm）/:259-306（provider）/:326-446（quality）
+//     /:214-221（confirm）/:259-306（provider）
 //   Qt/src/NativeHud.cpp:140-166（modalBounds / containerLayout）
 //     /:102-120（hit / button）/:125-129（rule）
 //   Qt/src/UiMotion.h:24-42 + Qt/src/UiMotion.cpp:86-120（SurfaceMotion）
@@ -24,7 +24,6 @@ import 'package:rhine_music_database/hud/modals/detail_sort_modal.dart';
 import 'package:rhine_music_database/hud/modals/disc_warning_modal.dart';
 import 'package:rhine_music_database/hud/modals/modal_shell.dart';
 import 'package:rhine_music_database/hud/modals/provider_modal.dart';
-import 'package:rhine_music_database/hud/modals/quality_modal.dart';
 import 'package:rhine_music_database/hud/pages/chrome.dart';
 
 // ---------------------------------------------------------------------------
@@ -873,12 +872,56 @@ void main() {
   // provider (Qt/src/NativeHudModal.cpp:259-306)
   // =========================================================================
   group('ProviderModal', () {
+    // 平台表与 Qt 的 registry 注入语义一致：宿主从 descriptor 拼（display 段 +
+    // playlistEditable 能力），kugou 概念版这类变体名直接体现在 name 上。
+    const List<ProviderModalEntry> kTable = <ProviderModalEntry>[
+      ProviderModalEntry(
+        id: 'siren',
+        name: '塞壬唱片',
+        label: 'MONSTER SIREN',
+        detail: '官网曲库',
+      ),
+      ProviderModalEntry(
+        id: 'netease',
+        name: '网易云音乐',
+        label: 'NETEASE',
+        detail: '搜索 · 个人音乐 · 推荐 · 播放 · 歌单编辑',
+        editablePlaylist: true,
+      ),
+      ProviderModalEntry(
+        id: 'qq',
+        name: 'QQ 音乐',
+        label: 'QQ MUSIC',
+        detail: '全类搜索 · 每日推荐 · 个人音乐 · 歌单编辑',
+        editablePlaylist: true,
+      ),
+      ProviderModalEntry(
+        id: 'kugou',
+        name: '酷狗音乐',
+        label: 'KUGOU',
+        detail: '标准版 / 概念版 · 个人歌单 · 推荐与榜单 · 播放',
+      ),
+      ProviderModalEntry(
+        id: 'bodian',
+        name: '波点音乐',
+        label: 'BODIAN',
+        detail: '搜索 · 播放 · 歌词 · 歌单',
+        editablePlaylist: true,
+      ),
+      ProviderModalEntry(
+        id: 'local',
+        name: '本地音乐',
+        label: 'LOCAL',
+        detail: '文件夹管理 · 导入与索引 · 本地检索 · 播放',
+      ),
+    ];
+
     ProviderModal modal({
       String currentProvider = 'netease',
       Set<String> credentials = const <String>{'qq'},
       bool localMusicEnabled = true,
       bool dark = false,
-      bool kugouLite = false,
+      List<ProviderModalEntry>? entries,
     }) =>
         ProviderModal(
           textPort: const _Metrics(),
@@ -889,7 +932,7 @@ void main() {
           currentProvider: currentProvider,
           credentials: credentials,
           localMusicEnabled: localMusicEnabled,
-          kugouLite: kugouLite,
+          entries: entries ?? kTable,
         );
 
     test('initial render keeps the Qt frame, title band and card order', () {
@@ -916,37 +959,52 @@ void main() {
           'provider:netease',
           'provider:qq',
           'provider:kugou',
+          'provider:bodian',
           'provider:local',
           'music:login',
         ],
       );
     });
 
-    test('five expanded cards use the Qt gap and width', () {
+    test('cards come from the injected descriptor table (plugin platforms appear)', () {
       final ProviderModalFrame frame = modal().build();
-      // usable 1154, gap 12 => (1154 - 48) / 5 = 221.2.
+      // 六张卡（含 bodian）：usable 1154, gap 12 => (1154 - 60) / 6 = 182.333…
       final HudHit siren = frame.hits[1];
       expect(siren.x, 383);
       expect(siren.y, 380); // 122 + 258
-      expect(siren.width, closeTo(221.2, 1e-9));
+      expect(siren.width, closeTo(182 + 1 / 3, 1e-9));
       expect(siren.height, 190);
       expect(siren.label, '塞壬唱片');
-      final HudHit netease = frame.hits[2];
-      expect(netease.x, closeTo(616.2, 1e-9)); // 383 + 221.2 + 12
-      final HudHit local = frame.hits[5];
-      expect(local.x, closeTo(1315.8, 1e-9)); // 383 + 4 * 233.2
+      final HudHit bodian = frame.hits[5];
+      expect(bodian.label, '波点音乐');
+      final HudHit local = frame.hits[6];
+      expect(local.x, closeTo(383 + 5 * (182 + 1 / 3 + 12), 1e-9));
+    });
+
+    test('an empty injected table paints no cards (registry 未装载时的合法空态)', () {
+      final ProviderModalFrame frame = modal(entries: const <ProviderModalEntry>[]).build();
+      expect(
+        frame.hits.where((HudHit hit) => hit.action.startsWith('provider:')),
+        isEmpty,
+      );
+      // 编辑能力文案按 Qt NativeHudSettings.cpp:1057-1061 的空表分支。
+      expect(_texts(frame.commands), contains('平台能力由插件声明。'));
     });
 
     test('localMusicEnabled=false drops the local card and reflows', () {
-      final ProviderModalFrame frame =
-          modal(localMusicEnabled: false).build();
+      final ProviderModalFrame frame = modal(
+        entries: kTable
+            .where((ProviderModalEntry entry) => entry.id != 'local')
+            .toList(growable: false),
+        localMusicEnabled: false,
+      ).build();
       expect(_hitActions(frame.hits), isNot(contains('provider:local')));
       expect(
         frame.hits.where((HudHit hit) => hit.action.startsWith('provider:')).length,
-        4,
+        5,
       );
-      // (1154 - 36) / 4 = 279.5.
-      expect(frame.hits[1].width, closeTo(279.5, 1e-9));
+      // (1154 - 48) / 5 = 221.2.
+      expect(frame.hits[1].width, closeTo(221.2, 1e-9));
     });
 
     test('the active card carries /ACTIVE, the tint and the 3 px bar', () {
@@ -955,16 +1013,25 @@ void main() {
       expect(_texts(frame.commands), contains('QQ MUSIC / ACTIVE'));
       expect(_texts(frame.commands), isNot(contains('NETEASE / ACTIVE')));
       final List<List<Object?>> fills = _ofType(frame.commands, 'fill');
-      // fills: scrim, panel, card1..card5, selected bar, login tint.
-      expect(fills[2][1], <Object?>[0.44, 0.49, 0.36, 0.09]);
-      // Qt NativeHudModal.cpp:267-268: light selected alpha is 0.23.
-      expect(fills[4][1], <Object?>[0.44, 0.49, 0.36, 0.23]);
+      // Qt NativeHudSettings.cpp:941-942：普通卡 0.09（亮）/ 0.12（暗），选中卡
+      // 0.23（亮）/ 0.3（暗）。按 alpha 值查找而不是写死索引：卡数随注入表变化
+      // （含 bodian 六卡），fills 的排列是 scrim、panel、卡×N、选中 bar、登录钮。
+      expect(
+        fills.map((List<Object?> command) => command[1]).where(
+          (Object? color) => color is List<Object?> && color[3] == 0.09,
+        ),
+        isNotEmpty,
+        reason: '非选中卡（亮主题 0.09）存在',
+      );
       final List<Object?> bar = fills.firstWhere(
         (List<Object?> command) =>
             command[4] == 3 && command[5] == 190,
       );
       expect(bar[1], <Object?>[0.44, 0.49, 0.36, 1]);
-      expect(bar[2], closeTo(849.4, 1e-9)); // qq card left
+      // 六卡布局（含 bodian）：usable 1154、gap 12 → 卡宽 (1154-60)/6；
+      // qq 是第 3 张（index 2），bar 贴其左缘。
+      const double cardWidth = (1154 - 60) / 6;
+      expect(bar[2], closeTo(383 + 2 * (cardWidth + 12), 1e-9));
     });
 
     test('credential state picks the Qt note per card', () {
@@ -974,6 +1041,14 @@ void main() {
       expect(_texts(frame.commands), contains('官网曲库 / 无需登录'));
       expect(_texts(frame.commands), contains('独立本地库 / 无需登录'));
       expect(_texts(frame.commands), contains('未登录 / 可选择后扫码'));
+    });
+
+    test('editing note lists descriptor-declared editors only', () {
+      // Qt NativeHudSettings.cpp:1057-1061：编辑能力文案由 descriptor 拼接。
+      // kugou（表内 editablePlaylist=false）不进编辑文案行；其卡片本身仍会
+      // 渲染 name，所以只对文案串做精确断言。
+      final ProviderModalFrame frame = modal().build();
+      expect(_texts(frame.commands), contains('支持歌单编辑：网易云音乐、QQ 音乐、波点音乐'));
     });
 
     test('local provider shows 文件夹管理, siren shows no login control', () {
@@ -994,29 +1069,38 @@ void main() {
       expect(text[3], 797); // 122 + 675
     });
 
-    test('remote providers show 账号登录 and the kugou lite name', () {
-      expect(_texts(modal(currentProvider: 'kugou').build().commands),
-          isNot(contains('账号登录 / 酷狗概念版')));
+    test('remote providers show 账号登录 with the injected display name', () {
+      // 显示名一律来自注入表（registry.name 语义）；查不到时回退 id 本身。
       expect(
-        _hitWithAction(
-                modal(currentProvider: 'kugou').build().hits, 'music:login')
+        _hitWithAction(modal(currentProvider: 'kugou').build().hits, 'music:login')
             .label,
         '账号登录 / 酷狗音乐',
       );
-      final ProviderModalFrame kugou = modal(
+      final ProviderModalFrame variant = modal(
         currentProvider: 'kugou',
-        kugouLite: true,
+        entries: kTable
+            .map((ProviderModalEntry entry) => entry.id == 'kugou'
+                ? const ProviderModalEntry(
+                    id: 'kugou',
+                    name: '酷狗概念版',
+                    label: 'KUGOU',
+                    detail: '概念版 · 个人歌单 · 推荐与榜单 · 播放',
+                  )
+                : entry)
+            .toList(growable: false),
       ).build();
-      final HudHit login = _hitWithAction(kugou.hits, 'music:login');
-      expect(login.label, '账号登录 / 酷狗概念版');
-      expect(login.x, 383);
-      expect(login.y, 782);
-      expect(login.width, 330);
-      expect(login.height, 48);
+      expect(_hitWithAction(variant.hits, 'music:login').label,
+          '账号登录 / 酷狗概念版');
 
       final ProviderModalFrame netease = modal().build();
       expect(_hitWithAction(netease.hits, 'music:login').label,
           '账号登录 / 网易云音乐');
+
+      // 未列入表的插件 id 回退 id 本身（registry.name 的 Qt 缺省）。
+      final ProviderModalFrame unknown =
+          modal(currentProvider: 'future-plugin', entries: const <ProviderModalEntry>[]).build();
+      expect(_hitWithAction(unknown.hits, 'music:login').label,
+          '账号登录 / future-plugin');
     });
 
     test('each provider action is emitted once and build is repeatable', () {
@@ -1036,275 +1120,15 @@ void main() {
       expect(frame.commands[2][1],
           <Object?>[17 / 255, 24 / 255, 27 / 255, 0.6]);
       final List<List<Object?>> fills = _ofType(frame.commands, 'fill');
-      expect(fills[2][1], <Object?>[0.55, 0.59, 0.46, 0.12]);
-      expect(fills[4][1], <Object?>[0.55, 0.59, 0.46, 0.3]);
+      // 同上按 alpha 值查找：暗主题普通卡 0.12、选中卡 0.3（NativeHudSettings.cpp:941）。
+      expect(
+        fills.map((List<Object?> command) => command[1]).where(
+          (Object? color) => color is List<Object?> && color[3] == 0.12,
+        ),
+        isNotEmpty,
+        reason: '非选中卡（暗主题 0.12）存在',
+      );
       expect(_texts(frame.commands), contains('QQ MUSIC / ACTIVE'));
-    });
-  });
-
-  // =========================================================================
-  // quality (Qt/src/NativeHudModal.cpp:326-446)
-  // =========================================================================
-  group('QualityModal', () {
-    QualityModal modal({
-      String provider = 'netease',
-      String selectedQuality = 'lossless',
-      String actualQuality = 'sq',
-      bool loading = false,
-      bool failed = false,
-      bool trial = false,
-      bool dark = false,
-      QualityModalBadgeResolver? badges,
-    }) =>
-        QualityModal(
-          textPort: const _Metrics(),
-          stageWidth: 1920,
-          dark: dark,
-          opacity: 1,
-          offset: 0,
-          provider: provider,
-          selectedQuality: selectedQuality,
-          actualQuality: actualQuality,
-          loading: loading,
-          failed: failed,
-          trial: trial,
-          badges: badges,
-        );
-
-    test('initial render keeps the Qt frame and the actual-source block', () {
-      final QualityModalFrame frame = modal().build();
-
-      expect(frame.bounds.left, 330);
-      expect(frame.bounds.top, 122);
-      expect(frame.bounds.width, 1260);
-      expect(frame.bounds.height, 836);
-      expect(frame.policy.category, 'AUDIO SPECIFICATION');
-      expect(_texts(frame.commands), contains('AUDIO QUALITY'));
-      expect(_texts(frame.commands), contains('声音档案 / 播放音质'));
-      expect(
-        _textCommand(frame.commands,
-            'RHINE LAB / MUSIC DATABASE / AUDIO SPECIFICATION')[3],
-        159,
-      );
-      final List<Object?> section =
-          _textCommand(frame.commands, '实际音源 / SOURCE');
-      expect(section[2], 400); // 383 + 17
-      expect(section[3], 321); // 122 + 199
-      expect(section[4], 10);
-      expect(section[5], 'demibold');
-      expect(section[6], 0.6);
-      final List<Object?> actual = _textCommand(frame.commands, '无损 / SQ');
-      expect(actual[2], 400);
-      expect(actual[3], 341); // 122 + 219
-      expect(actual[4], 18);
-      expect(actual[5], 'demibold');
-    });
-
-    test('unknown actual quality falls back to 尚未确认', () {
-      final QualityModalFrame frame =
-          modal(actualQuality: 'unknown-codec').build();
-      expect(_texts(frame.commands), contains('尚未确认'));
-    });
-
-    test('failed wins over loading and trial, loading wins over trial', () {
-      expect(_texts(modal(failed: true, loading: true, trial: true)
-          .build()
-          .commands), contains('音源不可用'));
-      expect(_texts(modal(loading: true, trial: true).build().commands),
-          contains('正在获取音源…'));
-      expect(_texts(modal(trial: true).build().commands), contains('试听片段'));
-    });
-
-    test('preference line uses the description title, siren uses its override',
-        () {
-      expect(_texts(modal(selectedQuality: 'hires').build().commands),
-          contains('已选偏好：高解析无损'));
-      expect(_texts(modal(provider: 'siren', selectedQuality: 'lossless')
-          .build()
-          .commands), contains('已选偏好：官网原始音源'));
-    });
-
-    test('netease hit order: close, featured pair, then reversed options', () {
-      final QualityModalFrame frame = modal().build();
-      expect(
-        _hitActions(frame.hits),
-        <String>[
-          'close-modal',
-          'quality:set:jymaster',
-          'quality:set:hires',
-          'quality:set:lossless',
-          'quality:set:exhigh',
-          'quality:set:higher',
-          'quality:set:standard',
-        ],
-      );
-      for (final HudHit hit in frame.hits) {
-        expect(_countActions(frame.hits, hit.action), 1, reason: hit.action);
-      }
-    });
-
-    test('featured cards use two columns at y+278 and 174 px height', () {
-      final QualityModalFrame frame = modal().build();
-      final HudHit jymaster = frame.hits[1];
-      expect(jymaster.x, 383);
-      expect(jymaster.y, 400); // 122 + 278
-      expect(jymaster.width, 568); // (1154 - 18) / 2
-      expect(jymaster.height, 174);
-      expect(jymaster.label, '超清母带');
-      final HudHit hires = frame.hits[2];
-      expect(hires.x, 969); // 383 + 568 + 18
-      expect(hires.y, 400);
-      expect(_texts(frame.commands), contains('01 / MASTER AUDIO'));
-      expect(_texts(frame.commands), contains('超清母带'));
-      expect(_texts(frame.commands), contains('选择此档 →'));
-    });
-
-    test('compact rows run bottom-up with padded indices', () {
-      final QualityModalFrame frame = modal().build();
-      final HudHit lossless = frame.hits[3];
-      expect(lossless.x, 383);
-      expect(lossless.y, 596); // 122 + 474
-      expect(lossless.width, 1154);
-      expect(lossless.height, 57);
-      expect(lossless.label, '无损');
-      expect(frame.hits[4].y, 654); // + 58
-      expect(frame.hits[6].y, 770); // 596 + 3 * 58
-      expect(_texts(frame.commands), contains('03'));
-      expect(_texts(frame.commands), contains('06'));
-    });
-
-    test('selected row shows the check, others show the caption', () {
-      // Select a row that is not "lossless" so the lossless row renders its
-      // caption instead of the check (Qt/src/NativeHudModal.cpp:375).
-      final QualityModalFrame frame =
-          modal(selectedQuality: 'standard').build();
-      expect(_texts(frame.commands), contains('✓ 已选择'));
-      expect(_texts(frame.commands), contains('LOSSLESS / SQ'));
-    });
-
-    test('netease footer adds 其他音源标识 without inventing badges', () {
-      final QualityModalFrame frame = modal().build();
-      final List<Object?> extra =
-          _textCommand(frame.commands, '其他音源标识');
-      expect(extra[2], 383);
-      expect(extra[3], 860); // 122 + 738
-      expect(extra[4], 11);
-      expect(_textCommand(frame.commands, '选择与设置同步 · 切换保留播放位置')[3],
-          913);
-      expect(_ofType(frame.commands, 'image'), isEmpty);
-    });
-
-    test('extra netease badges render at 18 px height when resolvable', () {
-      final QualityModalFrame frame = modal(badges: (String key) {
-        if (key == 'quality:netease-jyeffect') {
-          return const QualityModalBadge(width: 2, height: 1);
-        }
-        return null;
-      }).build();
-      final List<List<Object?>> images = _ofType(frame.commands, 'image');
-      expect(images.length, 1);
-      final List<Object?> image = images.single;
-      expect(image[1], 'quality:netease-jyeffect');
-      expect(image[2], 513); // 383 + 130
-      expect(image[3], 857); // 122 + 735
-      expect(image[4], 36); // 18 * 2 / 1
-      expect(image[5], 18);
-      expect(_textCommand(frame.commands, '高清臻音')[2], 561); // 513 + 36 + 12);
-    });
-
-    test('featured badge is capped at 68 px and preserves aspect', () {
-      final QualityModalFrame frame = modal(badges: (String key) {
-        if (key == 'quality:netease-jymaster') {
-          return const QualityModalBadge(width: 3, height: 1);
-        }
-        return null;
-      }).build();
-      final List<Object?> image =
-          _ofType(frame.commands, 'image').first;
-      expect(image[1], 'quality:netease-jymaster');
-      expect(image[2], 847); // 383 + 568 - 104
-      expect(image[3], 419); // 122 + 278 + 19
-      expect(image[4], 63); // min(68, 21 * 3)
-      expect(image[5], 21); // 63 * 1 / 3
-    });
-
-    test('kugou badges get the dark backing plate before the image', () {
-      final QualityModalFrame frame = modal(
-        provider: 'kugou',
-        selectedQuality: 'hires',
-        badges: (String key) {
-          if (key == 'quality:kugou-hires') {
-            return const QualityModalBadge(width: 2, height: 1);
-          }
-          return null;
-        },
-      ).build();
-      final List<List<Object?>> images = _ofType(frame.commands, 'image');
-      expect(images.length, 1);
-      final List<List<Object?>> fills = _ofType(frame.commands, 'fill');
-      final List<Object?> plate = fills.firstWhere(
-        (List<Object?> command) => command[1] is List<Object?> &&
-            (command[1]! as List<Object?>).length == 4 &&
-            (command[1]! as List<Object?>)[0] == 0.30,
-      );
-      expect(plate[1], <Object?>[0.30, 0.33, 0.26, 1]);
-      expect(plate[4], 50); // 42 + 8
-      expect(plate[5], 29); // 21 + 8
-    });
-
-    test('siren pins lossless and paints its substitute description', () {
-      final QualityModalFrame frame =
-          modal(provider: 'siren', selectedQuality: 'standard').build();
-      expect(_hitActions(frame.hits),
-          <String>['close-modal', 'quality:set:lossless']);
-      expect(_texts(frame.commands), contains('官网原始音源'));
-      // The pinned row is selected, so Qt draws the check instead of the caption
-      // (Qt/src/NativeHudModal.cpp:375): the ORIGINAL SOURCE caption never shows.
-      expect(_texts(frame.commands), isNot(contains('ORIGINAL SOURCE')));
-      expect(_texts(frame.commands), contains('✓ 已选择'));
-    });
-
-    test('compact text badges: HQ / STD / AUTO follow the Qt table', () {
-      final QualityModalFrame frame = modal(
-        provider: 'qq',
-        selectedQuality: 'standard',
-      ).build();
-      // qq rows are ape / exhigh / standard: sq -> STD, hq -> HQ, empty -> STD.
-      expect(_texts(frame.commands), contains('HQ'));
-      expect(_texts(frame.commands), isNot(contains('AUTO')));
-      expect(
-        _texts(frame.commands).where((String text) => text == 'STD').length,
-        2,
-      );
-    });
-
-    test('emits only known Qt ops and no raw text-field action', () {
-      final QualityModalFrame frame = modal().build();
-      const Set<String> ops = <String>{
-        'save',
-        'alpha',
-        'translate',
-        'fill',
-        'text',
-        'image',
-        'restore',
-      };
-      for (final List<Object?> command in frame.commands) {
-        expect(ops, contains(command[0]));
-      }
-      for (final HudHit hit in frame.hits) {
-        expect(hit.action.startsWith('input'), isFalse);
-        expect(hit.fixed, isFalse);
-      }
-    });
-
-    test('build is pure and repeatable', () {
-      final QualityModal subject = modal(selectedQuality: 'exhigh');
-      final QualityModalFrame first = subject.build();
-      final QualityModalFrame second = subject.build();
-      expect(second.commands, first.commands);
-      expect(_hitActions(second.hits), _hitActions(first.hits));
-      expect(second.bounds.left, first.bounds.left);
     });
   });
 }

@@ -34,7 +34,7 @@ issues 是用于报告 bug、请求新功能、分享经验等的渠道。请在
 ## pull request
 
 通常情况下应该直接向 mainline 分支提交 pull request ，并在 pull request 中详细描述修改内容，建议在每项修改后添加相关提交的 hash。
-建议只 fork 主分支，克隆时稀疏检出且深度为 1。
+建议只 fork 主分支，克隆时稀疏检出且深度为 1。拉取后先运行一次完整构建。
 
 # AI
 

@@ -1,3 +1,4 @@
+// [file] music_player.dart - 区块索引: [media-host-port] [music-player]
 /// Qt 移植源：Qt/src/MusicPlayer.h、Qt/src/MusicPlayer.cpp
 ///
 /// 播放传输状态机（播放器侧）。只移植可静态判定的传输状态与队列推进：
@@ -24,6 +25,7 @@ import 'dart:math' as math;
 
 import 'playback_queue.dart';
 
+// [media-host-port] MediaHostPort
 /// 平台媒体宿主端口，对齐 Qt Host 中与播放传输相关的入口（Qt/src/Host.h:44-49）。
 abstract class MediaHostPort {
   /// Host::mediaControl(action, value)（Qt/src/Host.h:48；Qt 的 value 默认 0）。
@@ -200,6 +202,7 @@ bool _jsonEquals(Object? left, Object? right) {
 /// QJsonValue 赋值时的数值归一：QJsonObject 内部一律按双精度保存（:480-483 的合并）。
 Object? _jsonValue(Object? value) => value is num ? value.toDouble() : value;
 
+// [music-player] MusicPlayer
 /// 播放传输状态机：Qt/src/MusicPlayer.h:9-77 的纯数据子集。
 class MusicPlayer {
   /// 构造对应 Qt MusicPlayer::MusicPlayer（:159-223）：state 初值（:161）、

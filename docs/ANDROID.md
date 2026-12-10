@@ -11,6 +11,8 @@ Android 版本只支持一个 ABI：`arm64-v8a`。目标设备是 Android 9（AP
 | Qt 6.12.0 Android kit | 两选一：Qt 在线安装器的 `Android` 组件（`android_arm64_v8a`，默认找 `~/Qt/6.12.0/android_arm64_v8a`），或用仓库里的 `third_party/qt` 自行构建（见 1.2） |
 | Android SDK           | 至少一套 `platforms/android-*`（Qt 的 Java 库按最高版本编）和一套 `build-tools`；默认找 `~/Android/Sdk`                                                 |
 | Android NDK           | r27 及以上；默认用 `$ANDROID_SDK_ROOT/ndk` 下版本号最大的那一套                                                                                         |
+| Flick 子模块          | 必须初始化：`git submodule update --init third_party/Flick`。`pubspec.yaml` 以 `path: third_party/Flick/rust_builder` 引用它，缺失时 `flutter pub get` 直接失败 |
+| Rust 工具链           | `rustup target add aarch64-linux-android`；`third_party/Flick/rust_builder` 由 cargokit 在 Gradle 内编译，产出 `librust_lib_flick_player.so`                 |
 | JDK                   | **三个用途三个区间**：① `build:qt:android` 的 Qt 交叉编译要求 **17–21**（Qt 的 `find_package(Java Development)` 不认 22+，系统 JDK 27 与 Android Studio jbr 25 都不行）；② Gradle 9 出包要求 17–25；③ javapatch 的 sha256 门禁要求 **javac 27.0.x**。默认找 `output/android-work/jdk/`——**放一份 JDK 21 即同时满足 ①②**，③ 用系统 javac 或把上游 JDK 27 也解压进去。JDK 缺失时脚本会 fail-fast 并给出放置命令（此前是静默拿不存在的路径，错误要等到 qtbase configure 才炸且不含 JDK 字样） |
 | Node.js               | 构建脚本与桥接打包使用，版本要求与桌面构建相同                                                                                                          |
 
@@ -90,6 +92,7 @@ npm run build:flutter:android -- --debug
 
 依赖定位与 JDK 选择也由脚本统一处理：Gradle 用 JDK 17–25（`RHINE_GRADLE_JDK` > `JAVA_HOME` > Android Studio JBR），`patchQtAndroidJar` 单独用 javac 27（`RHINE_JAVAC_HOME` / `JDK27_HOME`），两者互不干扰。CI 只额外负责装 SDK/NDK/宿主 Qt 与缓存 kit，出包命令与本地相同。
 
+- **Flick Rust 静态库**：`third_party/Flick/rust_builder` 由 cargokit 在 Gradle 内部编译，产物 `librust_lib_flick_player.so` 随 APK 进 `lib/arm64-v8a/`；子模块未初始化时先卡在 `flutter pub get`。CI 还要给 bindgen 显式传 NDK sysroot（`--target=aarch64-linux-android21 --sysroot=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/sysroot`），否则 `libclang` 找不到 `stddef.h` 之类的基础头文件。
 - 部署目录读取顺序：`-PrhineQtAndroidDeployDir` > `RHINE_QT_ANDROID_DEPLOY_DIR` > 缺省 `output/qt-android-flutter/Qt/android-build`（`android/app/build.gradle.kts`）。**配置阶段**按该目录自己的 `res/values/libs.xml` 逐项核对 staging：`qt_libs` / `bundled_libs` / `load_local_libs` 清单里的每个 `.so`、Qt 应用库 `libRhineMusicDatabase_<abi>.so`、`assets/android_rcc_bundle.rcc`、`libs/*.jar`，缺任何一项（或 0 字节、或不带 ELF 头）都直接失败，错误信息里逐条列出缺什么。只判断"目录在不在"是不够的：`androiddeployqt --aux-mode` 半途失败会留下一个只有应用 .so 的 `libs/arm64-v8a`，那种包装得上、也启动得起来，但 QtLoader 按清单逐个 `System.load` 时找不到库，表现就是启动即黑屏。
 - **Dart 入口守卫**：`lib/android_entrypoints.dart` 同时导出 Flutter 入口 `main` 与 `liteMain`。`main` 只显示模式选择并把 FullMode 交给独立 Qt Activity，不在 Flutter 中挂 Qt 平台视图。裸 `flutter build apk` / `flutter run` 默认 target 是 `lib/main.dart`，编出来的 kernel/AOT 里没有 `liteMain`，`lite.MainActivity` 请求不到入口，Flutter 视图永远不出帧。Gradle 任务 `verifyAndroidDartEntrypoint`（挂在 `preBuild` 上，执行期而不是配置期：IDE 同步不带 `-Ptarget`）在打包前核对 `-Ptarget` / `flutter.target`，不是 `lib/android_entrypoints.dart` 就失败。
 - **入口层级**：`npm run` 与裸 `flutter build apk` 是同一条流水线的两个入口，不是两套构建。`npm run build:flutter:android` 只是 `package.json` 的别名，指向编排脚本，脚本最后一步调的就是 `flutter build apk`。裸命令"也能出包"的原因：`android/app/build.gradle.kts:271-278` 的 `sourceSets` 把磁盘上的 staging（`libs/`、`assets/`、`res/`）直接挂成 `jniLibs`/`assets`/`res`，gradle 只认目录现状、不验证出处——staging 缺失时配置阶段失败（上一条），staging 是旧的则照打。于是裸命令只执行了流水线最后一步，静默跳过：资源收集（qrc 输入陈旧）、CMake configure 钉参（LTO/RGBA8/SIZE_OPT 档位不保证）、主 so 编译（旧 `libRhineMusicDatabase` 直接进包）、`--split-per-abi --target-platform android-arm64`（出 universal 胖包）与 `force-version-code-ignoring-abi=true`（versionCode +2000 → 81900，机制见下）、末尾的 aapt2 断言。裸命令只允许在 staging 与 native 均未变化时快速重打 Dart 层，且必须显式带 `--target lib/android_entrypoints.dart`（否则入口守卫直接失败）；任何正式产物一律走 `npm run`。
@@ -252,6 +255,7 @@ SDK 启动集中在 `ConsentStore.startSdks(context, region)`，Clarity 与 Bugl
 - `POST_NOTIFICATIONS` 在 Android 13+ 于首次播放时向用户申请。拒绝只是通知不显示，会话与耳机按键仍可用。
 - 通知栏和锁屏显示专辑封面：`Host` 把 QML 上报的封面地址经既有下载缓存取到应用私有目录，路径随元数据一并传给服务，Java 侧解码成 `METADATA_KEY_ALBUM_ART`，路径变化才重新解码。
 - 待机保活：播放清空后服务不撤岗，通知转入「未在播放」的待机态，前台服务持续持有，系统不会回收进程，重新打开立即可续播。音频焦点在待机时释放，不拦其他应用出声。
+- 行动模式（lite）不走上面这条 Qt/MediaPlayer 链：LiteMode 由 `LiteAudioLink` 驱动 `lib/lite/audio/flick/*` 直接调用 Flick Rust/Oboe 引擎，USB DAC 直传走 Kotlin `FlickUac2Backend`，只有完全模式仍用系统 MediaPlayer。两条链的边界见 `docs/audio/service-chain.md` 与 `docs/superpowers/specs/2026-12-05-lite-audiolink-design.md`。
 - 会话状态按桌面同样的格式恢复。移动端没有干净退出（滑掉应用是 SIGKILL，`aboutToQuit` 不会触发），所以每 15 秒与退后台时把 `session.json` 落盘一次，启动时按同一份格式恢复。
 
 ### 2.6 触摸、滑动与命中范围

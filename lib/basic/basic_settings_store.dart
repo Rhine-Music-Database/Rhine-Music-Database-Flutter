@@ -1,3 +1,4 @@
+// [file] basic_settings_store.dart - 区块索引: [basic-settings-package-version] [basic-settings-store]
 import '../data/settings/basic_settings_port.dart';
 import '../data/storage/preference_store.dart';
 import '../hud/modals/settings_modal.dart';
@@ -5,6 +6,7 @@ import 'basic_settings.dart';
 
 export '../data/settings/basic_settings_port.dart';
 
+// [basic-settings-package-version] BasicSettingsPackageVersion
 /// Full 模式的版本行投影。Lite 直接读取共享包信息。
 extension BasicSettingsPackageVersion on BasicSettingsPackageInfo {
   BasicSettingsVersion? get version {
@@ -88,6 +90,7 @@ SettingsPreferenceSnapshot basicSettingsSnapshotFrom(
   );
 }
 
+// [basic-settings-store] BasicSettingsStore
 /// 设置读写器：只经由 [PreferenceStore]（白名单 + 长度上限 + 离线语义都在那里）。
 class BasicSettingsStore {
   BasicSettingsStore({required BasicSettingsPort port, bool offline = false})

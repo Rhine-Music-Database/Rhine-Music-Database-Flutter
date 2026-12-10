@@ -1,3 +1,4 @@
+// [file] portrait_bands.dart - 区块索引: [portrait-band-mode] [stage-rect] [portrait-inputs] [portrait-band-viewport] [qt-stage-geometry] [ceil-with-tolerance]
 /// 竖屏舞台几何与 Qt 舞台常量（只依赖 dart:math 与 Flutter foundation）。
 ///
 /// 绘制与命中的唯一来源：尺寸变化后整份重算，禁止跨帧复用命中矩形。
@@ -20,6 +21,7 @@ const double qtStageHeightLandscape = 1080;
 /// 几何浮点比较容差。
 const double qtGeometryTolerance = 1e-6;
 
+// [portrait-band-mode] PortraitBandMode
 /// 竖屏三种可实施候选；本阶段不裁决赢家。
 enum PortraitBandMode { w, band, hybrid }
 
@@ -84,6 +86,7 @@ double decodeNumber(Object? value) {
   throw ArgumentError('expected a number, got $value');
 }
 
+// [stage-rect] StageRect
 /// 舞台坐标系里的轴对齐矩形。
 class StageRect {
   const StageRect(this.x, this.y, this.width, this.height);
@@ -142,6 +145,7 @@ class StageRect {
   String toString() => 'StageRect($x, $y, $width, $height)';
 }
 
+// [portrait-inputs] PortraitInputs
 /// 计算竖屏几何的输入。
 ///
 /// layoutWidth/layoutHeight 是 LayoutBuilder 给出的逻辑可用窗口，**未**扣除安全区；
@@ -389,6 +393,7 @@ class PortraitBands {
       'PortraitBands(${mode.name}, scale: $stageScale, stage: $stageWidth x $stageHeight, bands: $bandCount, degeneracies: $degeneracies)';
 }
 
+// [portrait-band-viewport] PortraitBandViewport
 /// 分带视口：把「内容高 vs 舞台高」的越界变成可测的纯几何。
 ///
 /// Band 候选的带高恒为 1080 舞台单位，所以 1080x2400 时三带总高 3240，
@@ -495,6 +500,7 @@ bool listEquals<T>(List<T> a, List<T> b) {
   return true;
 }
 
+// [qt-stage-geometry] QtStageGeometry
 /// Qt 舞台常量。每个值都带源码出处，禁止凭印象改数。
 class QtStageGeometry {
   QtStageGeometry._();
@@ -693,6 +699,7 @@ StageRect qtModalBounds(double width, PortraitModalKind kind) {
   }
 }
 
+// [ceil-with-tolerance] ceilWithTolerance
 /// 分带数量：比值只比整数高出容差以内时不得多算一带。
 int ceilWithTolerance(double ratio) {
   if (!ratio.isFinite || ratio <= 0) {

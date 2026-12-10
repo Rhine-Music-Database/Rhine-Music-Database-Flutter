@@ -11,10 +11,17 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
+import java.lang.ref.WeakReference;
+
 /** Activity lifecycle -> Qt window bridge for in-process Android resumes. */
 public final class RhineWindowBridge {
     private static final long TRANSIENT_BARS_MS = 3500L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    /**
+     * 只持有弱引用：延迟 3.5 秒收系统栏，不能让已销毁的 FullMode Activity 被
+     * 静态 Runnable 续命（Qt 在 Activity 销毁后仍会留在进程里）。
+     */
+    private static WeakReference<Activity> pendingHost;
     private static Runnable pendingHide;
 
     private RhineWindowBridge() {}
@@ -32,6 +39,14 @@ public final class RhineWindowBridge {
             return;
         }
         activity.runOnUiThread(() -> configureWindowOnUi(activity));
+    }
+
+    /** Activity 销毁时撤销尚未执行的收栏动作。 */
+    public static void release(Activity activity) {
+        if (activity == null || pendingHost == null || pendingHost.get() != activity) {
+            return;
+        }
+        cancelPendingHide();
     }
 
     /**
@@ -81,16 +96,24 @@ public final class RhineWindowBridge {
                             | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                             | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         }
-        if (pendingHide != null) {
-            MAIN.removeCallbacks(pendingHide);
-        }
+        cancelPendingHide();
+        pendingHost = new WeakReference<>(activity);
         pendingHide = () -> {
-            pendingHide = null;
-            if (!activity.isFinishing() && !activity.isDestroyed()) {
-                configureWindowOnUi(activity);
+            final Activity host = pendingHost == null ? null : pendingHost.get();
+            cancelPendingHide();
+            if (host != null && !host.isFinishing() && !host.isDestroyed()) {
+                configureWindowOnUi(host);
             }
         };
         MAIN.postDelayed(pendingHide, TRANSIENT_BARS_MS);
+    }
+
+    private static void cancelPendingHide() {
+        if (pendingHide != null) {
+            MAIN.removeCallbacks(pendingHide);
+        }
+        pendingHide = null;
+        pendingHost = null;
     }
 
     @SuppressWarnings("NewApi")

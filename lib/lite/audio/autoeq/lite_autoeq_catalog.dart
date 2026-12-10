@@ -1,3 +1,4 @@
+// [file] lite_autoeq_catalog.dart - 区块索引: [lite-auto-eq-entry]
 library;
 
 import 'dart:convert';
@@ -9,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../lite_audio_models.dart';
 import '../../debug/lite_perf.dart';
 
+// [lite-auto-eq-entry] LiteAutoEqEntry
 class LiteAutoEqEntry {
   const LiteAutoEqEntry({required this.profile, required this.searchText});
 

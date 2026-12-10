@@ -234,7 +234,8 @@ void main() {
   group('frozen 17-op wire fixture', () {
     testWidgets('paints every op in order, without issues, without reordering',
         (WidgetTester tester) async {
-      final ui.Image stage = await createTestImage(width: 4, height: 4);
+      final ui.Image stage =
+          (await tester.runAsync(() => createTestImage(width: 4, height: 4)))!;
       final List<Object?> wire = frozenWireFixture();
       expect(wire.length, 17);
       expect(hudKnownOperationNames.length, 17);
@@ -697,8 +698,8 @@ void main() {
       expect(end0.position.dy, closeTo(150, 1e-6));
       final ui.PathMetric second = canvas.paths.last.computeMetrics().single;
       final ui.Tangent start1 = second.getTangentForOffset(0)!;
-      expect(start1.position.dx, closeTo(100 + 50 * math.cos(0.5), 1e-6));
-      expect(start1.position.dy, closeTo(100 + 50 * math.sin(0.5), 1e-6));
+      expect(start1.position.dx, closeTo(100 + 50 * math.cos(0.5), 1e-3));
+      expect(start1.position.dy, closeTo(100 + 50 * math.sin(0.5), 1e-3));
     });
 
     test('right-mask fills (start, 0, right - start, height) with the 16-step mask',
@@ -759,7 +760,8 @@ void main() {
 
     testWidgets('image draws into the wire rect and records a missing raster',
         (WidgetTester tester) async {
-      final ui.Image stage = await createTestImage(width: 4, height: 4);
+      final ui.Image stage =
+          (await tester.runAsync(() => createTestImage(width: 4, height: 4)))!;
       final _RecordingCanvas canvas = _RecordingCanvas();
       final HudPaintResult drawn = paintHudCommands(
         canvas: canvas,

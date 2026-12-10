@@ -1,3 +1,4 @@
+// [file] lite_comments_page.dart - 区块索引: [lite-comments-page]
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
@@ -13,6 +14,7 @@ import '../widgets/lite_image_fade.dart';
 // 'music:comments'）。数据面复用 [CommentController]；控制器不是
 // Listenable，重建信号经 [rebuild]（onChanged 递增的 ValueNotifier）注入。
 
+// [lite-comments-page] LiteCommentsPage
 /// 评论页：排序签 + 按阶段渲染（loading/empty/failed/loaded）+ 回复区。
 class LiteCommentsPage extends StatefulWidget {
   const LiteCommentsPage({

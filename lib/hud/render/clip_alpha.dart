@@ -1,3 +1,4 @@
+// [file] clip_alpha.dart - 区块索引: [compose-hud-opacity] [hud-painter-state]
 // native HUD render operations — accumulated opacity and intersected clip.
 //
 // Single source of truth is the Qt painter dispatch in
@@ -28,6 +29,7 @@
 
 import 'dart:ui' as ui;
 
+// [compose-hud-opacity] composeHudOpacity
 /// Multiplies the accumulated HUD opacity by [factor].
 ///
 /// Qt: `c.setOpacity(c.opacity() * n(1))` (Qt/src/Glyphs.cpp:658-659),
@@ -116,6 +118,7 @@ ui.Rect intersectHudClip(ui.Rect current, ui.Rect next) {
   );
 }
 
+// [hud-painter-state] HudPainterState
 /// Immutable snapshot of the painter state this file owns.
 ///
 /// One instance is pushed per [HudPaintStateStack.save]; it is a copy, exactly

@@ -1,3 +1,4 @@
+// [file] portrait_pages_mv.dart - 区块索引: [mv-panel-version-row] [paint-portrait-mv-page] [portrait-mv-max-scroll]
 /// 竖屏（compact）「关联 MV」面板。
 ///
 /// **版式没有 Qt 真值，是自拟的**。仓库内 MV 文件只有 `Qt/src/MvController.cpp`、
@@ -26,6 +27,7 @@ import 'dart:ui' show Rect;
 import '../scale/portrait_rhythm.dart';
 import 'portrait_canvas.dart';
 
+// [mv-panel-version-row] MvPanelVersionRow
 /// 版本行（映射自 `ProviderMvVersion`）。竖屏页与横屏弹层共用这一份视图模型。
 class MvPanelVersionRow {
   const MvPanelVersionRow({
@@ -104,6 +106,7 @@ const double portraitMvBarHeight = 152.0;
 /// 正文宽：随页宽走（DPI 适配后页宽比 393 宽），左右各留 20 网格。
 double _contentWidth(PortraitCanvas c) => c.gridWidth - 40;
 
+// [paint-portrait-mv-page] paintPortraitMvPage
 /// 竖屏「关联 MV」面板。返回前必须调用 `c.finish()`。
 void paintPortraitMvPage(
   PortraitCanvas c, {
@@ -236,6 +239,7 @@ void _versionRow(PortraitCanvas c, double y, MvPanelVersionRow row, {required bo
   c.hit(Rect.fromLTWH(_gutter, y, rowWidth, 67), 'mv:version:${row.id}', row.label);
 }
 
+// [portrait-mv-max-scroll] portraitMvMaxScroll
 /// 版本列表的滚动上界（宿主夹取用；语义同 `ResponsiveHudLayout.cpp:238-244`）。
 ///
 /// 返回条目单位的上界；可视高度由调用方按同一套几何算出（见 [portraitMvPlainViewport]）。

@@ -1,3 +1,4 @@
+// [file] archive_page.dart - 区块索引: [archive-item] [hud-archive-page]
 // 覆盖「品牌 / 导航 / 页脚 / 遮罩；五 lane、目录栈、列游标、Tab Mode、mask、曲目表」
 //      + 「播放全部、返回上一级、open、column-prev/next；空态」
 // 横屏 1:1 真值源：Qt/src/NativeHud.cpp
@@ -40,6 +41,7 @@ String _num(double value) {
   return value.toString();
 }
 
+// [archive-item] ArchiveItem
 /// Qt MusicLibrary::current 中被 archive() 读取的字段切片（NativeHud.cpp:406-407, 435-441）。
 /// id 为空串等价于 Qt item["id"].toString().isEmpty()（NativeHud.cpp:407）。
 class ArchiveItem {
@@ -139,6 +141,7 @@ class HudArchiveState {
   final String? sourceMessage;
 }
 
+// [hud-archive-page] HudArchivePage
 /// Qt NativeHud::archive() / archiveTabButton() / 曲目编号滚动（NativeHud.cpp:404-514）。
 ///
 /// 本页只拥有「资料库页面外壳」：目录栈返回与详情入口、播放全部、标题区、曲目编号、

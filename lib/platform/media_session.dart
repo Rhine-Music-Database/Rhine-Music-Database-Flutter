@@ -1,3 +1,4 @@
+// [file] media_session.dart - 区块索引: [media-session-state] [media-session-port]
 /// Dart 侧媒体会话门面。
 ///
 /// 这一层只负责三件事：
@@ -27,6 +28,7 @@ const String mediaSessionMethodChannelName =
 const String mediaSessionEventChannelName =
     'rhine.music.database/media_session/events';
 
+// [media-session-state] MediaSessionState
 /// 一次媒体状态上报的不可变通道 DTO。
 ///
 /// positionMs 与 durationMs 必须非负；元数据允许为 null，表示本次没有该字段的值。
@@ -89,6 +91,7 @@ class MediaSessionState {
   }
 }
 
+// [media-session-port] MediaSessionPort
 /// 媒体会话端口：UI/业务层只依赖这个接口，测试可以注入 fake。
 abstract interface class MediaSessionPort {
   /// 请求启动前台媒体服务；只应从前台 Activity 链路调用。

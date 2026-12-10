@@ -485,6 +485,16 @@ Future<void> audioSetCrossfadeCurve({required CrossfadeCurveType curve}) =>
 int? audioGetSampleRate() =>
     RustLib.instance.api.crateApiAudioApiAudioGetSampleRate();
 
+/// Get the active source's bit depth (bits per sample; null when unknown).
+/// Truth comes from the decoder's codec parameters, so HTTP streams report
+/// the same as local files when the codec exposes the value.
+int? audioGetBitDepth() =>
+    RustLib.instance.api.crateApiAudioApiAudioGetBitDepth();
+
+/// Get the active source's reported average bitrate (bps; null when unknown).
+int? audioGetBitrate() =>
+    RustLib.instance.api.crateApiAudioApiAudioGetBitrate();
+
 /// Get the current track path.
 String? audioGetCurrentPath() =>
     RustLib.instance.api.crateApiAudioApiAudioGetCurrentPath();

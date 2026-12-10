@@ -1,3 +1,4 @@
+// [file] session_store.dart - 区块索引: [session-identity] [session-restore-triggers] [session-store]
 // GUI session snapshot (session.json) reading and writing.
 //
 // 1:1 port of the Qt behaviour in sections 2, 2.5 and 3:
@@ -45,6 +46,7 @@ const List<String> kSessionFailureReasons = <String>[
   'directories-too-many',
 ];
 
+// [session-identity] SessionIdentity
 /// The injected current identity.
 ///
 /// Qt builds it from panel/provider, panel/kugou-edition and panel/account-id-*
@@ -232,6 +234,7 @@ class ViewState {
       };
 }
 
+// [session-restore-triggers] SessionRestoreTriggers
 /// Re-issue triggers carried by a saved session (Qt/src/MusicSession.cpp:177-186).
 ///
 /// Qt never restores these booleans as library state: restoreSessionState()
@@ -319,6 +322,7 @@ class SessionRestoreResult {
   final SessionRestoreTriggers triggers;
 }
 
+// [session-store] SessionStore
 /// Reads and writes <data>/session.json ( sections 2, 2.5 and 3).
 ///
 /// The store is isolated common code: every path comes from the injected

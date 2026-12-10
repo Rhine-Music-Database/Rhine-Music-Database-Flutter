@@ -1,3 +1,4 @@
+// [file] basic_settings_portrait.dart - 区块索引: [basic-portrait-settings-page]
 // 竖屏设置整页（Qt compact `ResponsiveHudLayout::settings()`）。
 //
 // 不复用 BasicSettingsWindow：那套几何是给 1080 舞台 + 1260 面板设计的绝对坐标，
@@ -24,6 +25,7 @@ import '../hud/widgets/settings_row.dart';
 import 'basic_mode_setting.dart';
 import 'basic_provider_access_card.dart';
 import 'basic_settings.dart';
+import 'basic_settings_search.dart';
 
 /// 设置整页的 root key（测试用 finder）。
 const Key basicPortraitSettingsPageKey =
@@ -35,6 +37,12 @@ const Key basicPortraitSettingsPageKey =
 /// 页头留在命令流里，才能和其它竖屏页共用同一份字形真值。
 const double basicPortraitSettingsContentTop = 130;
 
+/// 设置检索框的 key（测试用 finder）。
+const Key basicPortraitSettingsSearchFieldKey = ValueKey<String>(
+  'settings-search-field',
+);
+
+// [basic-portrait-settings-page] BasicPortraitSettingsPage
 /// 竖屏设置整页：只有内容区是真实 Flutter 控件（文本/点击/滚动/焦点都是 widget）。
 class BasicPortraitSettingsPage extends StatefulWidget {
   const BasicPortraitSettingsPage({
@@ -51,6 +59,9 @@ class BasicPortraitSettingsPage extends StatefulWidget {
     this.providerUserName = '',
     this.providerSupportsLogin = false,
     this.onProviderAction,
+    this.searchQuery = '',
+    this.searchHits = const <BasicSettingsSearchHit>[],
+    this.onSearchQuery,
   });
 
   /// 竖屏舞台：width 恒 1080，height 为舞台高，scale 恒 1（缩放在 PortraitStage）。
@@ -95,6 +106,15 @@ class BasicPortraitSettingsPage extends StatefulWidget {
   /// 与设置行分开：这些动作不属于设置项，走的是 BasicApp 的通用 `_onAction`。
   final ValueChanged<String>? onProviderAction;
 
+  /// 设置检索输入串（空 = 不在检索态，按分类排版；Qt `setSettingsSearch`）。
+  final String searchQuery;
+
+  /// 检索命中（宿主用 `basicSettingsSearchHits` 算好再传）。
+  final List<BasicSettingsSearchHit> searchHits;
+
+  /// 输入变化回灌宿主；null 表示这一版没有检索入口。
+  final ValueChanged<String>? onSearchQuery;
+
   @override
   State<BasicPortraitSettingsPage> createState() =>
       _BasicPortraitSettingsPageState();
@@ -106,6 +126,11 @@ class _BasicPortraitSettingsPageState extends State<BasicPortraitSettingsPage> {
 
   late final ScrollController _scroll = ScrollController(
     initialScrollOffset: widget.scrollStorage?.value ?? 0,
+  );
+
+  /// 检索框文本：宿主清空（`settings:clear-search`）时要跟着清，所以由这里持有。
+  late final TextEditingController _search = TextEditingController(
+    text: widget.searchQuery,
   );
 
   @override
@@ -121,6 +146,15 @@ class _BasicPortraitSettingsPageState extends State<BasicPortraitSettingsPage> {
     if (oldWidget.scrollStorage != widget.scrollStorage) {
       oldWidget.scrollStorage?.removeListener(_onStorageOffset);
       widget.scrollStorage?.addListener(_onStorageOffset);
+    }
+    if (widget.searchQuery != _search.text) {
+      // 宿主清空检索（或从外部改查询）时把输入框同步回去，避免界面与真值不一致。
+      _search.value = TextEditingValue(
+        text: widget.searchQuery,
+        selection: TextSelection.collapsed(
+          offset: widget.searchQuery.length,
+        ),
+      );
     }
   }
 
@@ -143,6 +177,7 @@ class _BasicPortraitSettingsPageState extends State<BasicPortraitSettingsPage> {
     widget.scrollStorage?.removeListener(_onStorageOffset);
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -232,6 +267,17 @@ class _BasicPortraitSettingsPageState extends State<BasicPortraitSettingsPage> {
 
   List<Widget> _content(_PortraitInk ink) {
     final List<Widget> children = <Widget>[];
+    // 检索态优先：Qt `setSettingsSearch()` 命中非空时只画命中列表，分类排版让位。
+    final ValueChanged<String>? search = widget.onSearchQuery;
+    if (search != null) {
+      children.add(_searchField(ink, search));
+      children.add(const SizedBox(height: 12));
+      if (widget.searchQuery.trim().isNotEmpty) {
+        children.addAll(_searchResults(ink));
+        children.add(const SizedBox(height: 28));
+        return children;
+      }
+    }
     // 平台卡（Qt compact 设置页第一屏，`ResponsiveHudPages.cpp:527-544`）。
     final ValueChanged<String>? providerAction = widget.onProviderAction;
     if (widget.providerName.isNotEmpty && providerAction != null) {
@@ -287,6 +333,57 @@ class _BasicPortraitSettingsPageState extends State<BasicPortraitSettingsPage> {
     children.add(_pluginsEntry(ink));
     children.add(const SizedBox(height: 28));
     return children;
+  }
+
+  /// 检索框：真实 TextField（输入法、选区、清空都由 widget 承担）。
+  Widget _searchField(_PortraitInk ink, ValueChanged<String> onQuery) {
+    return Container(
+      height: 52,
+      color: ink.surface,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      alignment: Alignment.centerLeft,
+      child: TextField(
+        key: basicPortraitSettingsSearchFieldKey,
+        controller: _search,
+        onChanged: onQuery,
+        style: _style(13, ink.ink),
+        decoration: InputDecoration.collapsed(
+          hintText: '检索设置',
+          hintStyle: _style(13, ink.muted),
+        ),
+      ),
+    );
+  }
+
+  /// 命中列表：点一行就等于按了那一行本身（Qt `settings:found:<i>` 的落点）。
+  List<Widget> _searchResults(_PortraitInk ink) {
+    final List<BasicSettingsSearchHit> hits = widget.searchHits;
+    if (hits.isEmpty) {
+      return <Widget>[
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+          child: Text('没有匹配的设置项', style: _style(13, ink.muted)),
+        ),
+      ];
+    }
+    return <Widget>[
+      for (final BasicSettingsSearchHit hit in hits)
+        InkWell(
+          key: ValueKey<String>('settings-search-hit-${hit.rowId}'),
+          onTap: () => _handle(hit.action),
+          child: Container(
+            height: 52,
+            color: ink.surface,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: <Widget>[
+                Expanded(child: Text(hit.title, style: _style(13, ink.ink))),
+                Text(hit.sectionTitle, style: _style(10, ink.muted)),
+              ],
+            ),
+          ),
+        ),
+    ];
   }
 
   /// 「插件管理」入口卡（整宽、56 高，右侧 ↗ 提示离开当前页）。

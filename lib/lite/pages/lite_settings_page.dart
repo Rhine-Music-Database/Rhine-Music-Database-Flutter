@@ -126,6 +126,7 @@ class LiteSettingsPage extends StatelessWidget {
     required this.onAudioSettings,
     this.onChooseProvider,
     this.login,
+    this.variant = '',
     this.accountRestoring = false,
     this.modeControl = const LiteModeSetting(),
   });
@@ -138,6 +139,7 @@ class LiteSettingsPage extends StatelessWidget {
   final VoidCallback onAudioSettings;
   final VoidCallback? onChooseProvider;
   final LoginController? login;
+  final String variant;
   final bool accountRestoring;
   final Widget? modeControl;
 
@@ -220,7 +222,7 @@ class LiteSettingsPage extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Text(
-                              provider?.name ?? controller.providerName,
+                              provider?.nameForVariant(variant) ?? controller.providerName,
                               style: TextStyle(
                                 color: LitePalette.of(context).ink,
                                 fontSize: 22,

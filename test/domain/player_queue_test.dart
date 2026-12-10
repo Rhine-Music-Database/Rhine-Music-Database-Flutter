@@ -844,8 +844,9 @@ void main() {
       expect(player.failed, isTrue);
       media.state = <String, Object?>{'seekable': true, 'duration': 5000.0, 'position': 100.0};
       player.tick(0, force: true);
-      expect(media.controls, contains(<Object?>['seek', 3000.0]));
-      expect(media.controls, contains(<Object?>['pause', 0.0]));
+      // Dart 的 List 不重写 ==，contains 里直接写字面量永远不匹配；用 equals 包一层。
+      expect(media.controls, contains(equals(<Object?>['seek', 3000.0])));
+      expect(media.controls, contains(equals(<Object?>['pause', 0.0])));
       expect(player.failed, isTrue);
       // 第二次 tick 不再重复 seek
       final seeks = media.controls.where((c) => c[0] == 'seek').length;

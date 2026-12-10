@@ -1,3 +1,4 @@
+// [file] hud_painter.dart - 区块索引: [hud-painter-ports]
 // Native HUD render entry — the CustomPainter that replays one decoded snapshot.
 //
 // Ownership: wire shape and op names live in protocol/hud_command.dart, op semantics in
@@ -18,6 +19,7 @@ import '../protocol/hud_command.dart';
 import '../protocol/hud_frame.dart';
 import 'paint_stack.dart';
 
+// [hud-painter-ports] HudPainterPorts
 /// Resource lookups for the four ops that need what the renderer cannot synthesise:
 /// `text` (em-box top-left, the baseline shift belongs to the text implementation),
 /// `art` (top of the art box), `path` (SVG data) and `image` (cache key).

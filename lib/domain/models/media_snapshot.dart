@@ -1,3 +1,4 @@
+// [file] media_snapshot.dart - 区块索引: [media-snapshot]
 // Qt -> Flutter 迁移 · 媒体状态共同值对象（MediaSnapshot）。
 //
 // 本文件是全仓唯一的「媒体状态共同元组」值对象。
@@ -33,6 +34,7 @@
 // 事件或回调语义；不含 fromJson / toJson（Qt 侧没有与之对应的协议形状，QVariantMap state 的
 // 解析属于调用方边界，不属于本值对象）；不声明第二个状态类型，也不含任何常量词表。
 
+// [media-snapshot] MediaSnapshot
 /// 一次媒体状态上报的七个值（Qt/src/AndroidMediaSession.h:19-22 的 update 入参）。
 ///
 /// 纯数据值对象：const 构造、全部字段 final、无校验、无副作用。

@@ -1,3 +1,4 @@
+// [file] preference_store.dart - 区块索引: [preference-port]
 // Panel preference store - 1:1 parity with the Qt panel preference contract.
 //
 // Qt side (READ ONLY spec): Qt/src/Host.cpp
@@ -34,6 +35,7 @@
 // never a reason to invent a default. This store reports '' exactly like Qt
 // does; it must not turn that '' into a default value or a logout.
 
+// [preference-port] PreferencePort
 /// Persistence backend for panel preferences.
 ///
 /// [key] is always the fully qualified `<prefix><panel key>` string - exactly

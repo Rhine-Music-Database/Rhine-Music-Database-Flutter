@@ -1,3 +1,4 @@
+// [file] plugin_models.dart - 区块索引: [plugin-manifest] [market-plugin-entry] [installed-plugin]
 /// 插件（provider plugin）的数据模型与 manifest 校验。
 ///
 /// 契约真值（与 Node 侧 `MusicBridge/core/registry.cjs`、Qt 侧
@@ -6,8 +7,10 @@
 ///   （`MusicBridge/plugins/sdk/manifest.schema.json:6-28`）；
 /// - `id` 形如 `^[a-z0-9-]{1,40}$`，且 `local` 与 `siren` 是保留 id
 ///   （`registry.cjs:96-99`、`plugin-package.cjs:145-147`）；
-/// - Qt 侧 `compatiblePluginApi()` 实际只放行 `apiVersion == "2.0"`
-///   （`ProviderRegistry.cpp:20-24` 的 `minor <= 0`）；
+/// - `apiVersion` 这里只做**同主版本**形状检查（`^2\.\d+$`）。区间裁决（
+///   `2.0.0` 至当前 SDK 版本）由 Node 侧 `registry.cjs` 装载时的
+///   `checkCompatibility` 按真实契约锁执行——这里不能锁死 minor，
+///   否则插件更新 minor 后 Dart 侧先拒，双模式共用插件文件就失效了；
 /// - `entry.file` 不得是绝对路径、不得含 `..` 或反斜杠（`ProviderRegistry.cpp:29-55`）；
 /// - 外加 `plugin-package.cjs:138-160` 的两条硬门槛：`display.name` 与
 ///   `capabilities` 必须是对象，否则插件装上了也不会出现在来源列表里。
@@ -22,9 +25,12 @@ final RegExp pluginProviderIdPattern = RegExp(r'^[a-z0-9-]{1,40}$');
 /// 内置来源的保留 id（`registry.cjs:96-99`）。
 const Set<String> pluginReservedIds = <String>{'local', 'siren'};
 
-/// 宿主接受的插件 API 版本（`ProviderRegistry.cpp:20-24`）。
-const String pluginHostApiVersion = '2.0';
+/// 宿主接受的插件 API 版本形状：同主版本即可，具体区间由 Node 侧
+/// `registry.cjs` 的 `checkCompatibility` 按当前 SDK 契约锁裁决。
+/// 这里刻意不 pin minor——插件跟进 SDK 更新 minor 时不应被 Dart 门禁拒之门外。
+final RegExp pluginApiVersionPattern = RegExp(r'^2\.\d+$');
 
+// [plugin-manifest] PluginManifest
 /// 插件 manifest：只保留宿主真的会用到的字段，其余原样留在 [raw]。
 class PluginManifest {
   const PluginManifest({
@@ -98,7 +104,7 @@ PluginManifest parsePluginManifest(
     throw const PluginManifestError('插件 manifest 与市场条目不一致');
   }
   final String apiVersion = '${map['apiVersion'] ?? ''}';
-  if (apiVersion != pluginHostApiVersion) {
+  if (!pluginApiVersionPattern.hasMatch(apiVersion)) {
     throw const PluginManifestError('插件 API 版本不兼容');
   }
   final String version = '${map['version'] ?? ''}';
@@ -143,6 +149,7 @@ PluginManifest parsePluginManifest(
   );
 }
 
+// [market-plugin-entry] MarketPluginEntry
 /// 市场索引里的一个条目（`index.json` 的 `plugins[]`）。
 ///
 /// 市场索引字段全集见 `Qt/src/Host.cpp:1631-1660`：宿主只消费
@@ -222,6 +229,7 @@ MarketPluginEntry? parseMarketEntry(Object? json) {
   );
 }
 
+// [installed-plugin] InstalledPlugin
 /// 已安装插件 + 它与市场的对照结果。
 class InstalledPlugin {
   const InstalledPlugin({

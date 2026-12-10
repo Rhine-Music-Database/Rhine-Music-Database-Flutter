@@ -1,3 +1,4 @@
+// [file] directory_empty.dart - 区块索引: [hud-directory-empty-state]
 // 空态 + 目录返回上一级 + 未登录/来源分派
 // 横屏 1:1 真值源：Qt/src/NativeHud.cpp
 //   empty            374-403      三分支 + 标题三分支 + 描述行 + 底部按钮
@@ -14,6 +15,7 @@
 // 公共契约块见 lib/hud/pages/chrome.dart 顶部，本文件只 import 复用，不重定义。
 import 'chrome.dart';
 
+// [hud-directory-empty-state] HudDirectoryEmptyState
 /// Qt NativeHud::empty() 读取的 MusicLibrary 状态切片（只读快照）。
 /// 字段 ↔ Qt 调用点：
 ///   libraryName()      -> NativeHud.cpp:380 / 385 / 389

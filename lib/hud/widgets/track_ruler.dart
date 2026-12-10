@@ -1,3 +1,4 @@
+// [file] track_ruler.dart - 区块索引: [reel-curve] [glyph-bounds] [hud-track-ruler]
 /// Archive track list and track ruler（曲目表 + 刻度标尺），Qt 的 1:1 移植。
 ///
 /// 消费 chrome.dart 的 HudWireCommand / HudHit / HudSurfaceSink / HudTextPort；
@@ -12,6 +13,7 @@ import '../pages/chrome.dart';
 
 // UiMotion::ReelCurve
 
+// [reel-curve] ReelCurve
 /// Qt UiMotion::ReelCurve (UiMotion.h:12-22, UiMotion.cpp:58-84).
 ///
 /// The constructor precomputes a fixed 49 point table; sample() linearly interpolates it
@@ -67,6 +69,7 @@ class ReelCurve {
 
 // Glyphs::bounds - vertical text metrics
 
+// [glyph-bounds] GlyphBounds
 /// Qt Glyphs::bounds() result (Glyphs.cpp:312-338): the outline bounding box of one laid
 /// out run in the run local frame, y relative to the baseline origin (negative above it).
 class GlyphBounds {
@@ -160,6 +163,7 @@ const double trackRulerWindowHeight = 610.0;
 /// 窗口上沿相对列表块原点的 y（= 219）。竖屏把窗口上沿对齐到带顶时用它换算。
 const double trackRulerWindowTop = trackRulerTitleY - trackRulerWindowTopOffset;
 
+// [hud-track-ruler] HudTrackRuler
 /// Draws the archive track list and the ruler that shares its displacement
 /// (NativeHud.cpp:535-624).
 ///

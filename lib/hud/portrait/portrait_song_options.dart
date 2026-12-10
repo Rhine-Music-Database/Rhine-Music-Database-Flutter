@@ -1,3 +1,4 @@
+// [file] portrait_song_options.dart - 区块索引: [paint-portrait-song-options]
 /// 竖屏（compact）HUD 的「歌曲操作」底部 sheet：命令流排版，不建 widget。
 ///
 /// 真值来源（逐条对齐，C++ 语法改写为 Dart 命令流）：
@@ -39,6 +40,7 @@ const double portraitSongOptionsHeight = 416;
 /// sheet 顶边的地板（Qt 同式 `std::max(118., …)`；短屏也不压到页头以上）。
 const double portraitSongOptionsMinTop = 118;
 
+// [paint-portrait-song-options] paintPortraitSongOptions
 /// 底部「歌曲操作」sheet。
 ///
 /// 返回 sheet 的实际高度（网格单位）：`min(max(118, h - 416), h)` 到屏幕底；

@@ -1,3 +1,4 @@
+// [file] provider_gateway.dart - 区块索引: [provider-login-method] [provider-login-poll] [provider-comment-page] [provider-mv-track] [provider-search-kind] [provider-unavailable-error]
 /// 平台数据网关：Flutter 侧所有"平台能力"的唯一出入口。
 ///
 /// 背景（当前进程事实，改动前必须核对）：
@@ -18,6 +19,7 @@ library;
 
 import '../provider/provider_descriptor.dart';
 
+// [provider-login-method] ProviderLoginMethod
 /// 登录方式（一份 descriptor 的 `login.methods` 投影，便于 UI 直接用）。
 class ProviderLoginMethod {
   const ProviderLoginMethod({
@@ -90,6 +92,7 @@ class ProviderLoginSession {
   final int pollIntervalMs;
 }
 
+// [provider-login-poll] ProviderLoginPoll
 /// 登录轮询结果（`loginPoll` 的返回，对应 port.d.ts 的 `NativeLoginPoll`）。
 class ProviderLoginPoll {
   const ProviderLoginPoll({
@@ -166,6 +169,7 @@ class ProviderComment {
   final bool inlineMore;
 }
 
+// [provider-comment-page] ProviderCommentPage
 /// 一页评论（对应 port.d.ts 的 `CommentsPage`）。
 class ProviderCommentPage {
   const ProviderCommentPage({
@@ -249,6 +253,7 @@ class ProviderMvVersion {
   }
 }
 
+// [provider-mv-track] ProviderMvTrack
 /// 一首 MV 的播放信息（Qt `mv` 操作的返回）。
 class ProviderMvTrack {
   const ProviderMvTrack({
@@ -465,6 +470,7 @@ abstract class ProviderGateway {
   }
 }
 
+// [provider-search-kind] ProviderSearchKind
 /// 检索分类（`SearchKind` in `port.d.ts`）。
 enum ProviderSearchKind {
   /// 歌曲。
@@ -666,6 +672,7 @@ class UnavailableProviderGateway implements ProviderGateway {
   }
 }
 
+// [provider-unavailable-error] ProviderUnavailableError
 /// 平台功能不可用（UI 直接把 [message] 显示成状态串）。
 class ProviderUnavailableError implements Exception {
   const ProviderUnavailableError(this.message);

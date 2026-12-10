@@ -1,3 +1,4 @@
+// [file] player_bar.dart - 区块索引: [player-bar-state] [player-bar-surface] [glyphs-port] [player-bar-clock]
 // PlayerBar：横屏底部播放条的纯数据命令 / 命中构建器。
 //
 // 语义与顺序逐条移植自 Qt/src/PlayerBar.h 与 Qt/src/PlayerBar.cpp（1:1 真值）；
@@ -17,6 +18,7 @@ const double playerBarHeaderHeight = 44.0;
 /// 浮窗状态尾高（Qt PlayerBar::FooterHeight；本绘制器只做常量声明，未参与绘制）。
 const double playerBarFooterHeight = 28.0;
 
+// [player-bar-state] PlayerBarState
 /// 展示快照（Qt PlayerBar::State，PlayerBar.h:10-29）。
 ///
 /// 不持有播放器、账号或页面控制器，便于主窗口与浮窗共享同一份输入。
@@ -76,6 +78,7 @@ class PlayerBarState {
   final bool musicVideo;
 }
 
+// [player-bar-surface] PlayerBarSurface
 /// 组合形态（Qt PlayerBar::Surface，PlayerBar.h:31）。
 enum PlayerBarSurface {
   /// 只画播放行。
@@ -149,6 +152,7 @@ class GlyphBounds {
       'GlyphBounds($x, $y, $width, $height)';
 }
 
+// [glyphs-port] GlyphsPort
 /// 字形度量端口（Qt Glyphs::width 与 Glyphs::bounds 的只读两面）。
 ///
 /// 绘制器只读这两个方法：width 用于省略号 fit，bounds 用于居中标签反推左上角。
@@ -220,6 +224,7 @@ double _clamp(double value, double low, double high) {
 /// QString::number(n).rightJustified(2, '0') 的等价实现。
 String _twoDigits(int value) => value.toString().padLeft(2, '0');
 
+// [player-bar-clock] playerBarClock
 /// 毫秒转 mm:ss（PlayerBar.cpp:8-12）。
 ///
 /// seconds = floor(max(0, ms) / 1000)；分钟位数不封顶（100 分钟输出 100:00）。

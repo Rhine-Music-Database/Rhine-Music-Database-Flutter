@@ -134,6 +134,8 @@ class _LiteAudioSettingsPageState extends State<LiteAudioSettingsPage> {
                           ? '当前输出：${widget.link.uac2Status.routeLabel.isEmpty ? widget.link.uac2Status.deviceId : widget.link.uac2Status.routeLabel}'
                           : '连接 USB DAC 后配置、独占、格式、DSD 和恢复策略等',
                       value: widget.link.uac2Status.stateLabel,
+                      last: true,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => LiteUac2Page(link: widget.link),

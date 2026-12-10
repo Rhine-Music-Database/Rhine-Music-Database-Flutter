@@ -1,3 +1,4 @@
+// [file] basic_settings_runtime.dart - 区块索引: [basic-settings-apply-result]
 import '../hud/modals/settings_modal.dart';
 // 只取展开偏好的纯函数，避开 settings_modal.dart 里同名的 settingsRowExpanded。
 import '../hud/widgets/settings_row.dart' show toggleExpandedPreference;
@@ -5,6 +6,7 @@ import '../hud/widgets/settings_row.dart' show toggleExpandedPreference;
 import 'basic_settings.dart';
 import 'basic_settings_store.dart';
 
+// [basic-settings-apply-result] BasicSettingsApplyResult
 /// 一次设置动作的结果：命令 + 真实落盘情况 + 用户可见反馈 + 是否需要重启生效。
 ///
 /// 为什么把"命令"也回出来：生效动作（换配色、换音质、换图形后端、重放初始化动画…）

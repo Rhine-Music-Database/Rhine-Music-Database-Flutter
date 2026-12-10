@@ -1,8 +1,10 @@
+// [file] basic_mv_player.dart - 区块索引: [basic-mv-player]
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+// [basic-mv-player] BasicMvPlayer
 /// 关联 MV 的视频面（Android 上唯一的真实解码路径）。
 ///
 /// Qt 把 MV 放进独立的 960×790 窗口（`Qt/qml/MvWindow.qml`），且

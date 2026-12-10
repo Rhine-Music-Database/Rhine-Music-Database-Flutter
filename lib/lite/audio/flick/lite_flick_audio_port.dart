@@ -1,3 +1,4 @@
+// [file] lite_flick_audio_port.dart - 区块索引: [lite-flick-audio-port]
 library;
 
 import 'dart:async';
@@ -8,9 +9,11 @@ import '../../../basic/platform_playback.dart';
 import '../../debug/lite_perf.dart';
 import '../../flick_bridge/api/audio_api.dart' as rust_audio;
 import '../../flick_bridge/audio/source.dart' as rust_source;
+import '../lite_audio_ports.dart';
 import 'lite_flick_audio_backend.dart';
 
-class LiteFlickAudioPort implements BasicAudioPort, BasicAudioVolumePort {
+// [lite-flick-audio-port] LiteFlickAudioPort
+class LiteFlickAudioPort implements BasicAudioPort, BasicAudioVolumePort, LiteStreamInfoPort {
   LiteFlickAudioPort({
     LiteFlickAudioBackend? backend,
     this.beforePlay,
@@ -37,6 +40,18 @@ class LiteFlickAudioPort implements BasicAudioPort, BasicAudioVolumePort {
 
   @override
   BasicAudioState get state => _state;
+
+  @override
+  int? engineSampleRate() => _backend.getSampleRate();
+
+  @override
+  int? engineChannels() => _backend.getChannels();
+
+  @override
+  int? engineBitDepth() => _backend.getBitDepth();
+
+  @override
+  int? engineBitrate() => _backend.getBitrate();
 
   @override
   void addListener(void Function(BasicAudioState) listener) {

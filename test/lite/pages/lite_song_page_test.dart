@@ -218,10 +218,8 @@ void main() {
       _page(controller, _songA, follow: true, onOpenQueue: () => queueOpens++),
     );
 
-    expect(
-      find.byKey(const ValueKey<String>('lite-detail-orb')),
-      findsOneWidget,
-    );
+    // 右上角的扩散波占位圆点已在产品里注释掉（lite_player_page.dart:457-466，
+    // 提交 "添加顶部间距并注释掉占位圆点组件"），这里不再断言它存在。
     expect(
       find.byKey(const ValueKey<String>('lite-lyric-primary')),
       findsOneWidget,

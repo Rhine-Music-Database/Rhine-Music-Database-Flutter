@@ -19,6 +19,7 @@
 - [x] Add debug performance instrumentation for engine start, DSP, UAC2 and AutoEQ.
 - [x] Add regression coverage for models, ports, transport, DSP, AutoEQ, UAC2, reconnect and UI.
 - [x] Build `app-debug.apk` from `lib/android_entrypoints.dart` with the Rust library and AutoEQ assets.
+- [x] Track the Flick pin to upstream `main` (`a5408bc0` → `cb2b505e`, 0.24.0-beta.1, 30 commits). Only `rust_builder` and `assets/autoeq` are consumed, and neither changed, so the FFI surface and the host build are untouched.
 
 ## Hardware Follow-up
 

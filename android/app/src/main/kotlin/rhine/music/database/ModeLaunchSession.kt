@@ -3,7 +3,6 @@ package rhine.music.database
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import androidx.core.app.CoreComponentFactory
 import java.lang.ref.WeakReference
 
 /** 主线程内的会话选择。设置写盘不会改变当前宿主。 */
@@ -13,12 +12,6 @@ internal object ModeLaunchSession {
     private var allowed: RhineMode? = null
     private var host: WeakReference<Activity>? = null
 
-    fun modeOf(className: String): RhineMode? = when (className) {
-        FULL_COMPONENT -> RhineMode.FULL
-        LITE_COMPONENT -> RhineMode.LITE
-        else -> null
-    }
-
     fun intent(context: Context, mode: RhineMode): Intent = Intent().setClassName(
         context,
         when (mode) {
@@ -26,6 +19,21 @@ internal object ModeLaunchSession {
             RhineMode.LITE -> LITE_COMPONENT
         },
     )
+
+    /**
+     * 没有当次模式会话时（进程重建、最近任务里残留的业务宿主），
+     * 业务宿主在 super.onCreate 之前回到 Flutter 入口，由入口重新决定模式。
+     *
+     * 不用 [android.app.AppComponentFactory] 顶替宿主类：工厂返回的实例会被系统
+     * 按原 ComponentName 记账，入口随后用 CLEAR_TOP|SINGLE_TOP 启动同名组件时会
+     * 命中这个被顶替的实例自己，真正的 Qt/Lite 宿主永远起不来。
+     */
+    fun startEntry(activity: Activity) {
+        val intent = Intent(activity, EntryActivity::class.java)
+        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        activity.startActivity(intent)
+        activity.finish()
+    }
 
     fun allow(mode: RhineMode) { allowed = mode }
 
@@ -45,16 +53,5 @@ internal object ModeLaunchSession {
         if (host?.get() !== activity) return
         host = null
         if (!activity.isChangingConfigurations) allowed = null
-    }
-}
-
-/** API 28 起，由系统在构造 Activity 之前调用。没有当次模式会话时，旧的最近任务也先回到 Flutter 入口。 */
-class RhineComponentFactory : CoreComponentFactory() {
-    override fun instantiateActivity(cl: ClassLoader, className: String, intent: Intent?): Activity {
-        val mode = ModeLaunchSession.modeOf(className)
-        if (mode != null && !ModeLaunchSession.isAllowed(mode)) {
-            return EntryActivity()
-        }
-        return super.instantiateActivity(cl, className, intent)
     }
 }

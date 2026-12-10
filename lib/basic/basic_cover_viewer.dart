@@ -1,3 +1,4 @@
+// [file] basic_cover_viewer.dart - 区块索引: [basic-cover-viewer-overlay] [basic-cover-viewer-glyphs]
 import 'package:flutter/widgets.dart';
 
 import '../hud/pages/viewer_hud.dart';
@@ -6,6 +7,7 @@ import '../hud/render/hud_painter.dart';
 import '../scene/viewer_state.dart';
 import 'basic_hud_resources.dart';
 
+// [basic-cover-viewer-overlay] BasicCoverViewerOverlay
 /// 封面查看器（Qt `NativeViewer`）在 Flutter 侧的 HUD 层。
 ///
 /// 为什么需要这一层：Qt 的查看器只在 `frame["viewer"]` 为真时画自己的
@@ -88,6 +90,7 @@ class BasicCoverViewerOverlay extends StatelessWidget {
   }
 }
 
+// [basic-cover-viewer-glyphs] BasicCoverViewerGlyphs
 /// [ViewerHudGlyphsPort] 的适配：Qt 的 `Glyphs::width()` 在本仓只有
 /// [BasicGlyphPorts] 一处真值（与 ruler/player/lyrics 共用同一套字形）。
 class BasicCoverViewerGlyphs implements ViewerHudGlyphsPort {

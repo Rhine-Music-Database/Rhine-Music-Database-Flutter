@@ -1,3 +1,4 @@
+// [file] paint_stack.dart - 区块索引: [hud-text-draw-fn] [hud-paint-result]
 //  HUD renderer core - executes the native HUD command stack.
 //
 // Qt authority for every branch below:
@@ -41,6 +42,7 @@ import '../protocol/hud_command.dart';
 import 'clip_alpha.dart';
 import 'gradient_mask.dart';
 
+// [hud-text-draw-fn] HudTextDrawFn
 /// Draws a `text` op through the glyph text port (`GlyphText.paintText`, ).
 ///
 /// The port owns the Qt baseline shift: the body at `Glyphs.cpp:530-564`
@@ -122,6 +124,7 @@ final class HudPaintIssue {
   int get hashCode => Object.hash(index, op, kind, detail);
 }
 
+// [hud-paint-result] HudPaintResult
 /// The state left behind by one frame, plus everything that was refused.
 final class HudPaintResult {
   const HudPaintResult({required this.state, required this.issues});

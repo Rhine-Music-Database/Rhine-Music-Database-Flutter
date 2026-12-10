@@ -1,3 +1,4 @@
+// [file] rotation_continuity.dart - 区块索引: [is-restorable-modal] [qr-validity-window] [qr-login-continuity] [track-identity] [lyrics-continuity] [scene-continuity]
 /// Rotation continuity — engine/session objects live outside the widget tree.
 ///
 /// Rotation may only rebuild MediaQuery and recompute the stage; anything that must
@@ -11,6 +12,7 @@ import 'orientation_state.dart';
 
 // 0. Shared constants
 
+// [is-restorable-modal] isRestorableModal
 /// The seven modal names that may be restored (and therefore re-opened after a
 /// rotation) — Qt/src/MusicSession.cpp:243.
 ///
@@ -69,6 +71,7 @@ enum QrCancelOutcome {
   rejectedStale,
 }
 
+// [qr-validity-window] QrValidityWindow
 /// One wall-clock validity window for a QR code.
 ///
 /// Qt polls at 1 Hz and gives up after 300 polls, i.e. a 300 s wall-clock
@@ -155,6 +158,7 @@ class QrCancelTicket {
   }
 }
 
+// [qr-login-continuity] QrLoginContinuity
 /// QR login state that must survive a rotation untouched.
 ///
 /// Field map (Qt/src/MusicLibrary.h:171-177): \`qr\` (rendered image),
@@ -455,6 +459,7 @@ Map<String, Object?> _asMap(Object? value) {
   return <String, Object?>{};
 }
 
+// [track-identity] trackIdentity
 /// Track identity provider:id — PlaybackQueue.cpp:36-38
 /// (track["provider"].toString("netease") + ":" + track["id"].toString()).
 String trackIdentity(Map<String, Object?> track) {
@@ -803,6 +808,7 @@ class PlaybackContinuity {
   }
 }
 
+// [lyrics-continuity] LyricsContinuity
 /// Lyrics state that must outlive a rotation .
 ///
 /// Mirrors LyricsController.cpp:639-649 field for field, plus the HUD flag
@@ -939,6 +945,7 @@ class LyricsContinuity {
 
 // 3. 3D scene / viewer
 
+// [scene-continuity] SceneContinuity
 /// 3D camera, clock and viewer state that must outlive a rotation .
 ///
 /// Initial values are copied from NativeScene.h:123-161, and applyViewport is a

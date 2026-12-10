@@ -1,3 +1,4 @@
+// [file] hud_painter.dart - 区块索引: [spike-color-wire] [spike-hud-transform] [spike-hud-record] [spike-hud-execution]
 ///  - Dart-side HUD command executor (spike, isolated).
 ///
 /// Scope: translate the seventeen production HUD operations into an inspectable
@@ -73,6 +74,7 @@ const List<String> kSpikeHudOperationNames = <String>[
 /// Number of production HUD operations (`hud_command.dart:399-417`).
 const int kSpikeHudOperationCount = 17;
 
+// [spike-color-wire] spikeColorWire
 /// One colour in HUD wire form: red/green/blue/alpha, each 0..1
 /// (`HudColor`, `hud_command.dart:297`). The alpha is the colour's own alpha;
 /// painter opacity is tracked separately by [SpikeHudRecord.opacity].
@@ -154,6 +156,7 @@ final class SpikeHudRect {
   String toString() => 'SpikeHudRect($x, $y, $width, $height)';
 }
 
+// [spike-hud-transform] SpikeHudTransform
 /// A 2D affine transform in the same column layout Flutter's canvas uses:
 /// `x' = a*x + c*y + e`, `y' = b*x + d*y + f`.
 ///
@@ -217,6 +220,7 @@ final class SpikeHudTransform {
   String toString() => 'SpikeHudTransform($a, $b, $c, $d, $e, $f)';
 }
 
+// [spike-hud-record] SpikeHudRecord
 /// One translated command plus the painter state immediately after it ran.
 final class SpikeHudRecord {
   const SpikeHudRecord({
@@ -284,6 +288,7 @@ final class SpikeHudIssue {
   String toString() => 'SpikeHudIssue(index=$index, op=$operation, kind=$kind, $detail)';
 }
 
+// [spike-hud-execution] SpikeHudExecution
 /// Result of one execution pass.
 final class SpikeHudExecution {
   const SpikeHudExecution({

@@ -1,3 +1,4 @@
+// [file] remote_search.dart - 区块索引: [remote-search-result] [run-remote-search]
 /// 远端（插件平台）分类检索：把插件 `search` 返回的条目映射成检索页的行。
 ///
 /// 为什么要这一层：`CatalogSearchIndex` 只认塞壬曲库（本地 936 首），切到插件平台
@@ -12,6 +13,7 @@ library;
 import '../../provider/plugin_gateway.dart' show ProviderRequestError;
 import '../../provider/provider_gateway.dart';
 
+// [remote-search-result] RemoteSearchResult
 /// 一次远端检索的结果。
 class RemoteSearchResult {
   const RemoteSearchResult({
@@ -79,6 +81,7 @@ String remoteErrorMessage(Object error) {
   return '插件调用失败：$error';
 }
 
+// [run-remote-search] runRemoteSearch
 Future<RemoteSearchResult> runRemoteSearch({
   required ProviderGateway gateway,
   required String kind,

@@ -1,3 +1,4 @@
+// [file] playlist_form.dart - 区块索引: [playlist-form-spec] [playlist-form-kind] [hud-text-slot] [playlist-form-validation] [playlist-form-row] [saved-playlist-table-port]
 // 个人库「创建/重命名歌单」写操作浮层（playlist-form）。
 //
 // 几何与文案逐值取自 Qt（Overlay.qml 的 formFields、NativeHudModal 的面板头、
@@ -13,6 +14,7 @@ import 'package:flutter/services.dart';
 
 import '../input/text_input_overlay.dart';
 
+// [playlist-form-spec] PlaylistFormSpec
 /// 逐字取自 Qt 源的常量（含行号注释，禁止改写成同义串）。
 abstract final class PlaylistFormSpec {
   /// 弹层 kind：Overlay.qml:357 / NativeHudController.cpp:67。
@@ -38,8 +40,10 @@ abstract final class PlaylistFormSpec {
   static const String submitAccessibleName = '提交表单'; // Overlay.qml:477
   static const String labelCreate = '歌单名称'; // NativeHudModal.cpp:241
   static const String labelRename = '新歌单名称'; // NativeHudModal.cpp:241
-  static const String hintPlain = '按 ENTER 提交'; // NativeHudModal.cpp:242
-  static const String hintQq = '1–20 字 / 按 ENTER 提交'; // NativeHudModal.cpp:242
+  // Qt NativeHudModal.cpp:497-499 的提示只有一种动态格式：
+  // "1–%1 字 / 按 ENTER 提交".arg(maximum)，maximum 来自 descriptor。
+  static String nameHint(int playlistNameMaxLength) =>
+      '1\u2013$playlistNameMaxLength 字 / 按 ENTER 提交';
   // 以下三项与 layout.backButton 是 chrome 层的几何/文案契约；本层不绘制，
   // 由 lib/hud/pages/chrome.dart 统一负责。
   static const String panelTitle = 'PLAYLIST EDITOR'; // NativeHudModal.cpp:35
@@ -52,9 +56,8 @@ abstract final class PlaylistFormSpec {
   static const int fieldMaxLength = 100;
   /// 登录手机号字段最大长度（同组件 login 分支，供 login_panel 复用同一常量）。
   static const int loginPhoneMaxLength = 11;
-  /// 名称上限（Unicode 码点，对齐 MusicMutation.cpp:412 的 toUcs4().size()）。
-  static const int nameMaximumQq = 20;
-  static const int nameMaximumDefault = 100;
+  /// 名称上限缺省值（descriptor 未声明时的 Qt 兜底，MusicMutation.cpp:472）。
+  static const int nameMaximumFallback = 100;
 
   /// 校验文案：MusicMutation.cpp:414「请输入 1–」+ maximum + 「 字歌单名称」（U+2013 连字号）。
   static String nameInvalidMessage(int maximum) =>
@@ -129,6 +132,7 @@ abstract final class PlaylistFormSpec {
   static const double libraryActionGap = 10;
 }
 
+// [playlist-form-kind] PlaylistFormKind
 /// playlist-form 的模式（wire 串与 HUD state 的 formKind 完全一致）。
 enum PlaylistFormKind {
   create(PlaylistFormSpec.formKindCreate),
@@ -156,6 +160,7 @@ class PlaylistFormView {
     required this.formKind,
     required this.provider,
     this.providerName = '',
+    this.playlistNameMaxLength = PlaylistFormSpec.nameMaximumFallback,
     this.status = '',
     this.uid = '',
     this.loginBusy = false,
@@ -180,6 +185,10 @@ class PlaylistFormView {
 
   /// 当前平台 id：netease / qq / kugou / local / siren（MusicLibrary provider）。
   final String provider;
+
+  /// descriptor 的 `library.playlistNameMaxLength`（Qt NativeHudModal.cpp:493-495、
+  /// MusicMutation.cpp:472 直接读 descriptor；上限随插件声明，无平台 id 分支）。
+  final int playlistNameMaxLength;
 
   /// providerName() 结果，用于状态文案拼接（MusicMutation.cpp:190/192）。
   final String providerName;
@@ -256,14 +265,14 @@ class PlaylistFormView {
   String get nameLabel =>
       formKind == PlaylistFormKind.create ? PlaylistFormSpec.labelCreate : PlaylistFormSpec.labelRename;
 
-  /// NativeHudModal.cpp:242。
-  String get nameHint => provider == 'qq' ? PlaylistFormSpec.hintQq : PlaylistFormSpec.hintPlain;
+  /// Qt NativeHudModal.cpp:497-499：唯一动态提示格式，随 descriptor 上限拼。
+  String get nameHint => PlaylistFormSpec.nameHint(playlistNameMaxLength);
 
-  /// MusicMutation.cpp:412：maximum = provider == "qq" ? 20 : 100。
-  int get nameMaximum =>
-      provider == 'qq' ? PlaylistFormSpec.nameMaximumQq : PlaylistFormSpec.nameMaximumDefault;
+  /// MusicMutation.cpp:472：maximum = descriptor 的 playlistNameMaxLength。
+  int get nameMaximum => playlistNameMaxLength;
 }
 
+// [hud-text-slot] HudTextSlot
 /// HUD 文本槽：text(value, x, y, size, weight)（NativeHud.cpp:40-43）的 Flutter 侧等价。
 @immutable
 class HudTextSlot {
@@ -457,6 +466,7 @@ class PlaylistFormLayout {
   List<PlaylistFormHit> nativeHits() => const <PlaylistFormHit>[];
 }
 
+// [playlist-form-validation] PlaylistFormValidation
 /// 名称校验结果。
 @immutable
 class PlaylistFormValidation {
@@ -475,20 +485,18 @@ class PlaylistFormValidation {
   final String message;
 }
 
-/// 名称校验：MusicMutation.cpp:410-420 的逐值镜像。
+/// 名称校验：MusicMutation.cpp:469-478 的逐值镜像。
 abstract final class PlaylistFormValidator {
-  /// maximum = provider == "qq" ? 20 : 100（MusicMutation.cpp:412）。
-  static int maximumFor(String provider) =>
-      provider == 'qq' ? PlaylistFormSpec.nameMaximumQq : PlaylistFormSpec.nameMaximumDefault;
-
   /// name = name.trimmed(); if (name.isEmpty() || name.toUcs4().size() > maximum)。
   ///
   /// Qt 用 toUcs4().size()（Unicode 码点）；Dart 等价是 String.runes.length。
   /// 这与字段截断口径（UTF-16 码元，Overlay.qml:395 maximumLength）在源里本就不同，
   /// 本文件保持 1:1，不把两者统一。
-  static PlaylistFormValidation validateName({required String rawName, required String provider}) {
+  static PlaylistFormValidation validateName({
+    required String rawName,
+    required int maximum,
+  }) {
     final String trimmed = rawName.trim();
-    final int maximum = maximumFor(provider);
     if (trimmed.isEmpty || trimmed.runes.length > maximum) {
       return PlaylistFormValidation(
         accepted: false,
@@ -529,6 +537,7 @@ class PlaylistFormTextInputFormatter extends TextInputFormatter {
   }
 }
 
+// [playlist-form-row] PlaylistFormRow
 /// 写回表格的一行（字段取自 MusicMutation.cpp:470-491 用到的 playlist 对象键）。
 @immutable
 class PlaylistFormRow {
@@ -586,6 +595,7 @@ abstract interface class PlaylistFormPort {
   Future<PlaylistFormResult> renamePlaylist({required String id, required String name});
 }
 
+// [saved-playlist-table-port] SavedPlaylistTablePort
 /// 表格刷新端口（契约，由 library_modal 实现；本文件不实现表格，也不造数据）。
 ///
 /// 语义逐条来自 MusicMutation.cpp:470-491 与 siren 分支 :432-433 / :441-442：
@@ -690,10 +700,10 @@ class _PlaylistFormLayerState extends State<PlaylistFormLayer> {
       // 在飞期间的重复提交被吞掉（层内防双击；writeLoading 门由端口承担）。
       return;
     }
-    // 1) 校验（MusicMutation.cpp:411-420）——先于任何写门。
+    // 1) 校验（MusicMutation.cpp:469-478）——先于任何写门；上限来自 descriptor。
     final PlaylistFormValidation validation = PlaylistFormValidator.validateName(
       rawName: rawName,
-      provider: view.provider,
+      maximum: view.nameMaximum,
     );
     if (!validation.accepted) {
       _reportStatus(validation.message);

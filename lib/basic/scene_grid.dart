@@ -1,3 +1,4 @@
+// [file] scene_grid.dart - 区块索引: [scene-wrap] [scene-track] [scene-plane-path] [scene-drag-projection] [scene-grid] [scene-selection]
 /// The 5-column archive wall grid: lane/row addressing, `fileAt` /
 /// `fileLocation`, card placement, and the drag-plane / tap mapping that turns
 /// pointer input into a selection — a literal port of the fixed Qt sources at
@@ -102,6 +103,7 @@ const SceneCell kSceneFallbackCell = SceneCell(2, kLaneRowOrigin);
 
 // NativeScene.cpp:11-16 — the two integer helpers every address goes through.
 
+// [scene-wrap] sceneWrap
 /// NativeScene.cpp:11-13 — `wrap()`: Euclidean wrap into `[0, count)`, and 0
 /// for a non-positive count instead of dividing.
 int sceneWrap(int value, int count) {
@@ -194,6 +196,7 @@ SceneCell? sceneRebaseShift(SceneCell cell) {
 
 // Track <-> plane — NativeSceneInput.cpp:116-134.
 
+// [scene-track] SceneTrack
 /// The two scroll counters: `m_columnCamera.value` and `m_rail.value`
 /// (NativeScene.h:118,121). Both springs start at zero, i.e. [origin].
 class SceneTrack {
@@ -263,6 +266,7 @@ SceneTrack sceneArchiveTrack({
 SceneCell scenePlaneTarget(ScenePlane plane) =>
     SceneCell((plane.lane + 0.5).floor(), (plane.row + 0.5).floor());
 
+// [scene-plane-path] scenePlanePath
 /// NativeSceneInput.cpp:99-114 — the cells `navigatePlane()` selects on its way
 /// to `target`, in order, with consecutive duplicates dropped.
 ///
@@ -332,6 +336,7 @@ class ScenePixelStep {
   String toString() => 'ScenePixelStep($dx, $dy)';
 }
 
+// [scene-drag-projection] SceneDragProjection
 /// Qt `SceneMotion::DragProjection` (SceneDrag.h:12-15): one pixel step for
 /// a lane, one for a row.
 class SceneDragProjection {
@@ -440,6 +445,7 @@ bool _intListEquals(List<int> left, List<int> right) {
   return true;
 }
 
+// [scene-grid] SceneGrid
 /// The five record columns of the archive wall: Qt's `m_columns` plus the
 /// `slots.json` payload it is built from (NativeScene.cpp:32-43).
 ///
@@ -596,6 +602,7 @@ class SceneGrid {
 
 // Selection — NativeScene.cpp:87-164.
 
+// [scene-selection] SceneSelection
 /// The selection state `select` and `navigate` write: Qt's `m_selected`
 /// (NativeScene.h:159), `m_actor.cell` and `m_memories` (NativeScene.h:110).
 ///

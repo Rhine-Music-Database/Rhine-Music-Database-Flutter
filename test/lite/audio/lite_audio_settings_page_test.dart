@@ -167,13 +167,25 @@ void main() {
       MaterialApp(home: LiteAudioSettingsPage(link: link)),
     );
     await tester.pumpAndSettle();
-    expect(find.text('高级音频'), findsOneWidget);
-    expect(find.text('只作用于行动模式'), findsOneWidget);
-    expect(find.text('系统托管'), findsOneWidget);
-    expect(find.text('低延迟'), findsOneWidget);
-    expect(find.text('USB DAC 直传'), findsOneWidget);
-    expect(find.text('三种引擎都是真实的 Flick 原生输出'), findsOneWidget);
-    expect(find.text('信号路径'), findsOneWidget);
+    expect(find.text('声学调音和音频链路'), findsOneWidget);
+    expect(find.text('只在当前模式生效'), findsOneWidget);
+    // 引擎区按结构断言：拆分后长句说明文字已移除，标题改成 '播放引擎'，
+    // 三个引擎以 `lite-engine-<name>` 为 key（lite_audio_engine_section.dart:64-85）。
+    expect(find.text('播放引擎'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('lite-engine-androidManaged')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('lite-engine-lowLatency')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('lite-engine-usbDac')),
+      findsOneWidget,
+    );
+    // '自动启用 USB DAC' 已随拆分移到 UAC2 页（lite_uac2_page.dart:938 的
+    // lite-uac2-auto-engage 行），不再出现在引擎 tab 上。
     expect(find.text('点击选择'), findsNothing);
     await _scrollTo(
       tester,
@@ -239,7 +251,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await _tapTab(tester, 'EQ');
-    expect(find.text('前置放大负责余量，图示均衡器负责频响'), findsOneWidget);
+    expect(find.text('前置放大'), findsOneWidget);
     expect(find.text('启用均衡器'), findsOneWidget);
     expect(find.text('低音增强'), findsOneWidget);
     expect(find.byType(LiteAudioEqGraph), findsOneWidget);
@@ -280,8 +292,8 @@ void main() {
       MaterialApp(home: LiteAudioSettingsPage(link: link)),
     );
     await tester.pumpAndSettle();
-    await _tapTab(tester, '动态');
-    expect(find.text('先压缩动态，再用限制器守最后一道峰值'), findsOneWidget);
+    await _tapTab(tester, 'Dynamics');
+    expect(find.text('限制器'), findsOneWidget);
     expect(find.text('启用压缩器'), findsOneWidget);
     await _scrollTo(
       tester,
@@ -421,17 +433,19 @@ void main() {
     );
     await tester.pumpAndSettle();
     await _tapTab(tester, 'FX');
-    expect(find.text('空间与时间由 Flick 原生 FX 网络处理'), findsOneWidget);
+    expect(find.text('启用 FX'), findsOneWidget);
     for (final String title in <String>[
-      '左右平衡',
-      '节拍倍率',
-      '高频阻尼',
-      '滤波频率',
+      // 拆分后文案收短：左右平衡→平衡、节拍倍率→速度、高频阻尼→阻尼、
+      // 滤波频率→滤波、空间大小→空间、湿声混合→混合、立体声宽度→宽度
+      // （lite_audio_fx_section.dart:84-188）。
+      '平衡',
+      '速度',
+      '阻尼',
+      '滤波',
       '延迟',
-      '空间大小',
-      '湿声混合',
+      '空间',
       '反馈',
-      '立体声宽度',
+      '宽度',
     ]) {
       await _scrollTo(tester, find.text(title));
       expect(find.text(title), findsOneWidget);
@@ -499,16 +513,16 @@ void main() {
       MaterialApp(home: LiteAudioSettingsPage(link: link)),
     );
     await tester.pumpAndSettle();
-    await _tapTab(tester, '音量');
-    expect(find.text('扩展音量是增益，不是系统音量'), findsOneWidget);
-    expect(find.text('扩展音量'), findsOneWidget);
+    await _tapTab(tester, 'Volume');
+    // '补偿增益' 属于 Dynamics tab（`lite-compressor-makeup` 行），不在 Volume。
+    expect(find.text('扩展'), findsOneWidget);
+    expect(find.text('音量增强'), findsOneWidget);
     expect(find.text('防止削波'), findsOneWidget);
     await _scrollTo(
       tester,
       find.byKey(const ValueKey<String>('lite-fade-duration')),
     );
-    expect(find.text('手动暂停淡入淡出'), findsOneWidget);
-    expect(find.textContaining('切歌、首次起播'), findsOneWidget);
+    expect(find.text('暂停时淡入淡出'), findsOneWidget);
   });
 
   testWidgets('UAC2 page covers device format experimental and advanced tabs', (
@@ -519,7 +533,7 @@ void main() {
     await link.load();
     await tester.pumpWidget(MaterialApp(home: LiteUac2Page(link: link)));
     await tester.pumpAndSettle();
-    expect(find.text('Flick UAC2 直接接管 USB 音频接口'), findsOneWidget);
+    expect(find.text('USB 音频'), findsWidgets);
     expect(find.text('设备信息'), findsOneWidget);
     expect(find.text('未检测到 USB 音频输出'), findsOneWidget);
 
@@ -535,7 +549,7 @@ void main() {
     expect(find.text('实验性'), findsOneWidget);
     expect(find.text('DSD 输出模式'), findsOneWidget);
     expect(find.text('432 Hz 调音'), findsOneWidget);
-    expect(find.text('DSD 能力提示'), findsNothing);
+    expect(find.text('DSD 格式'), findsNothing);
 
     await _tapTab(tester, '高级');
     expect(find.text('USB 输出策略'), findsOneWidget);
@@ -551,4 +565,6 @@ void main() {
     );
     expect(find.text('开发者诊断'), findsOneWidget);
   });
+
+
 }

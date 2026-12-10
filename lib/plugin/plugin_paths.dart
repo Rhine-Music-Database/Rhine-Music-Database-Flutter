@@ -1,3 +1,4 @@
+// [file] plugin_paths.dart - 区块索引: [resolve-plugin-root]
 /// 插件根目录解析（PLUGIN-1）。权威源是宿主 `pluginDir()`，Dart 侧不自造路径。
 ///
 /// 三层回退：平台通道 → 环境变量 `RHINE_PLUGIN_DIR` → 常见候选路径试写。
@@ -10,6 +11,7 @@ import 'package:flutter/services.dart';
 
 import '../platform/media_session.dart';
 
+// [resolve-plugin-root] resolvePluginRoot
 /// 用户插件根目录（可写），拿不到则 null。
 ///
 /// [probe] 为 true 时才做候选路径试写；测试可以传 false 只走通道/环境变量。

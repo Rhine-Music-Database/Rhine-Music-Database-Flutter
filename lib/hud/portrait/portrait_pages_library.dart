@@ -1,3 +1,4 @@
+// [file] portrait_pages_library.dart - 区块索引: [paint-portrait-collection-page] [paint-portrait-search-page]
 /// 竖屏（compact）HUD 的资料库内页：**收藏/歌单内页** 与 **检索结果页**。
 ///
 /// 真源：
@@ -33,6 +34,7 @@ double _rightOf(PortraitCanvas c) => c.gridWidth - 20;
 /// 正文宽度：随页宽走（DPI 适配后页宽比 393 宽），左右各留 20 网格。
 double _contentWidth(PortraitCanvas c) => c.gridWidth - 40;
 
+// [paint-portrait-collection-page] paintPortraitCollectionPage
 /// 收藏/歌单内页。返回前必须调用 `c.finish()`。
 void paintPortraitCollectionPage(
   PortraitCanvas c, {
@@ -164,6 +166,7 @@ void paintPortraitCollectionPage(
   c.finish();
 }
 
+// [paint-portrait-search-page] paintPortraitSearchPage
 /// 检索结果页（检索框 + 4 个 tab + 结果行）。返回前必须调用 `c.finish()`。
 void paintPortraitSearchPage(
   PortraitCanvas c, {

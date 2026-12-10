@@ -1,3 +1,4 @@
+// [file] portrait_pages_gallery.dart - 区块索引: [portrait-gallery-tile]
 /// 竖屏（compact）「收藏歌单/收藏专辑」封面网格页：命令流排版，不建 widget。
 ///
 /// 真源是 `Qt/src/ResponsiveHudPages.cpp:916-941` 的 `library()` gallery 分支：
@@ -38,6 +39,7 @@ import 'dart:ui' show Rect;
 import 'portrait_canvas.dart';
 import 'portrait_layout.dart';
 
+// [portrait-gallery-tile] PortraitGalleryTile
 /// 网格里的一格：标题、副标题（艺人或歌单说明）、封面 key、命中动作、是否歌单。
 class PortraitGalleryTile {
   const PortraitGalleryTile({

@@ -1,3 +1,4 @@
+// [file] portrait_stage.dart - 区块索引: [portrait-stage] [portrait-stage-scope] [stage-geometry-scope] [portrait-stage-bands-view]
 /// 竖屏舞台 widget 层：把舞台坐标系接到 Flutter 的约束与插图上。
 ///
 /// 责任边界：
@@ -14,6 +15,7 @@ import '../../hud/input/hit_layer.dart';
 import '../../hud/protocol/hud_frame.dart';
 import 'portrait_bands.dart';
 
+// [portrait-stage] PortraitStage
 /// 竖屏舞台容器。
 ///
 /// 子 widget 在舞台坐标系里布局（宽固定 PortraitBands.stageWidth），
@@ -147,6 +149,7 @@ class PortraitStage extends StatelessWidget {
   }
 }
 
+// [portrait-stage-scope] PortraitStageScope
 /// 把当次度量交给子树；同一帧内所有绘制与命中都读这一份。
 class PortraitStageScope extends InheritedWidget {
   const PortraitStageScope({super.key, required this.bands, required super.child});
@@ -207,6 +210,7 @@ class HudStageScope extends InheritedWidget {
       oldWidget.stage.height != stage.height;
 }
 
+// [stage-geometry-scope] StageGeometryScope
 /// 把唯一一份 [StageGeometry] 注入绘制/命中子树。
 ///
 /// 与 [HudStageScope] 同源：geometry.stageScale == PortraitBands.stageScale，
@@ -269,6 +273,7 @@ class PortraitStageSlot extends StatelessWidget {
   }
 }
 
+// [portrait-stage-bands-view] PortraitStageBandsView
 /// 按 PortraitBands.bands 铺开分带；每带一个 slot。
 ///
 /// 分带溢出（Band 候选在 1080x2400 时第三带尾部有 840 舞台单位超出舞台）

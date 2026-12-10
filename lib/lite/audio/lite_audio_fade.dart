@@ -1,7 +1,9 @@
+// [file] lite_audio_fade.dart - 区块索引: [lite-audio-fade]
 library;
 
 import 'dart:async';
 
+// [lite-audio-fade] LiteAudioFade
 /// Manual-only pause/resume fades. Track starts and skips bypass this class.
 class LiteAudioFade {
   const LiteAudioFade._();

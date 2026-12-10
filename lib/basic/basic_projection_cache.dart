@@ -1,3 +1,5 @@
+// [file] basic_projection_cache.dart - 区块索引: [identity-projection-cache]
+// [identity-projection-cache] IdentityProjectionCache
 /// 单槽 identity 投影缓存（`docs/superpowers/plans/2026-11-29-discover-my-music-grid.md`
 /// Task 4 Step 3）。
 ///

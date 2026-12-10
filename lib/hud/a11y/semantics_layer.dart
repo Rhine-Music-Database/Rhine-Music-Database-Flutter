@@ -1,3 +1,4 @@
+// [file] semantics_layer.dart - 区块索引: [semantics-role] [hit-nodes] [rhine-semantics-layer] [android-accessibility-bridge]
 /// 无障碍语义层：把 Qt 的 Accessible.role / Accessible.name / Accessible.onPressAction
 /// 1:1 投影成 Flutter Semantics，并给出可静态审查的节点清单。
 ///
@@ -84,6 +85,7 @@ import '../input/hit_layer.dart';
 import '../input/text_input_overlay.dart';
 import '../protocol/hud_hit.dart';
 
+// [semantics-role] SemanticsRole
 /// Qt Accessible.role 在本工程用到的两个取值。
 ///
 /// 它只回答「Qt 那个 Accessible 节点是什么」，不是 Flutter 的 SemanticsRole：dart:ui 的同名
@@ -195,6 +197,7 @@ class HudSemanticsNode {
   String toString() => 'HudSemanticsNode($id, $role, $label)';
 }
 
+// [hit-nodes] hitNodes
 /// hits 列表的语义节点：Accessible.role / name / onPressAction 的 1:1 投影
 /// （Overlay.qml:187-196）。
 ///
@@ -321,6 +324,7 @@ List<HudSemanticsNode> inputNodes(
   return nodes;
 }
 
+// [rhine-semantics-layer] RhineSemanticsLayer
 /// 把语义节点铺成 Flutter Semantics 树。
 ///
 /// [nodes] 只喂 [hitNodes] 的结果（导航 hit 已包含在内，label 就是 control() 给的那串）。
@@ -410,6 +414,7 @@ class RhineSemanticsLayer extends StatelessWidget {
   }
 }
 
+// [android-accessibility-bridge] AndroidAccessibilityBridge
 /// Android 无障碍桥开关策略（Qt/src/AndroidWindow.cpp:62-71）。
 ///
 /// Qt 在 Android 上默认关掉整座桥：configureAndroidAccessibility() 在

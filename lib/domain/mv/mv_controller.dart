@@ -1,3 +1,4 @@
+// [file] mv_controller.dart - 区块索引: [mv-phase] [mv-controller] [mv-action]
 /// Qt -> Flutter 迁移 · MV 状态机。
 ///
 /// Qt 移植源：`Qt/src/MvController.cpp`（702 行）
@@ -47,6 +48,7 @@ import '../../provider/provider_gateway.dart';
 import '../player/music_player.dart' show PreferencePort;
 import 'mv_track_validator.dart';
 
+// [mv-phase] MvPhase
 /// MV 面板的阶段。
 enum MvPhase {
   /// 还没开始（没有曲目 / 已 [MvController.close]）。
@@ -187,6 +189,7 @@ const String mvOffsetsPreferenceKey = 'mv-offsets';
 /// 域层没有定时器：宿主每 250ms 调一次 [MvController.syncToMusic]，本常量只给宿主取用。
 const Duration mvSyncInterval = Duration(milliseconds: 250);
 
+// [mv-controller] MvController
 /// MV 状态机：找片 → 版本列表 → 地址校验 → 静音跟随音乐。
 class MvController {
   MvController({
@@ -645,6 +648,7 @@ class MvController {
   }
 }
 
+// [mv-action] MvAction
 /// MV 面板的动作串（**本文件是唯一作者**）。
 ///
 /// Qt 侧没有这套动作：`Qt/src/NativeHudController.cpp:358-359` 只在

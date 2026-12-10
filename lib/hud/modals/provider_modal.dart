@@ -1,3 +1,4 @@
+// [file] provider_modal.dart - 区块索引: [provider-modal-entry] [provider-modal]
 /// Flutter port of the Qt landscape 'provider' modal body (modal == 'provider').
 ///
 /// Content only. The shared frame — save(), alpha(motion.opacity), the full-stage
@@ -10,12 +11,13 @@
 ///
 /// * dispatch: Qt/src/NativeHudModal.cpp:210-213 — modal == 'provider' calls
 ///   platformPanel(x, y, usable).
-/// * provider table: Qt/src/NativeHudModal.cpp:12-24 (the local row is dropped
-///   when PlatformFeatures::LocalMusic is off, :20-22).
+/// * provider table: injected from `ProviderRegistry` by the host（descriptor 的
+///   display 段）；Qt 侧同语义见 NativeHudSettings.cpp:1038-1061（paintProviderCards
+///   与编辑能力文案）。
 /// * platformPanel: Qt/src/NativeHudModal.cpp:292-306.
 /// * platformChoices: Qt/src/NativeHudModal.cpp:259-291.
-/// * provider display name: Qt/src/MusicApi.cpp:10-24 plus the kugou lite
-///   override in Qt/src/MusicLibrary.cpp:106-111.
+/// * provider display name: resolved from the injected table（Qt
+///   `registry.name(id)`，MusicLibrary.cpp:397-405 的 providerName 语义）.
 /// * wrap(): Qt/src/Glyphs.cpp:350-402 (grapheme branch :361-379).
 /// * primitives: Qt/src/NativeHud.cpp:10-15 (ink), :37-39 (fill), :40-43
 ///   (text), :48-76 (fit), :77-79 (limited), :102-109 (hit), :110-120
@@ -38,20 +40,23 @@ import 'package:rhine_music_database/hud/pages/chrome.dart';
 
 // Literal table copied from Qt (NativeHudModal.cpp:12-24)
 
-/// One row of the anonymous 'providers' table
-/// (Qt/src/NativeHudModal.cpp:13-18).
+// [provider-modal-entry] ProviderModalEntry
+/// One row of the platform table. The table itself is injected by the host from
+/// `ProviderRegistry`（descriptor 的 display 段 + playlistEditable 能力），
+/// 见 lib/basic/basic_hud.dart 的 `_paintProviderModal`。
 final class ProviderModalEntry {
   const ProviderModalEntry({
     required this.id,
     required this.name,
     required this.label,
     required this.detail,
+    this.editablePlaylist = false,
   });
 
-  /// Provider key: siren / netease / qq / kugou / local.
+  /// Provider key: siren / netease / qq / kugou / bodian / local / …
   final String id;
 
-  /// Chinese display name, also the hit label (:270).
+  /// Chinese display name, also the hit label (Qt `registry.name(id)`).
   final String name;
 
   /// Latin label painted under the name (:274).
@@ -59,74 +64,14 @@ final class ProviderModalEntry {
 
   /// Two/three-word scope line, wrapped to at most three rows (:277-279).
   final String detail;
+
+  /// descriptor 的 `capabilities.playlistManagement` 任一子键为真
+  /// （Qt `MusicLibrary::editable()`，MusicLibrary.cpp:384-395）。
+  final bool editablePlaylist;
 }
 
 /// The modal id this body renders under (Qt modal == 'provider', :210).
 const String kProviderModalId = 'provider';
-
-/// Qt 'providers' (Qt/src/NativeHudModal.cpp:13-18), in table order.
-const List<ProviderModalEntry> providerModalEntries = <ProviderModalEntry>[
-  ProviderModalEntry(
-    id: 'siren',
-    name: '塞壬唱片',
-    label: 'MONSTER SIREN',
-    detail: '官网曲库',
-  ),
-  ProviderModalEntry(
-    id: 'netease',
-    name: '网易云音乐',
-    label: 'NETEASE',
-    detail: '搜索 · 个人音乐 · 推荐 · 播放 · 歌单编辑',
-  ),
-  ProviderModalEntry(
-    id: 'qq',
-    name: 'QQ 音乐',
-    label: 'QQ MUSIC',
-    detail: '全类搜索 · 每日推荐 · 个人音乐 · 歌单编辑',
-  ),
-  ProviderModalEntry(
-    id: 'kugou',
-    name: '酷狗音乐',
-    label: 'KUGOU',
-    detail: '标准版 / 概念版 · 个人歌单 · 推荐与榜单 · 播放',
-  ),
-  ProviderModalEntry(
-    id: 'local',
-    name: '本地音乐',
-    label: 'LOCAL',
-    detail: '文件夹管理 · 导入与索引 · 本地检索 · 播放',
-  ),
-];
-
-/// The visible table after Qt's PlatformFeatures::LocalMusic gate
-/// (Qt/src/NativeHudModal.cpp:20-22). Qt removes the *last* element; local is the
-/// last element of [providerModalEntries], so filtering by id is equivalent.
-List<ProviderModalEntry> providerModalVisibleEntries(bool localMusicEnabled) {
-  if (localMusicEnabled) {
-    return providerModalEntries;
-  }
-  return providerModalEntries
-      .where((ProviderModalEntry entry) => entry.id != 'local')
-      .toList(growable: false);
-}
-
-/// MusicApi::providerName (Qt/src/MusicApi.cpp:10-24) with the kugou concept
-/// edition override (Qt/src/MusicLibrary.cpp:106-111).
-String providerModalDisplayName(String provider, {bool kugouLite = false}) {
-  if (provider == 'local') {
-    return '本地音乐';
-  }
-  if (provider == 'qq') {
-    return 'QQ 音乐';
-  }
-  if (provider == 'kugou') {
-    return kugouLite ? '酷狗概念版' : '酷狗音乐';
-  }
-  if (provider == 'siren') {
-    return '塞壬唱片';
-  }
-  return '网易云音乐';
-}
 
 // Frame result
 
@@ -155,6 +100,7 @@ final class ProviderModalFrame {
 
 // Modal
 
+// [provider-modal] ProviderModal
 /// The provider modal body, drawn inside the shared [ModalShell].
 final class ProviderModal {
   const ProviderModal({
@@ -166,7 +112,6 @@ final class ProviderModal {
     required this.currentProvider,
     this.credentials = const <String>{},
     this.localMusicEnabled = true,
-    this.kugouLite = false,
     this.title = 'MUSIC PLATFORM',
     this.subtitle = '直接选择音乐平台 / 各平台账号独立保存',
     this.entries,
@@ -197,10 +142,6 @@ final class ProviderModal {
 
   /// PlatformFeatures::LocalMusic (:20-22).
   final bool localMusicEnabled;
-
-  /// music.kugouEdition == 'lite' — only affects the login button label
-  /// (Qt/src/MusicLibrary.cpp:106-111).
-  final bool kugouLite;
 
   /// modalTitle('provider') (Qt/src/NativeHudModal.cpp:27).
   final String title;
@@ -255,12 +196,14 @@ final class ProviderModal {
       weight: 'demibold',
       dark: dark,
     ); // :293
+    final List<ProviderModalEntry> table =
+        entries ?? const <ProviderModalEntry>[]; // 平台表一律由宿主注入（registry）
     _platformChoices(
       body,
       left,
       y + 258,
       width,
-      entries ?? providerModalVisibleEntries(localMusicEnabled),
+      table,
     ); // :294
 
     hudRule(body.sink, dark, left, y + 490, width, 0.2); // :295
@@ -272,9 +215,15 @@ final class ProviderModal {
       15,
       dark: dark,
     ); // :296
+    // Qt NativeHudSettings.cpp:1057-1061：编辑能力由 descriptor 声明动态拼，
+    // 没有任何平台声明时显示"平台能力由插件声明。"。
+    final List<String> editors = <String>[
+      for (final ProviderModalEntry entry in table)
+        if (entry.editablePlaylist) entry.name,
+    ];
     hudText(
       body.sink,
-      '网易云与 QQ 支持歌单编辑；酷狗支持读取与播放。',
+      editors.isEmpty ? '平台能力由插件声明。' : '支持歌单编辑：${editors.join('、')}',
       left,
       y + 558,
       15,
@@ -288,9 +237,18 @@ final class ProviderModal {
     } else if (currentProvider == 'siren') {
       hudText(body.sink, '塞壬唱片官网曲库', left, y + 675, 15, dark: dark);
     } else {
+      // Qt NativeHudSettings.cpp:1066-1068：登录标签用 providerName()
+      // （registry.name 优先，缺失回退 id）。
+      String displayName = currentProvider;
+      for (final ProviderModalEntry entry in table) {
+        if (entry.id == currentProvider) {
+          displayName = entry.name;
+          break;
+        }
+      }
       _button(
         body,
-        '账号登录 / ${providerModalDisplayName(currentProvider, kugouLite: kugouLite)}',
+        '账号登录 / $displayName',
         left,
         y + 660,
         330,

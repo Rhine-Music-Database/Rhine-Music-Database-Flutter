@@ -1,3 +1,4 @@
+// [file] router.dart - 区块索引: [rhine-route-kind]
 /// Qt→Flutter 迁移的路由表：§6.1 的页面与 §6.2 的弹层，均为纯字符串。
 ///
 /// 本文件不 import 任何东西。一条路由只是 kind + name + path，因此同一张表既能
@@ -19,6 +20,7 @@
 ///   字符串是固定标识，不能按方向改名。
 library;
 
+// [rhine-route-kind] RhineRouteKind
 /// Which namespace a [RhineRoute] belongs to.
 enum RhineRouteKind {
   /// A page: one row of §6.1, path '/name'.

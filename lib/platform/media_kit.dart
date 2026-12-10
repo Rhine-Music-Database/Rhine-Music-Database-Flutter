@@ -1,3 +1,4 @@
+// [file] media_kit.dart - 区块索引: [media-kit-capabilities] [media-kit-port]
 /// media-kit 的 Dart 兼容面。
 ///
 /// Kotlin 侧唯一的直接依赖边界是
@@ -10,6 +11,7 @@ import 'package:flutter/services.dart';
 /// Kotlin 侧 MediaKitChannel.METHOD_CHANNEL 的逐字对应。
 const String mediaKitChannelName = 'rhine.music.database/media_kit';
 
+// [media-kit-capabilities] MediaKitCapabilities
 /// 可安全跨平台消费的 media-kit 能力快照。
 ///
 /// OEM 和 Hidden API 探测失败时对应字段返回 false/null；未安装或平台缺失时
@@ -99,6 +101,7 @@ class MediaKitCapabilities {
   }
 }
 
+// [media-kit-port] MediaKitPort
 /// 给 UI/诊断层使用的只读端口。
 abstract interface class MediaKitPort {
   Future<MediaKitCapabilities> capabilities();

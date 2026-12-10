@@ -1,3 +1,4 @@
+// [file] portrait_pages_wiki.dart - 区块索引: [paint-portrait-wiki-page]
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
@@ -20,6 +21,7 @@ const String portraitWikiOpenAction = 'music:wiki';
 /// 页头 + 封面块的高度（下一段正文从这里开始）。
 const double portraitWikiBodyTop = 236;
 
+// [paint-portrait-wiki-page] paintPortraitWikiPage
 /// 一首歌的百科页。
 ///
 /// - [title]/[artist]/[cover] 来自当前曲目；

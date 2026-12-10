@@ -44,4 +44,15 @@ void main() {
     expect(bootstrap, contains('ClarityConfig('));
     expect(bootstrap, isNot(contains('ConsentGate')));
   });
+
+  test('进程内先后进入入口与 Lite 时诊断 SDK 只初始化一次', () {
+    final String bootstrap = _code('lib/core/diagnostics/flutter_bootstrap.dart');
+    // 第二次只需要换 root：重复 init 会关掉 Sentry 的旧 hub 并重装集成。
+    expect(bootstrap, contains('if (_diagnosticsInstalled)'));
+    expect(bootstrap, contains('runApp(root)'));
+    final int guard = bootstrap.indexOf('if (_diagnosticsInstalled)');
+    final int sentry = bootstrap.indexOf('SentryFlutter.init(');
+    expect(guard, greaterThanOrEqualTo(0));
+    expect(sentry, greaterThan(guard));
+  });
 }

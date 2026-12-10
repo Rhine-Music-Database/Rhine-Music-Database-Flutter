@@ -1,3 +1,4 @@
+// [file] basic_player_preferences.dart - 区块索引: [basic-player-preferences]
 /// 播放器的同步偏好桥（`MusicPlayer` 的 [PreferencePort] → 设置端口的异步落盘）。
 ///
 /// 为什么需要这一层：`MusicPlayer` 在**构造时**同步读回偏好
@@ -19,6 +20,7 @@ import '../domain/player/music_player.dart' show PreferencePort;
 import '../data/settings/basic_settings_port.dart'
     show BasicSettingsPort, basicSettingsPreferencePrefix;
 
+// [basic-player-preferences] BasicPlayerPreferences
 /// 播放器窄偏好的同步实现（内存镜像 + 端口异步落盘）。
 class BasicPlayerPreferences implements PreferencePort {
   BasicPlayerPreferences(this._port);
