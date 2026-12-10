@@ -33,7 +33,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_rust_bridge: 2.13.0
-  freezed_annotation: ^3.0.0
+  freezed_annotation: ^3.1.0
   lucide_icons_flutter: ^4.0.5
   package_info_plus: ^10.2.2
   qr: ^4.0.1
