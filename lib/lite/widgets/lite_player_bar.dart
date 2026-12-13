@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../basic/basic_models.dart';
 import '../../basic/siren_controller.dart';
+import '../../domain/player/sleep_timer_controller.dart';
 import '../app/lite_theme.dart';
 import '../debug/lite_perf.dart';
 import 'lite_controls.dart';
@@ -13,6 +14,7 @@ import 'lite_detail_flight.dart';
 import 'lite_frosted.dart';
 import 'lite_infinity_loader.dart';
 import 'lite_media_row.dart';
+import 'lite_sleep_timer_sheet.dart';
 
 // [player] 对应 Full `portrait_layout.dart` 的播放条。
 class LitePlayerBar extends StatefulWidget {
@@ -483,6 +485,13 @@ class _LitePlayerBarState extends State<LitePlayerBar>
                           onTap: widget.onTogglePlay ?? widget.controller.togglePlay,
                           primary: true,
                         ),
+                      _PlayerBarTimerAction(
+                        timer: widget.controller.sleepTimer,
+                        onTap: () => showLiteSleepTimerSheet(
+                          context,
+                          widget.controller.sleepTimer,
+                        ),
+                      ),
                       _PlayerBarAction(
                         tooltip: '播放队列',
                         glyph: LiteGlyph.queue,
@@ -672,6 +681,42 @@ class _PlayerBarAction extends StatelessWidget {
             glyph,
             size: primary ? 22 : 20,
             color: onTap == null ? palette.muted : palette.ink,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayerBarTimerAction extends StatelessWidget {
+  const _PlayerBarTimerAction({required this.timer, required this.onTap});
+
+  final SleepTimerController timer;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final LitePalette palette = LitePalette.of(context);
+    final String badge = timer.badgeText();
+    return Tooltip(
+      message: '定时停止播放',
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: Container(
+          width: 43,
+          height: 43,
+          margin: const EdgeInsetsDirectional.only(start: 5),
+          alignment: Alignment.center,
+          child: Text(
+            badge.isEmpty ? '定时' : badge,
+            maxLines: 1,
+            style: TextStyle(
+              color: timer.active ? LitePalette.amber : palette.ink,
+              fontSize: badge.isEmpty ? 12 : 10.5,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+            ),
           ),
         ),
       ),

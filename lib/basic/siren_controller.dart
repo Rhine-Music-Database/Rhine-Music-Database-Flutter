@@ -37,6 +37,7 @@ import 'package:flutter/foundation.dart';
 import '../domain/lyrics/lyrics_controller.dart';
 import '../domain/models/provider_id.dart';
 import '../domain/player/music_player.dart';
+import '../domain/player/sleep_timer_controller.dart';
 import '../domain/collection/local_collection_store.dart';
 import '../domain/search/catalog_search.dart';
 import '../domain/search/remote_search.dart';
@@ -138,6 +139,11 @@ class BasicController extends ChangeNotifier
     );
     _player.addListener(_onPlayerChanged);
     _audio.addListener(_onAudioStateChanged);
+    _sleepTimer = SleepTimerController();
+    _sleepTimer.onPauseRequest = () {
+      unawaited(pause());
+    };
+    _sleepTimer.addListener(_onSleepTimerChanged);
     // 系统媒体控件（通知/锁屏/蓝牙）不是第二套播放器：它只把真实动作交回
     // 本控制器，并把真实在播身份与真实 audio 读数报出去。没注入端口（widget
     // 测试、桌面预览）就没有这层，一切照旧。
@@ -256,6 +262,12 @@ class BasicController extends ChangeNotifier
 
   Timer? _ticker;
   final Stopwatch _clock = Stopwatch();
+
+  /// 定时停止播放（issue #198）；UI 直接读它的 badge/status。
+  late final SleepTimerController _sleepTimer;
+
+  int _sleepTimerSerial = 0;
+  int _sleepTimerEnded = 0;
 
   List<SirenSong> _catalogSongs = const <SirenSong>[];
   List<SirenAlbum> _catalogAlbums = const <SirenAlbum>[];
@@ -3634,6 +3646,52 @@ class BasicController extends ChangeNotifier
     await togglePlay();
   }
 
+  /// 定时停止播放（issue #198，语义见 Qt SleepTimerController）。
+  SleepTimerController get sleepTimer => _sleepTimer;
+
+  void startSleepTimer(int minutes) => _sleepTimer.startMinutes(minutes);
+
+  void cancelSleepTimer() => _sleepTimer.cancel();
+
+  void setSleepTimerFinishCurrentTrack(bool enabled) =>
+      _sleepTimer.setFinishCurrentTrack(enabled);
+
+  void _onSleepTimerChanged() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  /// 把播放器的真实状态喂给定时器。
+  ///
+  /// AfterTrack 只认 [MusicPlayer] 的 `ended` 序号（自然曲终）；手动切歌
+  /// 不会改动它，因此既不会触发暂停，也不会离开 AfterTrack。`ended` 由媒体
+  /// 端口恒定发布（本文件的 `_endedSerialFor`，即 `'ended': ...` 那行），
+  /// 不依赖曲目 id，故不留 id 兜底。
+  void _observeSleepTimerPlayback() {
+    if (_disposed) {
+      return;
+    }
+    final Map<String, Object?> state = _player.state;
+    final String id = _text(_player.current['id']);
+    final int ended = _number(state['ended']).toInt();
+    if (ended != _sleepTimerEnded) {
+      _sleepTimerEnded = ended;
+      _sleepTimerSerial++;
+    }
+    final double duration = _number(state['duration']);
+    final double position = _number(state['position']);
+    final int remainingMs = duration > 0
+        ? (duration - position).clamp(0, double.infinity).round()
+        : -1;
+    _sleepTimer.observePlayback(
+      hasTrack: id.isNotEmpty,
+      playing: _audio.state.playing,
+      trackSerial: _sleepTimerSerial,
+      remainingTrackMs: remainingMs,
+    );
+  }
+
   /// 把真实在播身份 + 真实 audio 读数报给系统媒体控件。
   ///
   /// 身份只来自 [_playingTrackOf]（真实 audio 对应曲目），不是 UI 选中行；
@@ -3957,6 +4015,7 @@ class BasicController extends ChangeNotifier
       return;
     }
     _disposed = true;
+    _sleepTimer.dispose();
     _ticker?.cancel();
     _ticker = null;
     _catalogRetryTimer?.cancel();
@@ -5230,6 +5289,7 @@ class BasicController extends ChangeNotifier
       return;
     }
     _player.tick(seconds);
+    _observeSleepTimerPlayback();
     _playbackReporter.tick(
       track: _player.current,
       audio: _audio.state,
