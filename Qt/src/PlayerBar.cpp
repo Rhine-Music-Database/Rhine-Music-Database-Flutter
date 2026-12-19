@@ -1,3 +1,4 @@
+#include "AppBrand.h"
 #include "PlayerBar.h"
 #include "PlayerIcons.h"
 #include "GlassPlayerBar.h"
@@ -154,12 +155,12 @@ class Painter {
         const auto x = bounds.x() + 28;
         const auto width = bounds.width() - 56;
         const auto brandWidth = 145 + 120 * (glyphs.textScale() - 1);
-        label("RHINE LAB", x, bounds.y() + 6, 17, brandWidth, "bold");
-        label("莱茵生命 / 音频终端", x + brandWidth, bounds.y() + 10, 11, width - brandWidth);
+        label(RHINE_HUD_BRAND, x, bounds.y() + 6, 17, brandWidth, "bold");
+        label(RHINE_TERMINAL_LABEL, x + brandWidth, bounds.y() + 10, 11, width - brandWidth);
         fill({bounds.x(), bounds.y() + HeaderHeight - 1, bounds.width(), 1}, line);
         const auto bottom = bounds.y() + HeaderHeight + RowHeight;
         fill({bounds.x(), bottom, bounds.width(), 1}, line);
-        label("AUDIO ARCHIVE / RL–004", x, bottom + 6, 11, width, "regular", true);
+        label("AUDIO ARCHIVE / " RHINE_TERMINAL_CODE, x, bottom + 6, 11, width, "regular", true);
         auto status = state.status;
         if (status.isEmpty()) {
             status = state.playing ? "正在播放" : "播放已暂停";
@@ -215,7 +216,7 @@ void song(Painter &paint, const State &state, double x, const QRectF &row, doubl
         detail += " / " + state.album;
     }
     if (detail.isEmpty()) {
-        detail = "RHINE LAB / MUSIC DATABASE";
+        detail = RHINE_HUD_BRAND " / MUSIC DATABASE";
     }
     constexpr double albumScrollSpeed = 43.;
     const double excess = paint.glyphs.width(detail, 13) - infoWidth;

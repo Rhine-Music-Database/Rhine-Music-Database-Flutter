@@ -57,8 +57,8 @@ void MusicLibrary::refreshSirenPlaylists() {
             forgetSearchPlaylist(item);
         }
     }
-    lists[2] = playlists;
-    totals[2] = int(playlists.size());
+    lists[2] = visiblePlaylistItems(playlists);
+    totals[2] = int(lists[2].size());
 }
 
 /**
@@ -211,7 +211,7 @@ void MusicLibrary::searchSirenLocal(QString query, QString kind, int start, bool
     } else if (kind == "artist") {
         results = sirenArtistMatches(query);
     } else if (kind == "playlist") {
-        for (const auto &value : lists[2]) {
+        for (const auto &value : visiblePlaylistItems(lists[2])) {
             const auto item = value.toObject();
             if (matches(item["title"].toString())) {
                 results.append(item);
@@ -221,7 +221,7 @@ void MusicLibrary::searchSirenLocal(QString query, QString kind, int start, bool
     constexpr int pageSize = 30;
     const auto total = int(results.size());
     const auto page = MusicData::slice(results, start, pageSize);
-    lists[0] = more ? MusicData::unique(lists[0], page) : page;
+    lists[0] = visiblePlaylistItems(more ? MusicData::unique(lists[0], page) : page);
     if (!more) {
         offsets[0] = 0;
     }

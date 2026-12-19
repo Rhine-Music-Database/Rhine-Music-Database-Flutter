@@ -1,3 +1,4 @@
+#include "../AppBrand.h"
 #include "PresentationBackend.h"
 #include "PresentationWindow.h"
 #ifdef Q_OS_DARWIN
@@ -51,7 +52,7 @@ class RhiPresentationBackend final : public PresentationBackend {
                            Qt::NoTitleBarBackgroundHint);
 #endif
 #endif
-        m_window->setTitle(QStringLiteral("RHINE MUSIC DATABASE"));
+        m_window->setTitle(QStringLiteral(RHINE_PRODUCT_NAME));
 #ifndef Q_OS_IOS
         m_window->setMinimumSize(QSize(320, 540));
 #endif

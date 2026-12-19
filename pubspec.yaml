@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.1271.1271+12711271
+version: 0.1712.1231+17121231
 
 environment:
   sdk: ^3.13.7
@@ -28,6 +28,7 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
+  dbus: ^0.7.15
   sentry_flutter: ^10.7.0
   clarity_flutter: ^1.10.1
   flutter:
@@ -36,9 +37,11 @@ dependencies:
   freezed_annotation: ^3.1.0
   lucide_icons_flutter: ^4.0.5
   package_info_plus: ^10.2.2
+  path_provider: ^2.1.6
   qr: ^4.0.1
   shared_preferences: ^2.5.6
   video_player: ^2.14.1
+  video_player_platform_interface: ^6.9.0
   rust_lib_flick_player:
     path: third_party/Flick/rust_builder
 

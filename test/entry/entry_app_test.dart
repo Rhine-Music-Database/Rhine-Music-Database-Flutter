@@ -65,6 +65,8 @@ void main() {
     expect(find.text('选择使用模式'), findsOneWidget);
     expect(find.byKey(const Key('entry-full')), findsOneWidget);
     expect(find.byKey(const Key('entry-lite')), findsOneWidget);
+    final Text heading = tester.widget<Text>(find.text('选择使用模式'));
+    expect(heading.style?.color, const Color(0xFFECEEE2));
   });
 
   testWidgets('Full choice hands off to the native launcher', (

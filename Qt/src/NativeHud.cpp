@@ -1,3 +1,4 @@
+#include "AppBrand.h"
 #include "NativeHud.h"
 #include "PlaybackCapabilities.h"
 #if RHINE_SENTRY
@@ -527,7 +528,7 @@ QJsonObject NativeHud::sourceState() const {
             {"x", value->x()}, {"y", value->y()}, {"width", value->width()}, {"height", value->height()}};
     };
     auto inputX = bounds.x() + 53;
-    auto inputY = bounds.y() + 180;
+    auto inputY = bounds.y() + (modal == "saved" ? 178 : 180);
     auto inputWidth = bounds.width() - 106 - libraryToolbarActionWidth();
     auto inputHeight = 54.0;
     const bool spotlight = spotlightSearchOpen();
@@ -593,6 +594,7 @@ QJsonObject NativeHud::sourceState() const {
         {"playbackActive", playbackActive},
         {"commentsMode", commentsMode},
         {"commentsAvailable", m_music->commentsAvailable()},
+        {"discoverAvailable", m_music->isLocal() || !m_music->isSiren()},
         {"archiveName", m_music->libraryName()},
         {"archiveOverviewActive", m_archiveOverviewSelection.has_value()},
         {"archiveColumnsActive", m_music->archiveViewing()},
@@ -625,6 +627,7 @@ QJsonObject NativeHud::sourceState() const {
         {"seek", rect(playerSeekRect)},
         {"volume", rect(playerVolumeRect)},
         {"loginMethod", m_music->loginMethod},
+        {"phoneLogin", modal == "login" && m_music->isSmsLogin()},
         {"loginBusy", m_music->accountLoading},
         {"smsRetrySeconds", m_music->smsRetrySeconds()},
         {"localMusic", m_music->isLocal()},
@@ -651,7 +654,7 @@ QJsonObject NativeHud::sourceState() const {
         {"shortcutSettingsOpacity", m_shortcutSettingsMotion.opacity},
         {"archiveMaskStrength", archiveMaskStrength},
         {"trackListMode", trackListMode},
-        {"archiveTrackList", trackListMode && m_music->archiveViewing() && supportsTrackList()},
+        {"archiveTrackList", archiveTrackListActive() && m_music->archiveViewing() && supportsTrackList()},
         {"archiveTrackScrollRect",
          archiveScrollRect.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(archiveScrollRect)},
         {"detailSort", detailSort},
@@ -1001,6 +1004,7 @@ void NativeHud::draw(QJsonObject next, double stageWidth, double time, double wi
     m_staticCommands = 0;
 #endif
     playerBounds.reset();
+    archiveTrackListBounds.reset();
     if (frame["mode"] == "boot") {
         playerOverflowBounds.reset();
         playerOverflowTrigger.reset();
@@ -1290,6 +1294,14 @@ void NativeHud::drawMobile(double time, const QString &scope, double stageWidth)
     }
     mobile["collectionLabels"] = collectionLabels;
     mobile["collectionTitle"] = m_music->columns.value(musicCollection);
+    mobile["groupBy"] = groupBy;
+    mobile["activeGroup"] = activeGroup;
+    mobile["localMusic"] = m_music->isLocal();
+    const bool showGroupingPage = modal == "saved" && !m_responsive.savedOverview();
+    mobile["showGrouping"] =
+        showGroupingPage &&
+        std::any_of(m_music->lists[musicCollection].cbegin(), m_music->lists[musicCollection].cend(),
+                    [](const QJsonValue &value) { return value.toObject()["kind"].toString() == "song"; });
     mobile["provider"] = m_music->provider;
     mobile["playingProvider"] = m_music->player.current.value("provider").toString();
     mobile["canCreatePlaylist"] = m_music->editable();
@@ -1429,7 +1441,9 @@ void NativeHud::drawMobile(double time, const QString &scope, double stageWidth)
                 value["kind"] == "group"
                     ? "music:expand:" + QString::fromUtf8(QUrl::toPercentEncoding(value["key"].toString()))
                     : "music:result:" + QString::number(lane) + ":" + QString::number(row.index);
-            entries.append(QJsonObject{{"index", index}, {"value", value}, {"action", route}});
+            entries.append(QJsonObject{{"index", index}, {"value", value}, {"action", route},
+                                       {"visibilityAction", playlistVisibilityAction(row, lane)},
+                                       {"hidden", row.index < 0 && value["kind"] == "playlist"}});
         }
         mobile["resultRows"] = entries;
     }
@@ -1496,6 +1510,8 @@ void NativeHud::drawMobile(double time, const QString &scope, double stageWidth)
     if (const int selection = m_responsive.takeArchiveSelection(); selection >= 0) {
         if (archiveOverview) {
             emit archiveOverviewPreviewRequested(selection);
+        } else if (m_music->archiveViewing()) {
+            m_music->selectArchiveTrack(selection, MusicLibrary::TrackAction::Preview, false);
         } else {
             m_music->selectLibraryIndex(selection);
         }
@@ -1573,7 +1589,7 @@ void NativeHud::brand() {
         roll("music-brand", name, 59, top, 44, available, "bold");
     }
     constexpr double subtitleTop = 173;
-    aligned("RHINE LAB / MUSIC DATABASE", 59, subtitleTop, 14, "demibold", 1);
+    aligned(RHINE_HUD_BRAND " / MUSIC DATABASE", 59, subtitleTop, 14, "demibold", 1);
     if (frame["mode"] == "archive" && modal.isEmpty() && !lyricsMode && !commentsMode &&
         m_music->directory && measured > 0 &&
         m_music->archivePlaylistState() == ArchivePlaylistState::None) {
@@ -1591,7 +1607,7 @@ void NativeHud::brand() {
 }
 void NativeHud::brandLine(int index) {
     if (index == 0) {
-        text("RHINE LAB", 59, 115.425, 50.75, "bold", 1);
+        text(RHINE_HUD_BRAND, 59, 115.425, 50.75, "bold", 1);
     } else if (index == 1) {
         text("MUSIC DATABASE", 59, 169, 22, "demibold", 1.7);
     } else {
@@ -1684,7 +1700,7 @@ void NativeHud::footer(double width) {
     }
     const auto captionY = footerCaptionTop();
     text(session, 75, captionY, 10, "regular", 0.9);
-    const auto credit = QStringLiteral("POWERED BY RHINE LAB");
+    const auto credit = QStringLiteral("POWERED BY " RHINE_HUD_BRAND);
     text(credit, width - 59 - m_glyphs->width(credit, 10, "demibold"), captionY, 10, "demibold");
 }
 void NativeHud::empty(double width) {
@@ -1896,7 +1912,7 @@ void NativeHud::archiveShortcutGuide(bool canReturnToPlaying, double bottom) {
         }
     }
     const double keyX = 60. + labelWidth + 18.;
-    const int lastRow = 4 + int(playBindings.size()) + (showEscape ? 1 : 0);
+    const int lastRow = 5 + int(playBindings.size()) + (showEscape ? 1 : 0);
     const double firstRowY = bottom - shortcutGuideKeyHeight * guideScale / 2. - lastRow * rowHeight;
     double guideRight = keyX;
     const auto row = [&](int index, const QString &label, const QStringList &keys, bool longPress = false) {
@@ -1912,9 +1928,10 @@ void NativeHud::archiveShortcutGuide(bool canReturnToPlaying, double bottom) {
 #else
     row(2, "前后跳 8 首", {"PgUp", "PgDn"});
 #endif
-    row(3, "点选唱片", {});
-    row(4, "长按切换专辑", {}, true);
-    int playRow = 5;
+    row(3, "跳转到歌单首尾", {"Home", "End"});
+    row(4, "点选唱片", {});
+    row(5, "长按切换专辑", {}, true);
+    int playRow = 6;
     for (const auto &[label, binding] : playBindings) {
         row(playRow++, label, {binding});
     }
@@ -2071,7 +2088,7 @@ void NativeHud::archiveOverviewHeader(double width) {
     save();
     alpha(opacity);
     aligned(QStringLiteral("选择专辑"), 59, top, 44, "bold");
-    aligned(QStringLiteral("RHINE LAB / MUSIC DATABASE"), 59, 173, 14, "demibold", 1);
+    aligned(QStringLiteral(RHINE_HUD_BRAND " / MUSIC DATABASE"), 59, 173, 14, "demibold", 1);
     control(QStringLiteral("← 返回"), 59, 211, 200, "archive:overview:cancel");
     cornerChoice(right - 228., top, QStringLiteral("歌单"), "archive:overview:playlists", m_filterPlaylists);
     cornerChoice(right - 108., top, QStringLiteral("专辑"), "archive:overview:albums", m_filterAlbums);
@@ -2134,6 +2151,7 @@ void NativeHud::archiveTrackList(double x, double width) {
     const auto first = std::max(0, int(std::floor(position)) - 5);
     const auto last = std::min(int(values.size()) - 1, int(std::ceil(position)) + 5);
     save();
+    archiveTrackListBounds = QRectF(x - 4., titleY - 290., width - (x - 4.), 610.);
     clip(x - 4, titleY - 290, width - x, 610);
     for (int index = first; index <= last; ++index) {
         const auto relative = index - position;

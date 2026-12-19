@@ -15,42 +15,42 @@ void rule(const Model &model, const Canvas &canvas, double y, double opacity) {
     canvas.fill(model.x, y, model.width, 1, color);
 }
 
-constexpr double localTagWidth = 38.;
-constexpr double localTagHeight = 20.;
-constexpr double localTagGap = 8.;
+constexpr double cachedTagWidth = 60.;
+constexpr double cachedTagHeight = 20.;
+constexpr double cachedTagGap = 8.;
 
-void paintLocalTag(const Model &model, const Canvas &canvas, double x, double y) {
+void paintCachedTag(const Model &model, const Canvas &canvas, double x, double y) {
     const QJsonArray tagBg =
         model.dark ? QJsonArray{0.24, 0.28, 0.22, 1} : QJsonArray{0.898, 0.906, 0.855, 1};
     const QJsonArray tagBorder =
         model.dark ? QJsonArray{0.39, 0.43, 0.36, 1} : QJsonArray{0.800, 0.808, 0.753, 1};
     const QJsonArray tagInk =
         model.dark ? QJsonArray{0.89, 0.72, 0.36, 1} : QJsonArray{0.502, 0.337, 0.0, 1};
-    canvas.fill(x, y, localTagWidth, localTagHeight, tagBg);
-    canvas.fill(x, y, localTagWidth, 1, tagBorder);
-    canvas.fill(x, y + localTagHeight - 1, localTagWidth, 1, tagBorder);
-    canvas.fill(x, y, 1, localTagHeight, tagBorder);
-    canvas.fill(x + localTagWidth - 1, y, 1, localTagHeight, tagBorder);
-    canvas.text(QStringLiteral("本地"), x + 7, y + 3, 11, "demibold", tagInk);
+    canvas.fill(x, y, cachedTagWidth, cachedTagHeight, tagBg);
+    canvas.fill(x, y, cachedTagWidth, 1, tagBorder);
+    canvas.fill(x, y + cachedTagHeight - 1, cachedTagWidth, 1, tagBorder);
+    canvas.fill(x, y, 1, cachedTagHeight, tagBorder);
+    canvas.fill(x + cachedTagWidth - 1, y, 1, cachedTagHeight, tagBorder);
+    canvas.text(QStringLiteral("本地缓存"), x + 8, y + 3, 11, "demibold", tagInk);
 }
 
 void paintQuality(const Model &model, const Canvas &canvas, double x, double textY, double badgeY,
                   double available) {
-    const bool showLocalTag = !model.local && model.cached && !model.quality.isEmpty();
-    const auto room = available - (showLocalTag ? localTagWidth + localTagGap : 0.);
+    const bool showCachedTag = !model.local && model.cached && !model.quality.isEmpty();
+    const auto room = available - (showCachedTag ? cachedTagWidth + cachedTagGap : 0.);
     if (model.badgeWidth > 0) {
         const auto width = std::min(model.badgeWidth, std::max(24., room));
         canvas.image(model.badgeKey, x, badgeY, width, 22);
-        if (showLocalTag) {
-            paintLocalTag(model, canvas, x + width + localTagGap, badgeY + 1);
+        if (showCachedTag) {
+            paintCachedTag(model, canvas, x + width + cachedTagGap, badgeY + 1);
         }
     } else {
         const auto value = model.quality.isEmpty() ? QStringLiteral("暂无") : model.quality;
         const auto textWidth = std::max(40., room);
         canvas.limited(value, x, textY, 15, textWidth, "regular");
-        if (showLocalTag) {
+        if (showCachedTag) {
             const auto measured = std::min(model.qualityTextWidth, textWidth);
-            paintLocalTag(model, canvas, x + measured + localTagGap, textY);
+            paintCachedTag(model, canvas, x + measured + cachedTagGap, textY);
         }
     }
 }

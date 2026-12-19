@@ -231,6 +231,8 @@ QJsonArray PluginMarketSource::parseIndex(const QByteArray &bytes, const QByteAr
         plugins.append(QJsonObject{
             {"id", id},
             {"name", displayName.isEmpty() ? id : displayName},
+            {"publisher", value["publisher"].toString()},
+            {"official", isOfficialMarket && value["publisher"] == "Rhine Lab"},
             {"version", version},
             {"package", QJsonObject{{"url", packageUrl.toString()}, {"size", size}, {"sha256", sha256}}}});
     }

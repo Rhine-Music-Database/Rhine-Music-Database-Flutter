@@ -67,10 +67,7 @@ struct HudGlassTab {
 
 inline constexpr HudGlassTab hudGlassTabs[] = {
     {"home", "资料库", "music.note.square.stack.fill"},
-    {"discover", "发现", "safari"},
+    {"discover", "发现", "safari.fill"},
     {"search", "搜索", "magnifyingglass"},
-#if RHINE_DSP
-    {"tuning", "调音", "waveform"},
-#endif
     {"settings", "设置", "slider.horizontal.3"},
 };

@@ -1,3 +1,4 @@
+#include "AppBrand.h"
 #include <QtGlobal>
 #include "FrameProfiler.h"
 #if RHINE_DSP
@@ -44,7 +45,7 @@ namespace {
 #ifdef Q_OS_IOS
 /** 与崩溃报告共用目录，只枚举性能面板生成的文件。 */
 QFileInfoList performanceReports(const QDir &directory) {
-    return directory.entryInfoList({QStringLiteral("rhine-performance-*.json")},
+    return directory.entryInfoList({QStringLiteral(RHINE_REPORT_PREFIX "*.json")},
                                    QDir::Files | QDir::NoSymLinks, QDir::Time);
 }
 #endif
@@ -1157,7 +1158,7 @@ bool FrameProfiler::saveRecording() {
                                     frame.submitCpuNs / 1000000.});
         }
     }
-    const auto name = "rhine-performance-" + QDateTime::currentDateTimeUtc().toString("yyyyMMdd-HHmmss-zzz") +
+    const auto name = RHINE_REPORT_PREFIX + QDateTime::currentDateTimeUtc().toString("yyyyMMdd-HHmmss-zzz") +
                       "-" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".json";
     QSaveFile report(QDir(m_directory).filePath(name));
     const QJsonObject document{

@@ -39,10 +39,14 @@ class EntryApp extends StatefulWidget {
     super.key,
     this.store = const AndroidModeStore(),
     this.launcher = const MethodChannelModeLauncher(),
+    this.modeDescription =
+        '驻派模式与其他平台相似，处理器建议：骁龙 8 Elite 及以上\n'
+        '行动模式针对音频链路增强，不提供 3D 界面',
   });
 
   final ModeStore store;
   final ModeLauncher launcher;
+  final String modeDescription;
 
   @override
   State<EntryApp> createState() => _EntryAppState();
@@ -140,14 +144,16 @@ class _EntryAppState extends State<EntryApp> {
           bodyMedium: TextStyle(color: Color(0xFFA1AD99), height: 1.5),
         ),
       ),
-      home: Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Padding(
-                padding: const EdgeInsets.all(28),
-                child: _content(),
+      home: Builder(
+        builder: (BuildContext context) => Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Padding(
+                  padding: const EdgeInsets.all(28),
+                  child: _content(context),
+                ),
               ),
             ),
           ),
@@ -156,10 +162,10 @@ class _EntryAppState extends State<EntryApp> {
     );
   }
 
-  Widget _content() {
+  Widget _content(BuildContext context) {
     return switch (_stage) {
       _EntryStage.loading => _loading('正在读取使用模式…'),
-      _EntryStage.choose => _modeChoices(),
+      _EntryStage.choose => _modeChoices(context),
       _EntryStage.invalid => _failure('已保存的使用模式无效。', retry: true),
       _EntryStage.launching => _loading('正在启动${modeLabel(_launchingMode ?? RhineMode.lite)}…'),
       _EntryStage.error => _failure(_error, retry: true),
@@ -180,17 +186,14 @@ class _EntryAppState extends State<EntryApp> {
     );
   }
 
-  Widget _modeChoices() {
+  Widget _modeChoices(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text('选择使用模式', style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 12),
-        const Text(
-          '驻派模式与其他平台相似，处理器建议：骁龙 8 Elite 及以上\n'
-          '行动模式针对音频链路增强，不提供 3D 界面',
-        ),
+        Text(widget.modeDescription),
         const SizedBox(height: 24),
         FilledButton(
           key: const Key('entry-full'),

@@ -94,6 +94,8 @@ class MusicLibrary : public QObject {
     bool archivePlayPendingTrack();
     bool archiveTrackHasMore() const;
     bool archiveSelectTrack(int index, bool play);
+    /** Home / End 的落点：首曲或当前歌单末曲；分页未完成时指向声明末曲，空歌单落在 0。 */
+    int archiveJumpTarget(bool toEnd) const;
     bool playSelectedArchiveTrack();
     bool appendSelectedArchiveTrack();
     bool queueSelectedArchiveTrackNext();
@@ -102,7 +104,12 @@ class MusicLibrary : public QObject {
     bool archiveBack();
     bool restoreArchiveView();
     bool openArchiveCollection(QJsonObject item, bool play = false, bool fromDiscovery = false);
+    bool openArchiveSourceTrack(int lane, const QJsonObject &item, bool open);
     bool openSearchCollection(QJsonObject item);
+    bool hidePlaylist(const QJsonObject &item);
+    bool restoreHiddenPlaylist(const QString &id);
+    QJsonArray hiddenPlaylists() const;
+    bool isHiddenPlaylist(const QJsonObject &item) const;
     bool openArchiveSnapshot(QString title, QJsonArray songs, QJsonObject selected, bool play,
                              bool fromDiscovery = false);
     bool openDiscoveredSong(QString title, const QJsonArray &songs, const QJsonObject &song);
@@ -211,6 +218,7 @@ class MusicLibrary : public QObject {
     void reloadPluginState();
     void restoreAccount(Completion done = {}, bool bypassCache = false);
     void restoreIdentityName();
+    bool isSmsLogin() const;
     void startLogin();
     void cancelLogin(Completion done = {});
     void sendLoginCode(QString phone);
@@ -451,6 +459,15 @@ class MusicLibrary : public QObject {
     bool refreshArchivePlaylistForUse(bool play, const QJsonObject &preferredTrack = {});
     void playDirectoryItems(bool includeAllSongSources = false);
     void advanceArchiveTrackPage();
+    mutable QJsonObject m_hiddenDocument;
+    mutable QString m_hiddenPath;
+    mutable QString m_hiddenScope;
+    mutable QJsonArray m_hiddenRecords;
+    mutable QSet<QString> m_hiddenIds;
+    mutable bool m_hiddenLoaded = false;
+    void syncHiddenPlaylists() const;
+    bool writeHiddenPlaylists() const;
+    QJsonArray visiblePlaylistItems(const QJsonArray &items) const;
     StorageCoordinator m_storage;
     struct SearchPage {
         int offset = 0;

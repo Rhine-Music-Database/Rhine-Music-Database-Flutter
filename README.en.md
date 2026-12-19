@@ -182,7 +182,7 @@ Checked items are implemented; unchecked items are not currently implemented and
 
 ### Build
 
-**Desktop build requirements:** Qt 6.12+ (including Shader Tools and Multimedia), CMake 3.24+, Ninja, Python 3, Node.js / npm, and the platform's C++ compiler. Official CI standardizes on Qt 6.12.0 and Node.js 26.11.1. Linux additionally requires Qt private development headers.
+**Desktop build requirements:** Qt 6.12+ (including Shader Tools and Multimedia), CMake 3.24+, Ninja, Python 3, Node.js / npm, and the platform's C++ compiler. Official CI standardizes on Qt 6.12.1 and Node.js 26.11.1. Linux additionally requires Qt private development headers.
 
 Clone with submodules (includes build dependencies such as FidelityFX SDK, DXC, and glslang):
 

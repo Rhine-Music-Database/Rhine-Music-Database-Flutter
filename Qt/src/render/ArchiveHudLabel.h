@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../AppBrand.h"
 #include <QBitArray>
 #include <QFontDatabase>
 #include <QFontMetricsF>
@@ -86,8 +87,8 @@ inline QImage rasterize(const QString &title, int count, int rowIndex, const QSt
     constexpr double right = logicalWidth - left;
 
     QFont font = QFontDatabase::systemFont(QFontDatabase::GeneralFont);
-    if (QFontDatabase::hasFamily(QStringLiteral("Rhine MiSans"))) {
-        font.setFamily(QStringLiteral("Rhine MiSans"));
+    if (QFontDatabase::hasFamily(QStringLiteral(RHINE_PRIMARY_FONT))) {
+        font.setFamily(QStringLiteral(RHINE_PRIMARY_FONT));
     }
     font.setPixelSize(90);
     font.setWeight(QFont::Bold);

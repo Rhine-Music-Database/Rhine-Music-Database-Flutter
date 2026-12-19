@@ -1,3 +1,4 @@
+#include "AppBrand.h"
 #include "AudioCacheCard.h"
 
 #include <algorithm>
@@ -91,7 +92,7 @@ void paint(const Model &model, const Canvas &canvas) {
     };
 
     // 顶部眉标与返回按钮，保持与播放队列/设置子页一致的档案头结构。
-    label(QStringLiteral("RHINE LAB / MUSIC DATABASE / LOCAL AUDIO CACHE"), x, y + 37, 11, width - 220, true);
+    label(QStringLiteral(RHINE_HUD_BRAND " / MUSIC DATABASE / LOCAL AUDIO CACHE"), x, y + 37, 11, width - 220, true);
     canvas.text(QStringLiteral("← 返回"), x + width - 155, y + 30, 20, QStringLiteral("demibold"), ink);
     canvas.hit(x + width - 167, y + 18, 167, 54, QStringLiteral("audio-cache:back"),
                QStringLiteral("返回设置"));

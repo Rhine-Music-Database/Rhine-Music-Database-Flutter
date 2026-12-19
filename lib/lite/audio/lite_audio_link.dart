@@ -1315,6 +1315,14 @@ class LiteAudioLink extends ChangeNotifier {
     }
   }
 
+  /// 键盘音量键的唯一入口：步进作用于应用内音量（不是系统音量）。
+  /// 音源尚未起播时也照常写入，下一次 prepare 会带上新值；音量上限按 0..1
+  /// 夹取，与播放条/设置页滑杆共用同一条链路。
+  Future<void> adjustVolume(double delta) async {
+    if (_disposed) return;
+    await _setAudioVolume((audio.state.volume + delta).clamp(0.0, 1.0));
+  }
+
   @override
   void dispose() {
     _disposed = true;

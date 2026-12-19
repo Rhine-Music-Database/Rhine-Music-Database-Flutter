@@ -102,3 +102,24 @@ test('apply refuses a mismatched Flick baseline', () => {
         fs.rmSync(root, { recursive: true, force: true });
     }
 });
+
+test('Flutter Android and Linux builds apply and restore Flick patches', () => {
+    for (const name of ['build-flutter-android.cjs', 'build-flutter-linux.cjs']) {
+        const source = fs.readFileSync(path.join(sourceRoot, 'scripts', name), 'utf8');
+        assert.match(
+            source,
+            /require\('\.\/flick-patches\.cjs'\)/,
+            `${name} 必须接入 Flick 补丁工具`,
+        );
+        assert.match(
+            source,
+            /try\s*\{\s*applyFlickPatches\(root\)/s,
+            `${name} 必须在构建前应用 Flick 补丁`,
+        );
+        assert.match(
+            source,
+            /finally\s*\{\s*const reverted = restoreFlickPatches\(root\)/s,
+            `${name} 必须在 finally 中还原 Flick 补丁`,
+        );
+    }
+});

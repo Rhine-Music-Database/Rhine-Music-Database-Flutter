@@ -39,6 +39,12 @@ class BasicSettingsPackageInfo {
 const String basicSettingsPreferencePrefix = 'panel/';
 
 /// 设置持久化的宿主端口（Android = MethodChannel；测试 = 内存）。
+abstract interface class BasicSettingsHostPort {
+  Future<BasicSettingsPackageInfo> packageInfo();
+
+  Future<bool> openUrl(String url);
+}
+
 abstract class BasicSettingsPort {
   Future<Map<String, String>> readAll();
   Future<bool> write(String key, String value);
@@ -48,7 +54,8 @@ abstract class BasicSettingsPort {
 }
 
 /// 真实落盘：通道失败一律收敛成"失败"，绝不假装写成功。
-class MethodChannelBasicSettingsPort implements BasicSettingsPort {
+class MethodChannelBasicSettingsPort
+    implements BasicSettingsPort, BasicSettingsHostPort {
   MethodChannelBasicSettingsPort({MethodChannel? channel})
     : _channel = channel ?? const MethodChannel(basicSettingsChannelName);
 
@@ -141,12 +148,12 @@ class MethodChannelBasicSettingsPort implements BasicSettingsPort {
 class SharedPreferencesBasicSettingsPort implements BasicSettingsPort {
   SharedPreferencesBasicSettingsPort({
     Future<SharedPreferences> Function()? preferences,
-    MethodChannelBasicSettingsPort? host,
+    BasicSettingsHostPort? host,
   }) : _preferences = preferences ?? SharedPreferences.getInstance,
        _host = host ?? MethodChannelBasicSettingsPort();
 
   final Future<SharedPreferences> Function() _preferences;
-  final MethodChannelBasicSettingsPort _host;
+  final BasicSettingsHostPort _host;
 
   @override
   Future<Map<String, String>> readAll() async {

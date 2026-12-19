@@ -66,7 +66,7 @@ Qt 侧播放服务、媒体策略和音频链路见
 - `--plugins=full` 会把构建期的第三方插件打进便利产物。
 - 用户安装的插件放在应用数据目录 `<data>/plugins/<id>`；用户目录中的同 id 插件优先于构建期插件。
 - `<data>/plugins-state.json` 的 `{ "disabled": ["id"] }` 控制启用/禁用；禁用的插件不会出现在 Registry。
-- 安装前校验 manifest、兼容性、文件路径、体积和摘要。确认界面单独显示发布者身份未验证，摘要校验用于检验内容完整性。
+- 安装前校验 manifest、兼容性、文件路径、体积和摘要。官方索引的 `Rhine Lab` 插件显示【官方】标识，本地导入、回滚和无收据来源按【第三方】确认风险。
 - Qt 渲染读 descriptor（构建期从 manifest 提取，或用户插件直接读 manifest）；worker 运行读同一份 `manifest.json`。
   两边必须保持一致，否则会出现“UI 显示支持、实际 dispatch 不支持”的状态。
 
@@ -637,7 +637,7 @@ printf '%s\n' '{"id":"1","route":"/plugin/example/search","params":{"args":["hel
 
 ## 12. 当前已知边界
 
-- 插件以 module 形式运行在 worker 内，尚无 P9 的 supervisor/quarantine 隔离；卡死或 OOM 仍可能影响整个 worker。
+- 插件通过受控 `require` 加载器（`MusicBridge/core/plugin-loader.cjs`）在 worker 内运行：允许常规 Node 内置模块和插件目录内本地模块，拦截高危模块（`child_process`/`worker_threads` 调用桩、`cluster`/`inspector`/`puppeteer` 等）、`.node` 原生扩展及目录外路径；尚无操作系统进程级隔离，卡死或 OOM 仍可能影响所在 worker。
 - worker 的 stdout 是 JSON-line 协议；core 会禁用插件 `console.*`，插件也不得直接写 stdout/stderr，否则会破坏 IPC。
 - 安装确认分别展示内容校验与来源，当前没有可信发布者签名。用户可以明确确认安装较早的兼容版本。
 - `manifest.routes.rawRoutes` 尚未成为 worker 的放行表。

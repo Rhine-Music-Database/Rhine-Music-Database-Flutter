@@ -1,8 +1,10 @@
 # 关联 MV
 
-Android 端的关联 MV 由 Flutter 调起，视频通过 `video_player` 在
-[`BasicMvPlayer`](../lib/basic/basic_mv_player.dart) 全屏呈现；Qt native 场景只保留
-Android 仍使用的 3D 画面，不创建独立桌面窗口。
+行动模式的关联 MV 由 Flutter 调起，视频通过 `video_player` 在
+[`LiteMvPage`](../lib/lite/player/lite_mv_player.dart) 全屏呈现；其他 Flutter 宿主使用
+[`BasicMvPlayer`](../lib/basic/basic_mv_player.dart)。Android 使用 ExoPlayer，Linux 使用
+GStreamer 并渲染到 Flutter 纹理。驻派模式移交原生 Qt 宿主后，由 `MvController` 使用
+`QMediaPlayer` 管理 MV 窗口与壁纸，不使用 Flutter 视频纹理。
 
 入口包括竖屏歌曲的“更多 → 关联 MV”和横屏播放条的 MV 键。横屏播放条入口要求当前有
 正在播放的曲目；打开时按宿主传入的曲目查询 MV。视频始终静音，播放/暂停和进度跟随音乐

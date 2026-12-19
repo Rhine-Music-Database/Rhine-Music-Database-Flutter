@@ -1,4 +1,5 @@
 // [file] lite_theme.dart - 区块索引: [palette] [physics] [behavior]
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 // [theme] 色值与 Full 竖屏对齐；Lite 独立实现，不导入 HUD。
@@ -109,6 +110,21 @@ class LiteScrollPhysics extends BouncingScrollPhysics {
 
 class LiteScrollBehavior extends MaterialScrollBehavior {
   const LiteScrollBehavior();
+
+  /// 行动模式在所有平台（含 Linux 桌面）都要能用鼠标/触控笔按住拖动滚动。
+  /// Flutter 默认只给触屏类设备开拖动，桌面鼠标按下会被当成"只能滚轮"，
+  /// 表现就是按住列表/播放条移动不动。这里显式放开 tap 之外的所有指针类型；
+  /// 点击仍由 InkWell/GestureDetector 的 tap 识别器接收，不会因为放开拖动而
+  /// 丢掉单击。
+  @override
+  Set<PointerDeviceKind> get dragDevices => <PointerDeviceKind>{
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.invertedStylus,
+    PointerDeviceKind.trackpad,
+    PointerDeviceKind.unknown,
+  };
 
   @override
   Widget buildOverscrollIndicator(

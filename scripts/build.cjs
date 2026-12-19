@@ -78,10 +78,18 @@ function prepareResources() {
         recursive: true,
     });
     run(python, ['scripts/check-qt-project.py']);
-    run(python, ['scripts/export-assets.py']);
-    run(python, ['scripts/bake-archive-lighting.py']);
+    const store = process.argv[2] === '--resources-only' && process.argv.includes('--appstore');
+    const args = store ? ['--appstore'] : [];
+    const resources = store ? 'output/appstore/resources' : 'output/resources';
+    run(python, ['scripts/export-assets.py', ...args]);
+    run(python, ['scripts/bake-archive-lighting.py', ...args]);
+    if (store) {
+        fs.cpSync('Assets/appstore/fonts', path.join(resources, 'fonts'), { recursive: true });
+        fs.copyFileSync('Assets/fonts/NotoSansSymbols2-Regular.ttf', path.join(resources, 'NotoSansSymbols2-Regular.ttf'));
+        return;
+    }
     for (const file of fs.readdirSync('Assets/fonts')) {
-        fs.copyFileSync(path.join('Assets/fonts', file), path.join('output/resources', file));
+        fs.copyFileSync(path.join('Assets/fonts', file), path.join(resources, file));
     }
 
     run(process.execPath, ['scripts/check-music-upstream.cjs']);

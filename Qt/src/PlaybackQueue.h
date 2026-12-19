@@ -71,14 +71,13 @@ class PlaybackQueue : public QObject {
 
   private:
     void cancelLoad();
-    void loadTracks(const QJsonArray &ids, const QJsonArray &known);
+    void loadTracks(const QJsonArray &ids, const QJsonArray &known, bool shuffleWhenLoaded = false);
     bool sameRequestScope() const;
     void publish(const QJsonArray &values, const QString &selectedKey);
     void publishResolved();
     void fetchNext();
     QJsonArray orderedResolved() const;
     void moveTo(int row);
-    void orderShuffleIds(const QJsonArray &known);
     void removeFromUnshuffledOrder(const QString &key, const QString &currentKey);
 
     MusicApi *m_api;
@@ -98,4 +97,5 @@ class PlaybackQueue : public QObject {
     quint64 m_generation = 0;
     bool m_loading = false;
     bool m_shuffle = false;
+    bool m_pendingShuffle = false;
 };

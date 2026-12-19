@@ -220,6 +220,10 @@ void NativeApplication::initialize() {
             Qt::UniqueConnection);
     m_scene->theme(hud.dark);
     m_scene->reduced(hud.reduced);
+#ifdef RHINE_APP_STORE
+    constexpr bool protectedFirstLaunch = false;
+    constexpr bool playStartup = false;
+#else
     const auto startupPreference = m_host->preference("startup-animation");
     // 播放服务先于界面启动，并会写入默认音量，不能用音量判断是否首次启动。
     const bool firstLaunch = startupPreference.isEmpty() && m_host->preference("theme").isEmpty() &&
@@ -231,6 +235,7 @@ void NativeApplication::initialize() {
         m_host->setPreference("startup-animation", protectedFirstLaunch ? "first-run-pending" : "off");
     }
     const bool playStartup = protectedFirstLaunch || firstLaunch || hud.startupAnimation;
+#endif
     if (!playStartup) {
         m_scene->setMode("archive");
     }
@@ -504,8 +509,30 @@ void NativeApplication::pointer(QString type, double x, double y) {
         const auto region = hud.state()["playerBounds"].toObject();
         if (!hud.modal.isEmpty() || hud.lyricsMode || hud.commentsMode || hud.frame["mode"] == "detail" ||
             (!region.isEmpty() && y >= region["y"].toDouble())) {
-            m_dragging = false;
-            m_moved = false;
+            if (hud.modal.isEmpty() && hud.lyricsMode) {
+                if (type == "pointerdown") {
+                    m_dragging = true;
+                    m_moved = false;
+                    m_down = {x, y};
+                } else if (type == "pointermove" && m_dragging &&
+                           std::hypot(x - m_down.x(), y - m_down.y()) > 6) {
+                    m_moved = true;
+                } else if (type == "pointerup") {
+                    const bool isClick =
+                        m_dragging && !m_moved && std::hypot(x - m_down.x(), y - m_down.y()) <= 6;
+                    m_dragging = false;
+                    m_moved = false;
+                    if (isClick) {
+                        hud.revealLyricsControls();
+                    }
+                } else if (type == "pointercancel" || type == "pointerleave") {
+                    m_dragging = false;
+                    m_moved = false;
+                }
+            } else {
+                m_dragging = false;
+                m_moved = false;
+            }
             m_scene->pointer("pointercancel", 0, 0);
             return;
         }

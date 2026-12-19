@@ -357,6 +357,60 @@
                 "additionalProperties": true
             }
         },
+        "settings": {
+            "type": "array",
+            "maxItems": 24,
+            "items": {
+                "type": "object",
+                "required": ["id", "type"],
+                "additionalProperties": true,
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,39}$"
+                    },
+                    "type": {
+                        "enum": ["boolean", "select"]
+                    },
+                    "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                    },
+                    "description": {
+                        "type": "string",
+                        "maxLength": 240
+                    },
+                    "env": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                        "maxLength": 80
+                    },
+                    "default": {
+                        "oneOf": [{"type": "boolean"}, {"type": "string", "maxLength": 120}]
+                    },
+                    "options": {
+                        "type": "array",
+                        "maxItems": 24,
+                        "items": {
+                            "oneOf": [
+                                {"type": "string", "minLength": 1, "maxLength": 120},
+                                {
+                                    "type": "object",
+                                    "required": ["value"],
+                                    "additionalProperties": true,
+                                    "properties": {
+                                        "value": {"type": "string", "minLength": 1, "maxLength": 120},
+                                        "label": {"type": "string", "minLength": 1, "maxLength": 80},
+                                        "description": {"type": "string", "maxLength": 240}
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "strings": {
             "type": "object",
             "additionalProperties": {

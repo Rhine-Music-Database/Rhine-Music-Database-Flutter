@@ -154,6 +154,8 @@ Android 包只包含 `arm64-v8a`。安装和升级需要使用相同签名；默
 
 ## 从源码构建
 
+Flutter Linux 桌面构建与兼容说明见 [Linux（Flutter）](docs/LINUX.md)。
+
 ### 前置条件
 
 Android 构建需要：

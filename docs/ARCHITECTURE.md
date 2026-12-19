@@ -75,7 +75,11 @@ flowchart TD
 
 ## 配置与能力
 
-[Distribution.cmake](../cmake/Distribution.cmake) 在查找依赖前按目标系统加载配置。当前仅注册 `community`。正式版本号、优化等级和预装插件清单独立选择。
+[Distribution.cmake](../cmake/Distribution.cmake) 在查找依赖前按目标系统加载配置。默认使用 `community`。下表列出社区版能力。
+
+iOS 和 iPadOS 可用 `RHINE_DISTRIBUTION=appstore npm run build:ios` 在 `output/appstore/` 生成独立的未签名测试包。此渠道只允许 DSP 与 SQL 缓存，禁用更新器和 Sentry，不加载任何音源，不打包 MusicBridge、NodeMobile 或插件。设置页显示暂无音源，等待 MusicKit 接入。直接使用 CMake 时请分开构建目录，避免 Xcode 增量构建残留旧文件。
+
+设置 `RHINE_VERSION` 生成正式版本时还需传入 `RHINE_PRIVACY_URL`（HTTPS 隐私政策页面），应用在设置的存储页提供入口。提交前需完成音乐功能，按实际数据处理和第三方 SDK 复核隐私清单与 App Store Connect 信息，完成分发签名、真机验收和上传验证。
 
 1. [platforms](../cmake/platforms) 声明 `RHINE_PLATFORM_FEATURES` 和需要的原生资源组。Darwin 对应 macOS，iOS 和 iPadOS 共用 iOS。使用目标系统，交叉编译时不会套用构建主机的规则。
 2. [distributions/community.cmake](../cmake/distributions/community.cmake) 用 `RHINE_CHANNEL_FEATURES` 声明渠道允许的功能。要限制一个平台，只修改对应的平台清单。要限制整个渠道，修改渠道清单。

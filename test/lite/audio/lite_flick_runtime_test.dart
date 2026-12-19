@@ -1,7 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rhine_music_database/lite/audio/flick/lite_flick_runtime.dart';
 
 void main() {
+  test('native audio only requests an Android context on Android', () {
+    expect(liteFlickNeedsAndroidContext(TargetPlatform.android), isTrue);
+    expect(liteFlickNeedsAndroidContext(TargetPlatform.linux), isFalse);
+    expect(liteFlickNeedsAndroidContext(TargetPlatform.windows), isFalse);
+    expect(liteFlickNeedsAndroidContext(TargetPlatform.macOS), isFalse);
+  });
+
   test(
     'failed Flick initialization can be retried in the same process',
     () async {

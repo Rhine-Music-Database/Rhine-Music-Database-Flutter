@@ -703,6 +703,27 @@ void main() {
       expect(audio.disposes, 0);
     });
 
+    testWidgets('audioFactory creates one owned port and disposes it on unmount',
+        (WidgetTester tester) async {
+      int calls = 0;
+      late _FakeAudio audio;
+      await tester.pumpWidget(BasicApp(
+        audioFactory: () {
+          calls += 1;
+          return audio = _FakeAudio();
+        },
+        bundle: _BrokenBundle(),
+      ));
+      await tester.pump();
+      expect(calls, 1);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+
+      expect(audio.disposes, 1);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
         'self-owned controller builds library index off a basic pool and closes it on unmount',
         (WidgetTester tester) async {

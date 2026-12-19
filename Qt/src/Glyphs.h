@@ -104,6 +104,7 @@ class Glyphs : public QObject {
     };
     QCache<QByteArray, RasterText> rasterText{32 * 1024 * 1024};
     QCache<QByteArray, bool> rasterCandidates{512 * 1024};
+    QCache<QString, QImage> symbolCache{2 * 1024 * 1024};
     QImage rasterScratch;
     quint64 rasterHits = 0;
     QRect rasterCommandBounds(const QJsonArray &command, const QTransform &transform);

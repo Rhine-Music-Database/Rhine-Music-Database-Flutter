@@ -1,3 +1,5 @@
+#include "AppBrand.h"
+#include "PluginPackage.h"
 #include "MusicData.h"
 #include <QScopedValueRollback>
 #include <QtGlobal>
@@ -358,7 +360,7 @@ void NativeHud::paintModal(double width, bool glass) {
             button(label, bounds.x() + 10, bounds.y() + 11 + index * 42, bounds.width() - 20, 42,
                    "player:lyrics-source:" + sources[index], 15);
         }
-        if (isSirenTrack && !lyricsSourceNotice.isEmpty()) {
+        if (PlatformFeatures::ExternalPlugins && isSirenTrack && !lyricsSourceNotice.isEmpty()) {
             limited(lyricsSourceNotice, bounds.x() + 14, bounds.y() + 110, 13, bounds.width() - 28);
             button(QStringLiteral("打开插件市场"), bounds.x() + 10, bounds.y() + 150, bounds.width() - 20,
                    40, "plugins", 14);
@@ -375,7 +377,7 @@ void NativeHud::paintModal(double width, bool glass) {
     const auto x = bounds.x();
     const auto y = bounds.y();
     const auto usable = bounds.width();
-    if (!glass) {
+    if (!glass && modal != "saved") {
         fill(x, y, usable, 836,
              dark ? QJsonArray{0.15, 0.15, 0.15, 1, "calibratedWhite"} : QJsonArray{0.929, 0.922, 0.894, 1});
     }
@@ -389,6 +391,12 @@ void NativeHud::paintModal(double width, bool glass) {
     }
     if (modal == "audio-cache") {
         audioCachePanel(x, y, usable);
+        m_modalControls = false;
+        restore();
+        return;
+    }
+    if (modal == "saved") {
+        savedPanel(x, y, usable);
         m_modalControls = false;
         restore();
         return;
@@ -415,7 +423,7 @@ void NativeHud::paintModal(double width, bool glass) {
         category = "PLUGIN MANAGEMENT";
     }
     const bool pluginPage = modal == "plugins" || modal == "plugin-detail";
-    text("RHINE LAB / MUSIC DATABASE / " + category, x + 53, y + 37,
+    text(RHINE_HUD_BRAND " / MUSIC DATABASE / " + category, x + 53, y + 37,
          pluginPage ? 12 : (modal == "settings" ? 14 : 11));
     button("← 返回", x + usable - 220, y + 18, 167, 54,
            modal == "desktop-lyrics"    ? "desktop-lyrics:back"
@@ -627,7 +635,8 @@ void NativeHud::pluginsPanel(double x, double y, double width) {
             const auto row = marketViewport.top() + index * PluginMarketRowHeight - pluginMarketScroll;
             constexpr double actionWidth = 126;
             const auto textWidth = marketViewport.width() - actionWidth - 16;
-            text(fit(value["name"].toString(id), 20, textWidth, "demibold"), left, row, 20, "demibold");
+            text(fit(PluginPackage::badge(value) + value["name"].toString(id), 20, textWidth, "demibold"),
+                 left, row, 20, "demibold");
             auto meta = id;
             if (!version.isEmpty()) {
                 meta += " / 市场版本 " + version;
@@ -694,8 +703,8 @@ void NativeHud::pluginsPanel(double x, double y, double width) {
             const auto enabled = value["enabled"].toBool();
             const auto userInstalled = value["userInstalled"].toBool();
             const auto textWidth = installedViewport.width() - 292;
-            text(fit(value["name"].toString(id), 19, textWidth, "demibold"), installedLeft, row, 19,
-                 "demibold");
+            text(fit(PluginPackage::badge(value) + value["name"].toString(id), 19, textWidth, "demibold"),
+                 installedLeft, row, 19, "demibold");
             text(fit(id + " / " + value["version"].toString() + " / " + value["publisher"].toString(), 13,
                      textWidth),
                  installedLeft, row + 27, 13, "regular", 0, muted);
@@ -755,15 +764,21 @@ QStringList NativeHud::pluginInstallLines() const {
     if (pluginInstall["clientVersion"].toString().isEmpty()) {
         client = QStringLiteral("开发版客户端 · 已跳过客户端版本识别");
     }
-    return {
+    QStringList lines{
         QStringLiteral("作者 / ") + manifest["publisher"].toString(QStringLiteral("未声明")),
         pluginInstall["action"].toString() + QStringLiteral(" / ") +
             (installed.isEmpty() ? version : installed + QStringLiteral(" → ") + version),
         QStringLiteral("插件 SDK / ") + manifest["apiVersion"].toString(),
         QStringLiteral("兼容性检查通过 · ") + client,
         QStringLiteral("来源 / ") + pluginInstall["origin"].toString(),
-        QStringLiteral("发布者身份未验证。仅安装你信任的来源，插件可在客户端运行代码。"),
     };
+    if (pluginInstall["official"].toBool()) {
+        lines.append(QStringLiteral("官方插件 · Rhine Lab"));
+    } else {
+        lines.append(QStringLiteral("安全警告：第三方插件可读取并外传本插件的登录凭据和数据。"));
+        lines.append(QStringLiteral("仅在你信任该插件来源时继续安装。"));
+    }
+    return lines;
 }
 
 void NativeHud::pluginInstallPanel(double x, double y, double width) {
@@ -781,17 +796,20 @@ void NativeHud::pluginInstallPanel(double x, double y, double width) {
     } else {
         image(icon, left, y + 211, 66, 66);
     }
-    limited(name, left + 84, y + 218, 30, usable - 84, "demibold");
+    limited(PluginPackage::badge(pluginInstall) + name, left + 84, y + 218, 30, usable - 84, "demibold");
     limited(id, left + 84, y + 257, 13, usable - 84);
     double row = y + 301;
     for (const auto &line : pluginInstallLines()) {
         limited(line, left, row, 16, usable);
         row += 39;
     }
-    const auto label =
-        pluginInstall["willEnable"].toBool() ? QStringLiteral("确认安装并启用") : QStringLiteral("确认安装");
-    pluginButton(label, left, row + 18, 198, 46, "plugin:confirm-install", 15, true);
-    pluginButton("取消", left + 216, row + 18, 128, 46, "close-modal", 15);
+    const bool official = pluginInstall["official"].toBool();
+    const auto label = !official                                ? QStringLiteral("我了解风险，继续安装")
+                       : pluginInstall["willEnable"].toBool() ? QStringLiteral("确认安装并启用")
+                                                              : QStringLiteral("确认安装");
+    const double confirmWidth = official ? 198 : 236;
+    pluginButton(label, left, row + 18, confirmWidth, 46, "plugin:confirm-install", 15, true);
+    pluginButton("取消", left + confirmWidth + 18, row + 18, 128, 46, "close-modal", 15);
 }
 
 void NativeHud::pluginDetailPanel(double x, double y, double width) {
@@ -812,7 +830,7 @@ void NativeHud::pluginDetailPanel(double x, double y, double width) {
     const auto userInstalled = detail["userInstalled"].toBool();
     const auto name =
         detail["display"].toObject()["name"].toString(detail["name"].toString(detail["id"].toString()));
-    text(fit(name, 32, usable, "demibold"), left, y + 196, 32, "demibold");
+    text(fit(PluginPackage::badge(detail) + name, 32, usable, "demibold"), left, y + 196, 32, "demibold");
     text(id + " / " + detail["version"].toString(), left, y + 242, 14, "regular", 0, muted);
     fill(left, y + 274, usable, 2, structure);
     int capabilities = 0;

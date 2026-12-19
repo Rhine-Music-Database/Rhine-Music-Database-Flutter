@@ -18,6 +18,7 @@ import 'package:flutter/services.dart'
         PlatformViewController,
         PlatformViewsService;
 
+import '../hud/render/gradient_mask.dart';
 import 'basic_models.dart';
 
 ///   — 把本仓库 **Qt 自己的场景层**挂进 Flutter 页面。
@@ -1553,6 +1554,9 @@ class _QtSceneViewState extends State<QtSceneView> {
   @override
   Widget build(BuildContext context) {
     if (!qtScenePlatformSupported) {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux) {
+        return QtSceneDesktopBackdrop(dark: widget.state.dark);
+      }
       return QtSceneUnsupported(platformLabel: qtScenePlatformLabel());
     }
     // Hybrid composition 的 layoutDirection 在创建 controller 时必须给定，
@@ -1599,6 +1603,94 @@ class _QtSceneViewState extends State<QtSceneView> {
       ),
     );
   }
+}
+
+/// Linux desktop scene fallback.
+///
+/// The Qt scene is an Android-only PlatformView. On Linux the HUD still needs
+/// the same light/dark ground the real scene provides, so this draws the frozen
+/// HUD background gradient plus a non-interactive two-dimensional record motif.
+/// It deliberately does not claim to be a 3D renderer or intercept input.
+class QtSceneDesktopBackdrop extends StatelessWidget {
+  const QtSceneDesktopBackdrop({super.key, required this.dark});
+
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          center: const Alignment(0.02, -0.04),
+          radius: 1.1,
+          colors: <Color>[
+            for (final int stop in <int>[0, 1, 2])
+              hudBackgroundGradientColor(dark: dark, stop: stop),
+          ],
+          stops: hudBackgroundGradientStops,
+        ),
+      ),
+      child: CustomPaint(
+        painter: _QtSceneDesktopBackdropPainter(dark: dark),
+        child: const SizedBox.expand(),
+      ),
+    );
+  }
+}
+
+class _QtSceneDesktopBackdropPainter extends CustomPainter {
+  const _QtSceneDesktopBackdropPainter({required this.dark});
+
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) {
+      return;
+    }
+    final Color ink = dark
+        ? const Color(0xFFE7E0D7)
+        : const Color(0xFF161914);
+    final Color accent = const Color(0xFFC79B39);
+    final Offset center = Offset(size.width * 0.43, size.height * 0.58);
+    final double radius = math.min(size.width * 0.23, size.height * 0.43);
+    if (radius <= 0) {
+      return;
+    }
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()..color = ink.withValues(alpha: dark ? 0.045 : 0.035),
+    );
+    for (final double factor in const <double>[0.98, 0.90, 0.82, 0.74, 0.66]) {
+      canvas.drawCircle(
+        center,
+        radius * factor,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = ink.withValues(alpha: dark ? 0.11 : 0.08),
+      );
+    }
+    canvas.drawCircle(
+      center,
+      radius * 0.30,
+      Paint()..color = accent.withValues(alpha: dark ? 0.82 : 0.88),
+    );
+    canvas.drawCircle(
+      center,
+      radius * 0.055,
+      Paint()
+        ..color = hudBackgroundGradientColor(
+          dark: dark,
+          stop: 1,
+        ).withValues(alpha: 0.92),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_QtSceneDesktopBackdropPainter oldDelegate) =>
+      oldDelegate.dark != dark;
 }
 
 /// 非 Android 的显式占位：说明这里没有场景实现，而不是画一张假的 3D 图。

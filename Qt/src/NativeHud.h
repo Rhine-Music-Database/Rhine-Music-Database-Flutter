@@ -111,6 +111,7 @@ class NativeHud : public QObject {
     void key(QString key, bool command, bool fromGamepad = false);
     void wheel(double x, double y, double delta, std::optional<int> steps = std::nullopt,
                std::optional<double> distance = std::nullopt);
+    void revealLyricsControls();
     void form(QJsonObject fields);
     void openModal(QString kind, bool returning = false);
     void closeModal();
@@ -138,6 +139,9 @@ class NativeHud : public QObject {
     bool flickCompactScroll(double stageVelocity, const QString &discoverRail);
     bool animating(double time) const;
     bool supportsTrackList() const;
+    bool archiveTrackListActive() const {
+        return m_responsive.compact() || trackListMode;
+    }
     bool marqueeActive() const {
         return m_archiveMarqueeActive || m_playerAlbumMarqueeActive;
     }
@@ -191,6 +195,9 @@ class NativeHud : public QObject {
         m_archiveGestureHint = std::move(hint);
         m_archiveGestureProgress = progress;
     }
+    const QString &archiveGestureHintText() const {
+        return m_archiveGestureHint;
+    }
     void setArchiveOverviewSelection(std::optional<int> position, bool playlists = true, bool albums = true,
                                      const QJsonArray &rows = {}) {
         m_filterPlaylists = playlists;
@@ -206,10 +213,12 @@ class NativeHud : public QObject {
     }
     void doubleClickArchiveDisc(int index);
     void scrollArchiveTracks(int step);
+    void commitArchiveWheelTrack(int target);
     MusicLibrary::TrackAction archiveDragAction() const {
         return m_dragAction;
     }
     QVector<Row> rows(int lane);
+    static QString playlistVisibilityAction(const Row &row, int lane);
     QRectF modalBounds(double width) const;
     QRectF modalInputBounds() const {
         return shortcutSettingsVisible() && !m_shortcutSettingsBounds.isEmpty()
@@ -389,6 +398,7 @@ class NativeHud : public QObject {
     bool m_playerModeTarget = false;
     std::optional<QRectF> playerBounds;
     std::optional<QRectF> playerOverflowBounds;
+    std::optional<QRectF> archiveTrackListBounds;
     std::optional<QRectF> playerOverflowTrigger;
     std::optional<QPointF> playerOverflowPointer;
     std::optional<QRectF> playerSeekRect;
@@ -457,6 +467,7 @@ class NativeHud : public QObject {
     QJsonArray searchTags() const;
     bool playSearchResult(const QJsonObject &selected, bool play);
     void finishSearchPlay();
+    int m_savedLoadedCount = 0;
     int m_savedAutoFillSize = -1;
     std::optional<Page> m_page;
     QString m_trackListScope;
@@ -628,7 +639,6 @@ class NativeHud : public QObject {
     int m_lyricsPlainOffset = 0;
     void finishPage();
     void updateLyricsColors(double time);
-    void revealLyricsControls();
     void suspendLyricsControls();
     void musicAction(const QStringList &parts, const QString &action);
     void playerAction(const QStringList &parts);
@@ -766,8 +776,7 @@ class NativeHud : public QObject {
     void cycleSearchTag(bool backwards);
     void searchToolbar(double x, double y, double width);
     void searchResultList(double x, double y, double width);
-    void resultListRow(const Row &entry, double x, double y, double width, const QString &query, int lane,
-                       const QString &coverKey = {});
+    void resultListRow(const Row &entry, double x, double y, double width, const QString &query);
     double searchTitle(const QString &title, const QString &query, double x, double y, double size,
                        double width, const QString &weight = "demibold", const QJsonArray &underline = {});
     void searchFooter(double x, double y, double width);

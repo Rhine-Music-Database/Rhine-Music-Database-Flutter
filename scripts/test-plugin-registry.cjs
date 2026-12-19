@@ -750,3 +750,78 @@ test('validates playbackReport contracts and worker allowlist gating', async (t)
     assert.equal(denied.body.errorKey, 'provider.unsupported');
     child.stdin.end();
 });
+
+test('guarded loader blocks dangerous modules, native addons and directory escapes', async (t) => {
+    const blockedProbes = [
+        "require('puppeteer')",
+        "require('node:cluster')",
+        "require('inspector')",
+        "require('dgram')",
+        "require('./extension.node')",
+        "require('../outside.cjs')",
+    ];
+    for (const probe of blockedProbes) {
+        const registry = createRegistry(t, {
+            sample: {
+                manifest: manifest('sample', {}, { publisher: 'Rhine Lab' }),
+                entry: `${probe}; module.exports.create = () => ({ dispatchNative() { return []; } });`,
+            },
+        });
+        await assert.rejects(registry.dispatchNative('sample', 'search', [], {}), {
+            errorKey: 'plugin.load-failed',
+        });
+        assert.ok(registry.loadFailure('sample'), probe);
+    }
+
+    const stubRegistry = createRegistry(t, {
+        stubbed: {
+            manifest: manifest('stubbed'),
+            entry: `
+                const { spawnSync } = require('node:child_process');
+                const { isMainThread, Worker } = require('node:worker_threads');
+                module.exports.create = () => ({
+                    dispatchNative(op) {
+                        if (op === 'spawn') {
+                            spawnSync('echo', ['hi']);
+                        }
+                        if (op === 'worker') {
+                            return new Worker(__filename);
+                        }
+                        return { isMainThread };
+                    },
+                });
+            `,
+        },
+    });
+    assert.deepEqual(await stubRegistry.dispatchNative('stubbed', 'check', [], {}), { isMainThread: true });
+    await assert.rejects(stubRegistry.dispatchNative('stubbed', 'spawn', [], {}), /外部进程/);
+    await assert.rejects(stubRegistry.dispatchNative('stubbed', 'worker', [], {}), /工作线程/);
+});
+
+test('guarded loader allows normal Node built-ins and local requires within plugin directory', async (t) => {
+    const registry = createRegistry(t, {
+        sample: {
+            manifest: manifest('sample'),
+            entry: `
+                const crypto = require('node:crypto');
+                const fs = require('node:fs');
+                const http = require('node:http');
+                const helper = require('./helper.cjs');
+                module.exports.create = () => ({
+                    dispatchNative() {
+                        return {
+                            digest: crypto.createHash('sha256').update(helper.value).digest('hex').slice(0, 8),
+                            hasFs: typeof fs.readFileSync === 'function',
+                            hasHttp: typeof http.request === 'function',
+                        };
+                    },
+                });
+            `,
+        },
+    });
+    fs.writeFileSync(path.join(registry.catalog()[0].directory, 'helper.cjs'), "module.exports = { value: 'rhine' };");
+    const result = await registry.dispatchNative('sample', 'check', [], {});
+    assert.equal(result.hasFs, true);
+    assert.equal(result.hasHttp, true);
+    assert.equal(result.digest.length, 8);
+});

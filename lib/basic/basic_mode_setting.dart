@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../core/mode/mode_settings_controller.dart';
 import '../core/mode/mode_store.dart';
@@ -89,7 +90,11 @@ class _BasicModeSettingState extends State<BasicModeSetting> {
         ),
         trailing: _settings.busy
             ? null
-            : Icon(_settings.retryRead ? Icons.refresh : Icons.chevron_right),
+            : Icon(
+                _settings.retryRead
+                    ? LucideIcons.refreshCw
+                    : LucideIcons.chevronRight,
+              ),
         onTap: _settings.busy
             ? null
             : _settings.retryRead

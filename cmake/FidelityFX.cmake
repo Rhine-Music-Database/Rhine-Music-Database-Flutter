@@ -82,6 +82,81 @@ if(EXISTS "${RHINE_FFX_FSR_DIR}/license.txt")
 endif()
 
 # ---------------------------------------------------------------------------
+# 入库置换头清单校验。
+#
+# generated/ffx_shaders/vk 里的 364 个头文件只有对应某个 SDK 提交才有意义，
+# 仓库里随源码保存（见 _rhine_ffx_generate_vk_shaders 的说明）。这里按
+# SHA256SUMS 逐项核对，避免 SDK pin 变了却静默沿用旧副本。
+#
+# 三种情况：
+#   * 清单缺失：没跑过生成器，跳过。
+#   * pin 与清单一致、文件也一致：静默通过。
+#   * pin 或内容不一致：给出 WARNING（不 FATAL，方便临时实验），并提示刷新命令。
+# ---------------------------------------------------------------------------
+function(_rhine_ffx_check_shader_manifest shader_dir expected_pin)
+    set(manifest "${shader_dir}/SHA256SUMS")
+    if(NOT EXISTS "${manifest}")
+        message(STATUS "FidelityFX: shader manifest missing at ${manifest}; skipping verification")
+        return()
+    endif()
+
+    file(STRINGS "${manifest}" _lines)
+    set(_manifest_pin "")
+    set(_entries 0)
+    set(_mismatched "")
+    set(_missing "")
+    foreach(_line IN LISTS _lines)
+        if(_line MATCHES "^# FidelityFX-SDK pin ([0-9a-f]+)$")
+            set(_manifest_pin "${CMAKE_MATCH_1}")
+        elseif(_line MATCHES "^([0-9a-f]+)  (generated/ffx_shaders/vk/.+)$")
+            set(_expected_hash "${CMAKE_MATCH_1}")
+            set(_relpath "${CMAKE_MATCH_2}")
+            math(EXPR _entries "${_entries} + 1")
+            get_filename_component(_name "${_relpath}" NAME)
+            set(_file "${shader_dir}/${_name}")
+            if(NOT EXISTS "${_file}")
+                list(APPEND _missing "${_name}")
+                continue()
+            endif()
+            file(SHA256 "${_file}" _actual_hash)
+            if(NOT _actual_hash STREQUAL _expected_hash)
+                list(APPEND _mismatched "${_name}")
+            endif()
+        endif()
+    endforeach()
+
+    if(NOT _manifest_pin STREQUAL expected_pin)
+        message(
+            WARNING
+                "FidelityFX: shader manifest was generated for SDK pin ${_manifest_pin}, "
+                "but this build expects ${expected_pin}. Rebuild the shaders and refresh "
+                "the manifest with node scripts/update-ffx-shader-manifest.cjs")
+    endif()
+    if(_missing)
+        list(LENGTH _missing _missing_count)
+        message(
+            WARNING
+                "FidelityFX: ${_missing_count} generated shader header(s) listed in SHA256SUMS "
+                "are missing; rebuild ffx_backend_vk and refresh the manifest")
+    endif()
+    if(_mismatched)
+        list(LENGTH _mismatched _mismatched_count)
+        message(
+            WARNING
+                "FidelityFX: ${_mismatched_count} generated shader header(s) differ from SHA256SUMS "
+                "(expected after a shader edit or a different compiler); refresh with "
+                "node scripts/update-ffx-shader-manifest.cjs")
+    endif()
+    if(NOT _missing AND NOT _mismatched AND _manifest_pin STREQUAL expected_pin)
+        message(STATUS "FidelityFX: shader manifest verified (${_entries} headers)")
+    endif()
+endfunction()
+
+_rhine_ffx_check_shader_manifest(
+    "${CMAKE_SOURCE_DIR}/generated/ffx_shaders/vk"
+    "${RHINE_FFX_SDK_PIN}")
+
+# ---------------------------------------------------------------------------
 # Build-tree compatibility copies for MSVC-only source constructs.
 # ---------------------------------------------------------------------------
 
@@ -315,6 +390,8 @@ function(_rhine_ffx_generate_vk_shaders target sdk_dir sc_executable glslang_exe
     set(shader_root "${sdk_dir}/sdk/src/backends/vk/shaders")
     # 置换头有 364 个文件、约 25MB，而重新生成要跑上千次 glslang（首次全量约 40 分钟）。 因此默认落在源码树里未被 .gitignore 排除的 generated/ 下，而不是
     # output/ 里—— 后者整目录被忽略，产物既无法复用也无法跨机拷贝。需要时可用 -DRHINE_FFX_SHADER_OUTPUT_DIR=<dir> 覆盖。
+    # 入库副本由 SHA256SUMS 记录并在配置期核对（见 _rhine_ffx_check_shader_manifest）；
+    # 写入顺序由 FfxShaderNormalize.cmake 规范化为按 hashDigest 排序，避免构建抖动。
     set(RHINE_FFX_SHADER_OUTPUT_DIR
         "${CMAKE_SOURCE_DIR}/generated/ffx_shaders/vk"
         CACHE PATH "FidelityFX Vulkan 置换头的输出目录（默认在源码树内，便于复用）")

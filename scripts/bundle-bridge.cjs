@@ -12,7 +12,7 @@ const iosRuntime = process.env.RHINE_IOS_BUILD === '1';
 const androidRuntime = process.env.RHINE_ANDROID_BUILD === '1';
 const mobileRuntime = iosRuntime || androidRuntime;
 const desktopFurigana =
-    !mobileRuntime && ['darwin', 'win32'].includes(process.platform);
+    !mobileRuntime && ['darwin', 'win32', 'linux'].includes(process.platform);
 const webApisFile = androidRuntime ? 'android-web-apis.cjs' : 'ios-web-apis.cjs';
 
 /** 校验 esbuild 没有留下无法打包的动态 require，避免发布后才暴露缺模块。 */

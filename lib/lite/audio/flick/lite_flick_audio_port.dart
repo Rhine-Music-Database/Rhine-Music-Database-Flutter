@@ -310,8 +310,9 @@ class LiteFlickAudioPort
     if (_disposed) return;
     _volume = fraction.isFinite ? fraction.clamp(0.0, 2.0) : _volume;
     _publish(_state.copyWith(volume: _volume));
-    if (!_started) return;
     try {
+      // Rust 会把音量记成 pending/last volume，并在首次创建或重建输出引擎时
+      // 回放；这里不能等 _started，否则用户起播前调节的音量会被丢掉。
       await _backend.setVolume(_volume);
     } on Object catch (error) {
       _setError('音量设置失败：$error', generation: _acceptedGeneration);

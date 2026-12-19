@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../domain/collection/local_collection_store.dart';
 import '../domain/mv/mv_controller.dart';
+import '../core/mode/mode_store.dart';
 import '../app/consent_gate.dart';
 import '../app/orientation_state.dart';
 import '../hud/input/hit_layer.dart';
@@ -69,6 +70,7 @@ import '../hud/protocol/hud_frame.dart';
 import '../scene/viewer_state.dart';
 import '../ui/layout/portrait_stage.dart';
 import '../platform/media_session.dart';
+import '../platform/linux_window.dart';
 import 'basic_art_cache.dart';
 import 'basic_cover_images.dart';
 import 'basic_cover_viewer.dart';
@@ -279,15 +281,23 @@ class BasicApp extends StatefulWidget {
     super.key,
     this.controller,
     this.audio,
+    this.audioFactory,
     this.gate,
     this.bundle,
     this.mediaSessionPort,
     this.settingsPort,
     this.indexPool,
+    this.modeStore,
+    this.pluginBridge,
+    this.windowPort,
   }) : assert(
          indexPool == null || controller == null,
          'BasicApp.indexPool 只在自建 controller 时可用：'
          '注入 controller 时那份池属于注入方，本 widget 不新建、不使用、不关闭。',
+       ),
+       assert(
+         audio == null || audioFactory == null,
+         'audio 与 audioFactory 只能提供其中一个。',
        );
 
   /// 外部注入的 controller；注入方持有所有权（本 widget 不 dispose）。
@@ -295,6 +305,9 @@ class BasicApp extends StatefulWidget {
 
   /// 外部注入的音频端口；注入方持有所有权（本 widget 不 dispose）。
   final BasicAudioPort? audio;
+
+  /// 由本 widget 创建并持有的音频端口工厂；Linux 用它装配 Flick/CPAL。
+  final BasicAudioPort Function()? audioFactory;
 
   /// 仅为源码兼容保留的参数：[BasicApp] 的预览**不再**用 [ConsentGate] 拦截首屏，
   /// 也不会调用 [ConsentGate.start]/[ConsentGate.approve]。传进来的 gate
@@ -326,6 +339,15 @@ class BasicApp extends StatefulWidget {
   /// （同 [mediaSessionPort] 的取向：测试/桌面预览注入任一端就退回同步兼容路径，
   /// 不在 widget 测试里起 worker isolate）。测试要验装配就显式注入确定性池。
   final BasicLibraryIndexPool? indexPool;
+
+  /// Linux 模式切换偏好；Android 保持原生模式存储。
+  final ModeStore? modeStore;
+
+  /// Platform plugin transport. Linux injects its Node process bridge.
+  final PluginBridgeClient? pluginBridge;
+
+  /// Linux 桌面窗口控制；其他平台为 null。
+  final LinuxWindowPort? windowPort;
 
   @override
   State<BasicApp> createState() => _BasicAppState();
@@ -376,7 +398,10 @@ class _BasicAppState extends State<BasicApp> {
     );
     _ownsAudio = widget.audio == null;
     _ownsController = widget.controller == null;
-    _audio = widget.audio ?? MethodChannelBasicAudio();
+    _audio =
+        widget.audio ??
+        widget.audioFactory?.call() ??
+        MethodChannelBasicAudio();
     // 默认只在完整生产装配（controller 与 audio 都自建）里建真池：测试/桌面预览
     // 注入任一端就退回同步兼容路径，不在 widget 测试里起 worker isolate。
     final BasicLibraryIndexPool? indexPool =
@@ -602,6 +627,9 @@ class _BasicAppState extends State<BasicApp> {
       collections: _collections,
       onLibrarySceneScroll: _onSceneScroll,
       bundle: widget.bundle,
+      modeStore: widget.modeStore,
+      pluginBridge: widget.pluginBridge,
+      windowPort: widget.windowPort,
     );
   }
 }
@@ -620,6 +648,9 @@ class _BasicShell extends StatefulWidget {
     required this.collections,
     this.onLibrarySceneScroll,
     this.bundle,
+    this.modeStore,
+    this.pluginBridge,
+    this.windowPort,
   });
 
   final BasicController controller;
@@ -641,6 +672,15 @@ class _BasicShell extends StatefulWidget {
 
   /// 平台 descriptor 的 asset 源（测试注入；生产 null = rootBundle）。
   final AssetBundle? bundle;
+
+  /// Linux 模式切换偏好；Android 保持原生模式存储。
+  final ModeStore? modeStore;
+
+  /// Optional plugin bridge supplied by the platform entrypoint.
+  final PluginBridgeClient? pluginBridge;
+
+  /// Linux 桌面窗口控制；其他平台为 null。
+  final LinuxWindowPort? windowPort;
 
   @override
   State<_BasicShell> createState() => _BasicShellState();
@@ -742,7 +782,8 @@ class _BasicShellState extends State<_BasicShell>
   ProviderService? _providerService;
 
   /// 插件通道客户端（首次请求时才把内嵌 Node 拉起来）。
-  final PluginBridgeClient _pluginBridge = PluginBridgeClient();
+  late final PluginBridgeClient _pluginBridge =
+      widget.pluginBridge ?? PluginBridgeClient();
 
   /// 评论控制器（Qt `CommentsController`）；网关不支持评论时它只给状态串。
   CommentController? _commentController;
@@ -2781,6 +2822,7 @@ class _BasicShellState extends State<_BasicShell>
                       alignment: Alignment.topLeft,
                       child: BasicPortraitSettingsPage(
                         stage: resolved,
+                        modeStore: widget.modeStore,
                         // 与竖屏画布同一口径：PortraitBands 的 stageScale = 逻辑宽/1080。
                         stageScale:
                             MediaQuery.sizeOf(inner).width /
@@ -2821,6 +2863,7 @@ class _BasicShellState extends State<_BasicShell>
                       portrait: false,
                       // 横屏设置末尾补「插件管理」入口（竖屏设置页末尾那张同义卡）。
                       pluginsEntry: true,
+                      modeStore: widget.modeStore,
                       model: _settingsPanelModel(),
                       // 横屏没有输入框，但查询由宿主持有：带查询进来时只排命中项。
                       searchQuery: _settingsQuery,
@@ -3530,6 +3573,12 @@ class _BasicShellState extends State<_BasicShell>
       _replayStartup();
       return;
     }
+    if (result.command is BasicSettingsActionRowCommand &&
+        (result.command as BasicSettingsActionRowCommand).dispatchAction ==
+            'window:fullscreen') {
+      await _toggleFullscreen();
+      return;
+    }
     // 抗锯齿 / 图形后端换成了非默认值 ⇒ 给下一次启动记一条标记：这一轮如果没跑到
     // 首帧（TAA / 新后端在建场景时起不来），下轮启动由 [_renderGuard] 静默改回默认。
     // 标记只在本地持久化，不产生任何可见反馈。
@@ -3605,6 +3654,10 @@ class _BasicShellState extends State<_BasicShell>
     // Qt 侧同一条：NativeHudController.cpp:688 value=="viewer" → scene.openViewer()。
     if (action == 'viewer') {
       _openCoverViewer();
+      return;
+    }
+    if (action == 'window:fullscreen') {
+      unawaited(_toggleFullscreen());
       return;
     }
     // Tab Mode：surface 自己消费命中后回写 `_trackListMode`；键盘路径（Tab 键）
@@ -5113,6 +5166,10 @@ class _BasicShellState extends State<_BasicShell>
   /// 可见的“尚未接入”反馈（不静默 no-op、不伪造功能、不复制 controller）。
   String? _route(String action) {
     final BasicViewState state = controller.state;
+    if (action == 'window:fullscreen') {
+      unawaited(_toggleFullscreen());
+      return null;
+    }
     // 'player:lyrics-retry' 是歌词面板的重试热区（94 已上线），与 retry 同一条重读路径。
     if (action == 'retry' || action == 'player:lyrics-retry') {
       unawaited(controller.retry());
@@ -5534,6 +5591,15 @@ class _BasicShellState extends State<_BasicShell>
       return null;
     }
     return basicUnimplementedPrefix + action;
+  }
+
+  Future<void> _toggleFullscreen() async {
+    final LinuxWindowPort? port = widget.windowPort;
+    if (port == null) {
+      _notice('当前平台不支持窗口全屏');
+      return;
+    }
+    await port.toggleFullscreen();
   }
 
   /// `music:result:<lane>:<index>` 的落地（Qt `NativeHudMusic.cpp:157-163` 的 `result`）。

@@ -111,7 +111,11 @@ const String sirenProviderLabel = '塞壬唱片';
 /// 构造注入 [BasicAudioPort]；[repository] 可注入，[dark] 只影响 [state].dark。
 /// 出厂默认亮色（偏好里显式写了 dark 才会变暗）。
 class BasicController extends ChangeNotifier
-    implements BasicMediaSessionCommands {
+    implements
+        BasicMediaSessionCommands,
+        BasicMediaSessionVolumeCommands,
+        BasicMediaSessionQueueCommands,
+        BasicMediaSessionStopCommands {
   BasicController({
     required this._audio,
     SirenRepository? repository,
@@ -2687,8 +2691,10 @@ class BasicController extends ChangeNotifier
   ///
   /// 真值在 [MusicPlayer.mode]（白名单校验 + 落 play-mode 偏好），这里只把结果
   /// 同步进 [state] 供 HUD 选中态使用；非法取值由播放器拒绝并保持原样。
+  @override
   String get queueMode => _player.mode;
 
+  @override
   bool setQueueMode(String value) {
     if (_disposed) {
       return false;
@@ -2746,6 +2752,9 @@ class BasicController extends ChangeNotifier
     }
     _player.stop();
   }
+
+  @override
+  void stop() => clearQueue();
 
   /// 偏好异步加载完成后的再次回填（play-history / play-mode）。
   ///
@@ -3850,6 +3859,7 @@ class BasicController extends ChangeNotifier
   /// 歌词全局偏移的薄封装（Qt 的 `player:lyrics-earlier/later/reset`），偏移值直接写进
   /// 状态行；底层夹取在 `LyricsController` 里。
   /// 应用内音量（0..1）：只改本应用音量，不动系统音量。
+  @override
   Future<void> setVolumeFraction(double fraction) async {
     final BasicAudioPort audio = _audio;
     if (_disposed || audio is! BasicAudioVolumePort) {

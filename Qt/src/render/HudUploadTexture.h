@@ -1,4 +1,5 @@
 #pragma once
+#include "../AppBrand.h"
 
 #include <QImage>
 #include <QPainter>
@@ -87,7 +88,7 @@ class HudUploadTexture final : public QSGTexture {
             if (!texture->create()) {
                 qFatal("Cannot allocate HUD texture");
             }
-            texture->setName("Rhine HUD partial upload");
+            texture->setName(RHINE_SHORT_NAME " HUD partial upload");
             dirty = canvas.rect();
         }
         if (dirty.isEmpty()) {

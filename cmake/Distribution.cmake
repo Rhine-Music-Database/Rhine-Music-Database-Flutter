@@ -2,7 +2,7 @@ include_guard(GLOBAL)
 
 # 渠道决定允许的组合。正式版本号、优化等级、预装插件清单各自独立。
 set(RHINE_DISTRIBUTION "community" CACHE STRING "Distribution profile")
-set(RHINE_PROFILES community)
+set(RHINE_PROFILES community appstore)
 set_property(CACHE RHINE_DISTRIBUTION PROPERTY STRINGS ${RHINE_PROFILES})
 if(NOT RHINE_DISTRIBUTION IN_LIST RHINE_PROFILES)
     message(FATAL_ERROR "Unsupported RHINE_DISTRIBUTION: '${RHINE_DISTRIBUTION}'")

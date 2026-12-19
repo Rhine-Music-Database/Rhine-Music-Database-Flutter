@@ -41,8 +41,12 @@ class MediaSessionState {
     this.artist,
     this.album,
     this.coverPath,
+    this.volume = 1.0,
+    this.loopStatus = 'Playlist',
+    this.shuffle = false,
   })  : assert(positionMs >= 0, 'positionMs must not be negative'),
-        assert(durationMs >= 0, 'durationMs must not be negative');
+        assert(durationMs >= 0, 'durationMs must not be negative'),
+        assert(volume >= 0 && volume <= 1, 'volume must be inside 0..1');
 
   final bool playing;
   final int positionMs;
@@ -51,6 +55,9 @@ class MediaSessionState {
   final String? artist;
   final String? album;
   final String? coverPath;
+  final double volume;
+  final String loopStatus;
+  final bool shuffle;
 
   /// 平台通道的 update 参数；键名与 MediaSessionChannel.update 的读取键逐字一致。
   Map<String, Object?> toMap() {
@@ -74,7 +81,10 @@ class MediaSessionState {
         other.title == title &&
         other.artist == artist &&
         other.album == album &&
-        other.coverPath == coverPath;
+        other.coverPath == coverPath &&
+        other.volume == volume &&
+        other.loopStatus == loopStatus &&
+        other.shuffle == shuffle;
   }
 
   @override
@@ -87,6 +97,9 @@ class MediaSessionState {
       artist,
       album,
       coverPath,
+      volume,
+      loopStatus,
+      shuffle,
     );
   }
 }

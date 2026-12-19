@@ -103,6 +103,23 @@ void main() {
     },
   );
 
+  test('applies volume set before playback starts to the native backend', () async {
+    final _FakeBackend backend = _FakeBackend();
+    final LiteFlickAudioPort port = LiteFlickAudioPort(backend: backend);
+
+    await port.setVolume(.35);
+    expect(backend.lastVolume, .35);
+    expect(port.state.volume, .35);
+    expect(backend.playCalls, 0);
+
+    await port.prepare('/tmp/song.flac', generation: 1);
+    await port.play(generation: 1);
+    expect(backend.playCalls, 1);
+    expect(port.state.playing, isTrue);
+    expect(port.state.volume, .35);
+    await port.dispose();
+  });
+
   test('source kinds keep local paths and reject file URI decoding gaps', () {
     expect(LiteFlickSource.fromUrl('/music/a.flac').path, '/music/a.flac');
     expect(

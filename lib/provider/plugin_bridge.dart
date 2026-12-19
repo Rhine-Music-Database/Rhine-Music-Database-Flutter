@@ -85,15 +85,33 @@ class PluginBridgeStatus {
   }
 }
 
-// [plugin-bridge-client] PluginBridgeClient
-/// 通道的薄封装：只负责编解码，不藏状态机。
-class PluginBridgeClient {
-  PluginBridgeClient({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel(pluginBridgeChannelName);
+/// Platform transport behind [PluginBridgeClient].
+abstract interface class PluginBridgeBackend {
+  Future<PluginBridgeStatus> status();
+
+  Future<String> filesDir();
+
+  Future<void> restart();
+
+  Future<PluginBridgeReply> request(
+    String provider,
+    String operation, [
+    Object? args = const <Object?>[],
+    Map<String, Object?> cookies = const <String, Object?>{},
+    Map<String, String> environment = const <String, String>{},
+    List<String> responseSecretKeys = const <String>[],
+  ]);
+
+  Future<void> dispose();
+}
+
+class MethodChannelPluginBridgeBackend implements PluginBridgeBackend {
+  MethodChannelPluginBridgeBackend({MethodChannel? channel})
+    : _channel = channel ?? const MethodChannel(pluginBridgeChannelName);
 
   final MethodChannel _channel;
 
-  /// 运行时状态（会顺带把 Node 拉起来，首次调用可能要等握手）。
+  @override
   Future<PluginBridgeStatus> status() async {
     try {
       return PluginBridgeStatus.fromMap(await _channel.invokeMethod<Object?>('status'));
@@ -104,9 +122,7 @@ class PluginBridgeClient {
     }
   }
 
-  /// 应用私有 files 根（Qt 的 `AppStorage::dataDirectory()` 同源）。
-  ///
-  /// 只给「把插件 manifest 同步到 Qt 的扫描目录」用；拿不到时回空串，调用方跳过。
+  @override
   Future<String> filesDir() async {
     try {
       return await _channel.invokeMethod<String>('filesDir') ?? '';
@@ -117,9 +133,7 @@ class PluginBridgeClient {
     }
   }
 
-  /// 插件安装/卸载/启停后重开会话：Node worker 的插件 registry 在进程内只构建
-  /// 一次，不重开的话后续 `/native` 请求看不到磁盘上的变化。桌面端没有这条通道，
-  /// 静默跳过（Qt 宿主自己管理插件生命周期）。
+  @override
   Future<void> restart() async {
     try {
       await _channel.invokeMethod<void>('restart');
@@ -130,7 +144,7 @@ class PluginBridgeClient {
     }
   }
 
-  /// 发一条 `/native/<provider>/<operation>` 请求。
+  @override
   Future<PluginBridgeReply> request(
     String provider,
     String operation, [
@@ -178,4 +192,47 @@ class PluginBridgeClient {
       return const PluginBridgeReply(error: '当前构建没有插件通道');
     }
   }
+
+  @override
+  Future<void> dispose() async {}
+}
+
+// [plugin-bridge-client] PluginBridgeClient
+/// 通道的薄封装：只负责编解码，不藏状态机。
+class PluginBridgeClient {
+  PluginBridgeClient({MethodChannel? channel, PluginBridgeBackend? backend})
+    : _backend = backend ?? MethodChannelPluginBridgeBackend(channel: channel);
+
+  final PluginBridgeBackend _backend;
+
+  /// 运行时状态（会顺带把 Node 拉起来，首次调用可能要等握手）。
+  Future<PluginBridgeStatus> status() => _backend.status();
+
+  /// 应用私有 files 根（Qt 的 `AppStorage::dataDirectory()` 同源）。
+  ///
+  /// 只给「把插件 manifest 同步到 Qt 的扫描目录」用；拿不到时回空串，调用方跳过。
+  Future<String> filesDir() => _backend.filesDir();
+
+  /// 插件安装/卸载/启停后重开会话：Node worker 的插件 registry 在进程内只构建
+  /// 一次，不重开的话后续 `/native` 请求看不到磁盘上的变化。
+  Future<void> restart() => _backend.restart();
+
+  /// 发一条 `/native/<provider>/<operation>` 请求。
+  Future<PluginBridgeReply> request(
+    String provider,
+    String operation, [
+    Object? args = const <Object?>[],
+    Map<String, Object?> cookies = const <String, Object?>{},
+    Map<String, String> environment = const <String, String>{},
+    List<String> responseSecretKeys = const <String>[],
+  ]) => _backend.request(
+    provider,
+    operation,
+    args,
+    cookies,
+    environment,
+    responseSecretKeys,
+  );
+
+  Future<void> dispose() => _backend.dispose();
 }

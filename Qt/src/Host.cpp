@@ -7,6 +7,7 @@
 #include "SentryTelemetry.h"
 #endif
 #include "ProviderRegistry.h"
+#include "PoolTaskGuard.h"
 #include "MusicProviders.h"
 #include "AccountService.h"
 #include "AppStorage.h"
@@ -657,6 +658,20 @@ void Host::requestJson(QString route, QJsonObject values, JsonReply callback) {
     if (stopped) {
         return;
     }
+#ifdef RHINE_ECHO_SIREN_TEST
+    // 测试只放行固定源，完全绕过插件运行时和其请求队列。
+    if (offline || !route.startsWith("/native/siren/")) {
+        callback({}, QStringLiteral("当前测试仅支持塞壬唱片在线请求"));
+        return;
+    }
+    sirenTest.request(route.mid(QStringLiteral("/native/siren/").size()), values["args"].toArray(),
+                      [this, callback = std::move(callback)](QJsonValue value, QString error) {
+                          if (!stopped) {
+                              callback({{"body", QJsonObject{{"code", 200}, {"value", value}}}}, error);
+                          }
+                      });
+    return;
+#endif
     // 跳过缓存标记只作用于宿主层，不在缓存键和下游插件参数中透传。
     const bool bypassCache = values.take(QStringLiteral("_bypassCache")).toBool();
     const auto operation = route.section('/', 3, 3);
@@ -1363,7 +1378,9 @@ void Host::lookupArchiveSpineColor(const QString &url, std::function<void(QColor
                 }
             });
     watcher->setFuture(QtConcurrent::run([path, state, generation] {
-        return readCachedSpineColor(path, state, generation);
+        return Rhine::runPoolTaskValue("host-spine-color", [&] {
+            return readCachedSpineColor(path, state, generation);
+        }, QColor());
     }));
 }
 
@@ -1411,28 +1428,30 @@ void Host::loadCover(QString input, TextReply callback, int maximumDimension, bo
                     }
                 });
         watcher->setFuture(QtConcurrent::run([path, dimension, cachePath, generationState, imageGeneration] {
-            if (!cachePath.isEmpty()) {
-                auto cached = readCoverCache(cachePath, dimension, true, generationState, imageGeneration);
-                if (!cached.isNull()) {
-                    touchCoverCache(cachePath);
-                    return cached;
+            return Rhine::runPoolTaskValue("host-cover-local-read", [&] {
+                if (!cachePath.isEmpty()) {
+                    auto cached = readCoverCache(cachePath, dimension, true, generationState, imageGeneration);
+                    if (!cached.isNull()) {
+                        touchCoverCache(cachePath);
+                        return cached;
+                    }
                 }
-            }
-            QImageReader reader(path);
-            const auto size = reader.size();
-            if (!size.isValid() || size.width() > 8192 || size.height() > 8192) {
-                return QImage();
-            }
-            if (size.width() > dimension || size.height() > dimension) {
-                reader.setScaledSize(size.scaled(dimension, dimension, Qt::KeepAspectRatio));
-            }
-            auto image = reader.read();
-            if (!cachePath.isEmpty() && !image.isNull()) {
-                attachSpineColor(image);
-                storeCoverCache(cachePath, image, CoverThumbnailCacheBudgetBytes, generationState,
-                                imageGeneration);
-            }
-            return image;
+                QImageReader reader(path);
+                const auto size = reader.size();
+                if (!size.isValid() || size.width() > 8192 || size.height() > 8192) {
+                    return QImage();
+                }
+                if (size.width() > dimension || size.height() > dimension) {
+                    reader.setScaledSize(size.scaled(dimension, dimension, Qt::KeepAspectRatio));
+                }
+                auto image = reader.read();
+                if (!cachePath.isEmpty() && !image.isNull()) {
+                    attachSpineColor(image);
+                    storeCoverCache(cachePath, image, CoverThumbnailCacheBudgetBytes, generationState,
+                                    imageGeneration);
+                }
+                return image;
+            }, QImage());
         }));
         return;
     }
@@ -1486,7 +1505,9 @@ void Host::loadCover(QString input, TextReply callback, int maximumDimension, bo
         if (storeOnDisk && !cachePath.isEmpty()) {
             const auto budget = thumbnail ? CoverThumbnailCacheBudgetBytes : CoverCacheBudgetBytes;
             (void)QtConcurrent::run([cachePath, image, budget, generationState, imageGeneration] {
-                storeCoverCache(cachePath, image, budget, generationState, imageGeneration);
+                (void)Rhine::runPoolTask("host-cover-cache-store", [&] {
+                    storeCoverCache(cachePath, image, budget, generationState, imageGeneration);
+                });
             });
         }
         for (const auto &waiter : waiters) {
@@ -1531,11 +1552,13 @@ void Host::loadCover(QString input, TextReply callback, int maximumDimension, bo
                                 completeFlight(image, true);
                             });
                     watcher->setFuture(QtConcurrent::run([bytes, dimension, thumbnail] {
-                        auto image = decodeCover(bytes, dimension);
-                        if (thumbnail) {
-                            attachSpineColor(image);
-                        }
-                        return image;
+                        return Rhine::runPoolTaskValue("host-cover-network-decode", [&] {
+                            auto image = decodeCover(bytes, dimension);
+                            if (thumbnail) {
+                                attachSpineColor(image);
+                            }
+                            return image;
+                        }, QImage());
                     }));
                 });
     };
@@ -1558,12 +1581,14 @@ void Host::loadCover(QString input, TextReply callback, int maximumDimension, bo
                 });
         watcher->setFuture(QtConcurrent::run([cachePath, dimension, thumbnail, generationState,
                                               imageGeneration] {
-            cleanupLegacyCoverCaches();
-            auto image = readCoverCache(cachePath, dimension, thumbnail, generationState, imageGeneration);
-            if (!image.isNull()) {
-                touchCoverCache(cachePath);
-            }
-            return image;
+            return Rhine::runPoolTaskValue("host-cover-cache-read", [&] {
+                cleanupLegacyCoverCaches();
+                auto image = readCoverCache(cachePath, dimension, thumbnail, generationState, imageGeneration);
+                if (!image.isNull()) {
+                    touchCoverCache(cachePath);
+                }
+                return image;
+            }, QImage());
         }));
         return;
     }
@@ -1903,42 +1928,46 @@ void Host::clearMetadata(StorageCoordinator::Completion done) {
 }
 
 void Host::clearLegacyMetadata(StorageCoordinator::Completion done) {
+    const auto fallback = StorageCoordinator::result(
+        "legacy-metadata", "failed", QStringLiteral("无法清理旧版元数据缓存"));
     auto *watcher = new QFutureWatcher<QJsonObject>(this);
     connect(watcher, &QFutureWatcher<QJsonObject>::finished, this, [this, watcher, done] {
         const auto result = watcher->result();
         watcher->deleteLater();
         done({result});
     });
-    watcher->setFuture(QtConcurrent::run([path = AppStorage::cacheDirectory() + "/metadata"] {
-        const QFileInfo directory(path);
-        if (directory.isSymLink() || (directory.exists() && !directory.isReadable())) {
-            return StorageCoordinator::result("legacy-metadata", "failed",
-                                              QStringLiteral("无法读取缓存目录"));
-        }
-        const QDir metadata(path);
-        const QRegularExpression key(QStringLiteral("^[0-9a-f]{64}\\.json$"));
-        qint64 releasedBytes = 0;
-        int removed = 0;
-        int failed = 0;
-        for (const auto &entry : metadata.entryInfoList(QDir::Files | QDir::NoSymLinks)) {
-            if (!key.match(entry.fileName()).hasMatch()) {
-                continue;
+    watcher->setFuture(QtConcurrent::run([path = AppStorage::cacheDirectory() + "/metadata", fallback] {
+        return Rhine::runPoolTaskValue("host-legacy-metadata-clear", [&] {
+            const QFileInfo directory(path);
+            if (directory.isSymLink() || (directory.exists() && !directory.isReadable())) {
+                return StorageCoordinator::result("legacy-metadata", "failed",
+                                                  QStringLiteral("无法读取缓存目录"));
             }
-            // Linux 删除目录项后 QFileInfo::size() 可能已变为 0，必须在落盘删除前记录释放量。
-            const auto fileBytes = entry.size();
-            if (QFile::remove(entry.absoluteFilePath())) {
-                releasedBytes += fileBytes;
-                ++removed;
-            } else if (QFileInfo::exists(entry.absoluteFilePath())) {
-                ++failed;
+            const QDir metadata(path);
+            const QRegularExpression key(QStringLiteral("^[0-9a-f]{64}\\.json$"));
+            qint64 releasedBytes = 0;
+            int removed = 0;
+            int failed = 0;
+            for (const auto &entry : metadata.entryInfoList(QDir::Files | QDir::NoSymLinks)) {
+                if (!key.match(entry.fileName()).hasMatch()) {
+                    continue;
+                }
+                // Linux 删除目录项后 QFileInfo::size() 可能已变为 0，必须在落盘删除前记录释放量。
+                const auto fileBytes = entry.size();
+                if (QFile::remove(entry.absoluteFilePath())) {
+                    releasedBytes += fileBytes;
+                    ++removed;
+                } else if (QFileInfo::exists(entry.absoluteFilePath())) {
+                    ++failed;
+                }
             }
-        }
-        auto result = StorageCoordinator::result(
-            "legacy-metadata", failed ? "failed" : "cleared",
-            failed ? QStringLiteral("无法移除 %1 个元数据文件").arg(failed) : QString());
-        result["entries"] = removed;
-        result["removedFileBytes"] = releasedBytes;
-        return result;
+            auto result = StorageCoordinator::result(
+                "legacy-metadata", failed ? "failed" : "cleared",
+                failed ? QStringLiteral("无法移除 %1 个元数据文件").arg(failed) : QString());
+            result["entries"] = removed;
+            result["removedFileBytes"] = releasedBytes;
+            return result;
+        }, fallback);
     }));
 }
 
@@ -2320,7 +2349,8 @@ bool Host::isPreferenceKey(const QString &key) {
     if (preferenceKeys().contains(key)) {
         return true;
     }
-    for (const auto *prefix : {"welcome-name-", "account-id-", "provider-variant-", "provider-option-"}) {
+    for (const auto *prefix : {"welcome-name-", "account-id-", "provider-variant-", "provider-option-",
+                               "plugin-setting-"}) {
         const QString head = QString::fromLatin1(prefix);
         if (!key.startsWith(head)) {
             continue;

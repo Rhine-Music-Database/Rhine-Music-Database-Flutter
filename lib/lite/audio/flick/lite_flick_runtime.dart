@@ -7,6 +7,10 @@ import 'package:flutter/services.dart';
 import '../../flick_bridge/api/audio_api.dart' as rust_audio;
 import '../../flick_bridge/frb_generated.dart';
 
+@visibleForTesting
+bool liteFlickNeedsAndroidContext(TargetPlatform platform) =>
+    platform == TargetPlatform.android;
+
 // [lite-flick-runtime] LiteFlickRuntime
 /// Loads the Rust/Oboe engine once for LiteMode.
 ///
@@ -54,15 +58,17 @@ class LiteFlickRuntime {
     // .so until the first generated API call. Force the dynamic library load
     // before invoking the JNI context initializer.
     rust_audio.audioIsNativeAvailable();
-    final Object? contextReady =
-        await const MethodChannel('rhine.music.database/lite_audio')
-            .invokeMethod<Object?>('initializeAndroidContext')
-            .timeout(const Duration(seconds: 3));
-    if (kDebugMode) {
-      debugPrint('LiteMode: Flick Android context ready=$contextReady');
-    }
-    if (contextReady != true) {
-      throw StateError('Flick Android context initialization failed');
+    if (!kIsWeb && liteFlickNeedsAndroidContext(defaultTargetPlatform)) {
+      final Object? contextReady =
+          await const MethodChannel('rhine.music.database/lite_audio')
+              .invokeMethod<Object?>('initializeAndroidContext')
+              .timeout(const Duration(seconds: 3));
+      if (kDebugMode) {
+        debugPrint('LiteMode: Flick Android context ready=$contextReady');
+      }
+      if (contextReady != true) {
+        throw StateError('Flick Android context initialization failed');
+      }
     }
     rust_audio.audioInit();
     rust_audio.audioSetHighResMode(enabled: false);

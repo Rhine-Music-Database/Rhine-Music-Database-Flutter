@@ -662,11 +662,23 @@ D3D12 上不会因为该变量创建 `FgBackend`。
 | 呈现合成     | `fgComposite.vert` / `fgComposite.frag`                         | 呈现层插值帧/真实帧与 UI 的预乘 source-over                       |
 | 公共         | `common.glsl` / `enhancement/opticalCommon.glsl`                | 全局块、ACES、sRGB、面朝向                                        |
 | 紧凑变体     | `Qt/shaders/compact/`                                           | 无运动矢量消费者的 80 字节实例管线                                |
-| FFX 预编译   | `generated/ffx_shaders/vk/*.h`                                  | FSR3 超分/帧生成计算着色器                                        |
+| FFX 预编译   | `generated/ffx_shaders/vk/*.h`                                  | FSR3 超分/帧生成计算着色器；入库副本见下方说明                    |
 
 烘焙资源由 `scripts/bake-archive-lighting.py` 生成；表面图集可输出 BC7，光场是 576×96×24 RGBA8
 三维纹理，法线响应是 128×256 RGBA16F。旧的 `room-pmrem.bin`、AO/IBL 资源和实时阴影/法线/AO/景深
 目标不再参与自维护场景路径。
+
+**FidelityFX 置换头入库说明**：`generated/ffx_shaders/vk/` 的 364 个头文件随源码保存，让没有
+`dxc`/`glslang` 的环境也能直接配置 FidelityFX。它们只对应 `.gitmodules` 里钉住的
+`FidelityFX-SDK` 提交，因此仓库里带一份 `SHA256SUMS`：
+
+- 配置期由 `cmake/FidelityFX.cmake` 的 `_rhine_ffx_check_shader_manifest` 核对，SDK pin 变化或
+  头文件与清单不符会给出 WARNING（不 FATAL）。
+- `ffx_shader_compiler` 多线程编译、按完成先后写表，同一着色器每次输出的 include / 排列信息 /
+  间接表索引顺序都会变；`cmake/FfxShaderNormalize.cmake` 在每次生成后把三块一起重排为按
+  `hashDigest` 排序的稳定顺序（每个 key 仍指向同一排列），所以重复构建不再改写入库文件。
+- SDK pin 变更或改着色器后，重新构建 `ffx_backend_vk` 再运行
+  `node scripts/update-ffx-shader-manifest.cjs` 刷新清单；`npm run check:ffx-shaders` 可在 CI 校验。
 
 ## 11. 关键约束
 

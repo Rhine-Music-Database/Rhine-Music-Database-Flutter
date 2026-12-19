@@ -1,4 +1,5 @@
 #include "ProviderRegistry.h"
+#include "PluginSettings.h"
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -10,7 +11,9 @@ const QStringList descriptorFields{
     "capabilities",  "operations", "library",     "quality",  "login",
     "discover",      "lyrics",     "media",       "externalPlayback", "cache",
     "runtime",       "attribution", "links",      "strings",   "search",
+    "settings",
 };
+
 bool validDescriptor(const QJsonObject &value) {
     return value["schemaVersion"].toInt(2) == 2 && !value["id"].toString().isEmpty() &&
            value["display"].isObject() && value["capabilities"].isObject();
@@ -23,6 +26,10 @@ ProviderRegistry &ProviderRegistry::instance() {
     return registry;
 }
 
+QJsonArray ProviderRegistry::pluginSettings(const QString &id) const {
+    return PluginSettings::normalize(m_descriptors.value(id).value("settings").toArray());
+}
+
 void ProviderRegistry::load(const QString &root, const QJsonArray &verified) {
     if (!root.isEmpty()) {
         m_root = root;
@@ -31,6 +38,14 @@ void ProviderRegistry::load(const QString &root, const QJsonArray &verified) {
     m_manifests.clear();
     m_legacy.clear();
     m_prefixes.clear();
+#ifdef RHINE_APP_STORE
+    // 不读取插件描述文件，测试包只注册内置的塞壬。
+#ifdef RHINE_ECHO_SIREN_TEST
+    addBuiltin("siren", "塞壬唱片", "MONSTER SIREN", "官网曲库", "MONSTER SIREN", 0);
+#endif
+    m_loaded = true;
+    return;
+#endif
     m_loaded = false;
     loadDirectory(m_root + "/MusicBridge/plugins/descriptors", false);
     for (const auto &entry : verified) {

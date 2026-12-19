@@ -193,6 +193,11 @@ bool checkPlaybackLikes(const QString &root, const QString &provider) {
     music.api.provider = provider;
     host.setProvider(provider);
     music.uid = "42";
+    const auto track = [&](QString id) {
+        auto item = song(std::move(id));
+        item["provider"] = provider;
+        return item;
+    };
     int reads = 0;
     int writes = 0;
     bool fail = false;
@@ -207,35 +212,35 @@ bool checkPlaybackLikes(const QString &root, const QString &provider) {
         }
         return QJsonObject{{"body", QJsonObject{{"code", 200}}}};
     };
-    music.player.current = song("1");
+    music.player.current = track("1");
     music.player.changed();
-    music.player.current = song("2");
+    music.player.current = track("2");
     music.player.changed();
-    if (!waitFor([&] { return music.songLiked(song("2")).has_value(); }) || reads != 1 ||
-        !music.songLiked(song("1")).value_or(false) || music.songLiked(song("2")).value_or(true)) {
+    if (!waitFor([&] { return music.songLiked(track("2")).has_value(); }) || reads != 1 ||
+        !music.songLiked(track("1")).value_or(false) || music.songLiked(track("2")).value_or(true)) {
         qCritical() << "Playback likes failed initial lookup or track switch";
         return false;
     }
     music.like(music.player.current);
     music.like(music.player.current);
-    music.player.current = song("1");
+    music.player.current = track("1");
     music.player.changed();
     if (!waitFor([&] { return !music.writeLoading; }) || writes != 1 ||
-        !music.songLiked(song("2")).value_or(false)) {
+        !music.songLiked(track("2")).value_or(false)) {
         qCritical() << "Playback like write changed the wrong track or accepted duplicate click";
         return false;
     }
     fail = true;
-    music.like(song("2"));
-    if (!waitFor([&] { return !music.writeLoading; }) || !music.songLiked(song("2")).value_or(false)) {
+    music.like(track("2"));
+    if (!waitFor([&] { return !music.writeLoading; }) || !music.songLiked(track("2")).value_or(false)) {
         qCritical() << "Failed unlike changed the confirmed heart";
         return false;
     }
     fail = false;
-    music.like(song("1"));
+    music.like(track("1"));
     music.logout();
     if (!waitFor([&] { return writes == 3; }) || !music.lists[1].isEmpty() ||
-        music.songLiked(song("1")).has_value()) {
+        music.songLiked(track("1")).has_value()) {
         qCritical() << "Old account like response contaminated logged-out state";
         return false;
     }
@@ -252,14 +257,20 @@ bool checkSubscriptionPlaybackLikes(const QString &root, const QString &provider
     music.uid = "42";
     const auto first = MusicData::item("song", "1", "歌曲一", "歌手", provider);
     const auto second = MusicData::item("song", "2", "歌曲二", "歌手", provider);
+    int likedStateReads = 0;
+    int writes = 0;
     host.fixture = [&](QString route, QJsonObject parameters) {
         QJsonValue value;
         if (route.endsWith("/likedState")) {
+            ++likedStateReads;
             const auto id = parameters["args"].toArray().at(0).toArray().at(0).toString();
             value = QJsonObject{{id, id == "1" ? "subscribed" : "not-subscribed"}};
+        } else if (route.endsWith("/likedIDs")) {
+            value = QJsonArray{"1"};
         } else if (route.endsWith("/subscriptionStatus")) {
             value = parameters["args"].toArray().at(1) == "1" ? "subscribed" : "not-subscribed";
         } else if (route.endsWith("/mutate")) {
+            ++writes;
             value = QJsonObject{{"liked", true}};
         }
         return QJsonObject{{"body", QJsonObject{{"code", 200}, {"value", value}}}};
@@ -268,7 +279,7 @@ bool checkSubscriptionPlaybackLikes(const QString &root, const QString &provider
     music.player.changed();
     music.player.current = second;
     music.player.changed();
-    if (!waitFor([&] { return music.songLiked(second).has_value(); }) ||
+    if (!waitFor([&] { return music.songLiked(second).has_value(); }) || likedStateReads == 0 ||
         music.songLiked(second).value_or(true)) {
         qCritical() << "Stale track response replaced current heart";
         return false;
@@ -279,7 +290,8 @@ bool checkSubscriptionPlaybackLikes(const QString &root, const QString &provider
     music.player.current = second;
     music.player.changed();
     music.like(second);
-    if (!waitFor([&] { return !music.writeLoading; }) || !music.songLiked(second).value_or(false)) {
+    if (!waitFor([&] { return writes == 1 && !music.writeLoading; }) ||
+        !music.songLiked(second).value_or(false)) {
         qCritical() << "Stale status read replaced successful like";
         return false;
     }
@@ -834,13 +846,19 @@ bool runNativeMusicChecks(const QString &root) {
     check(normalizedSong.contains("id") && normalizedSong.contains("title"), "music data structure");
 
     library.player.stop();
-    ok &= checkPlaybackLikes(root, testProvider);
+    // 按插件声明的 likedModel 分别覆盖整表 likedIDs 与逐曲 likedState 两种喜欢状态模型。
+    for (const auto &id : remoteProviders) {
+        const auto descriptor = ProviderRegistry::instance().descriptor(id);
+        if (descriptor["library"].toObject()["likedModel"].toString() == "likedIDs") {
+            ok &= checkPlaybackLikes(root, id);
+            break;
+        }
+    }
     ok &= checkThirdPartyRefreshLogic(root, testProvider);
     for (const auto &id : remoteProviders) {
-        if (ProviderRegistry::instance()
-                .descriptor(id)["operations"]
-                .toObject()["subscriptionStatus"]
-                .toBool()) {
+        const auto descriptor = ProviderRegistry::instance().descriptor(id);
+        if (descriptor["library"].toObject()["likedModel"].toString() != "likedIDs" &&
+            descriptor["operations"].toObject()["likedState"].toBool()) {
             ok &= checkSubscriptionPlaybackLikes(root, id);
             break;
         }

@@ -1,5 +1,7 @@
+#include "AppBrand.h"
 #include "ResponsiveHudCanvas.h"
 #include "PlaybackCapabilities.h"
+#include "ToolbarIcons.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -238,37 +240,15 @@ void ResponsiveHudCanvas::centered(QString value, double cx, double cy, double s
 }
 void ResponsiveHudCanvas::icon(QString name, double x, double y, double size, QJsonArray color) {
     static const QHash<QString, QString> paths{
-        {"search", "M 21 21 L 16 16 M 18 10 C 18 14.4 14.4 18 10 18 C 5.6 18 2 14.4 2 10 C 2 5.6 5.6 2 10 2 "
-                   "C 14.4 2 18 5.6 18 10 Z"},
-        {"equalizer", "M 4 9 V 15 M 8 4 V 20 M 12 7 V 17 M 16 2 V 22 M 20 8 V 16"},
-        {"settings", "M 4 6 L 20 6 M 4 12 L 20 12 M 4 18 L 20 18 M 8 3 L 8 9 M 16 9 L 16 15 M 10 15 L 10 21"},
         {"back", "M 15 5 L 8 12 L 15 19"},
-        {"left", "M 20 12 L 4 12 L 10 6 M 4 12 L 10 18"},
         {"right", "M 4 12 L 20 12 L 14 6 M 20 12 L 14 18"},
-        {"up", "M 12 21 L 12 3 L 6 9 M 12 3 L 18 9"},
         {"down", "M 12 3 L 12 21 L 6 15 M 12 21 L 18 15"},
         {"play", "M 8 4 L 21 12 L 8 20 Z"},
-        {"pause", "M 8 4 L 8 20 M 16 4 L 16 20"},
         {"prev", "M 5 4 L 5 20 M 20 4 L 8 12 L 20 20 Z"},
         {"next", "M 19 4 L 19 20 M 4 4 L 16 12 L 4 20 Z"},
-        {"repeat", "M 3 7 L 19 7 L 15 3 M 19 7 L 19 11 M 21 17 L 5 17 L 9 21 M 5 17 L 5 13"},
-        {"shuffle", "M 3 5 L 6 5 C 10 5 14 19 18 19 L 22 19 L 18 15 M 22 19 L 18 23 M 3 19 L 6 19 C 10 19 14 "
-                    "5 18 5 L 22 5 L 18 1 M 22 5 L 18 9"},
         {"transport-prev", "M 4 4 L 4 20 M 19 4 Q 21 3 21 6 L 21 18 Q 21 21 19 20 L 8 14 Q 5 12 8 10 Z"},
         {"transport-next", "M 20 4 L 20 20 M 5 4 Q 3 3 3 6 L 3 18 Q 3 21 5 20 L 16 14 Q 19 12 16 10 Z"},
-        {"transport-pause", "M 6 4 L 10 4 L 10 20 L 6 20 Z M 15 4 L 19 4 L 19 20 L 15 20 Z"},
-        {"song-heart", "M 12 21 C 8 18 2 14 2 8 C 2 2 9 1 12 5 C 15 1 22 2 22 8 C 22 14 16 18 12 21 Z"},
-        {"queue-note",
-         "M 2 5 L 18 5 M 2 12 L 13 12 M 2 19 L 10 19 M 21 5 L 21 17 C 21 23 13 23 13 19 C 13 15 19 15 21 17"},
-        {"comment",
-         "M 4 3 H 20 Q 22 3 22 5 V 15 Q 22 17 20 17 H 10 L 5 21 V 17 H 4 Q 2 17 2 15 V 5 Q 2 3 4 3 "
-         "Z M 7 8 H 17 M 7 12 H 14"},
-        {"lyrics-lines", "M 3 5 L 21 5 M 3 11 L 15 11 M 3 17 L 18 17"},
         {"queue", "M 3 5 L 21 5 M 3 10 L 21 10 M 3 15 L 12 15 M 17 14 L 22 18 L 17 22 Z"},
-        {"volume", "M 3 9 L 7 9 L 12 4 L 12 20 L 7 15 L 3 15 Z M 15 8 C 17 10 17 14 15 16 M 18 5 C 22 9 22 "
-                   "15 18 19"},
-        {"database",
-         "M 3 5 C 3 1 21 1 21 5 C 21 9 3 9 3 5 L 3 19 C 3 23 21 23 21 19 L 21 5 M 3 12 C 3 16 21 16 21 12"},
         {"compass", "M 21 12 C 21 24 3 24 3 12 C 3 0 21 0 21 12 Z M 16 7 L 14 14 L 7 17 L 10 10 Z"},
         {"folder", "M 2 6 L 9 6 L 11 8 L 22 8 L 22 21 L 2 21 Z M 2 6 L 2 3 L 9 3 L 11 6 L 21 6"},
         {"heart", "M 12 24 L 0 12 L 0 5 L 5 0 L 10 0 L 12 3 L 14 0 L 19 0 L 24 5 L 24 12 Z"},
@@ -276,18 +256,30 @@ void ResponsiveHudCanvas::icon(QString name, double x, double y, double size, QJ
         {"user", "M 16 6 C 16 12 8 12 8 6 C 8 0 16 0 16 6 Z M 4 22 C 4 12 20 12 20 22"},
         {"more", "M 5 12 L 6 12 M 11 12 L 12 12 M 17 12 L 18 12"},
         {"sort", "M 4 6 L 20 6 M 7 12 L 17 12 M 10 18 L 14 18"}};
+    static const QHash<QString, QString> filledPaths{
+        {"waveform", ToolbarIcons::waveform},
+        {"switch-2", ToolbarIcons::switchTwo},
+        {"music-note-list", ToolbarIcons::musicNoteList},
+        {"diagnostics-clipboard", ToolbarIcons::diagnosticsClipboard},
+        {"external-drive", ToolbarIcons::externalDrive},
+        {"search", ToolbarIcons::search},
+        {"settings", ToolbarIcons::settings},
+        {"heart-filled", paths.value(QStringLiteral("heart"))}};
     commands.append(QJsonArray{"save"});
     commands.append(QJsonArray{"translate", x, y});
     commands.append(QJsonArray{"scale", size / 24, size / 24});
     const auto resolved = color.isEmpty() ? ink : color;
-    if (name == "heart-filled" || name == "song-heart-filled") {
-        const QString pathName = name == "song-heart-filled" ? QStringLiteral("song-heart")
-                                                             : QStringLiteral("heart");
-        commands.append(QJsonArray{"fill-path", paths[pathName], resolved});
+    if (const auto fillIt = filledPaths.constFind(name); fillIt != filledPaths.cend()) {
+        commands.append(QJsonArray{"fill-path", *fillIt, resolved});
     } else {
         commands.append(QJsonArray{"path", paths.value(name, paths["more"]), 1.5, resolved});
     }
     commands.append(QJsonArray{"restore"});
+}
+void ResponsiveHudCanvas::symbol(QString name, double cx, double cy, double pointSize, QString weight,
+                                 QJsonArray color) {
+    commands.append(
+        QJsonArray{"symbol", name, cx, cy, pointSize, weight, color.isEmpty() ? ink : color});
 }
 void ResponsiveHudCanvas::image(QString key, QRectF r) {
     if (!key.isEmpty() && (!m_content || (r.bottom() > m_clipTop && r.top() < contentBottom))) {
@@ -455,9 +447,9 @@ void ResponsiveHudCanvas::endContent() {
 void ResponsiveHudCanvas::terminalHeader(const QString &title, const QString &code, const QString &identifier,
                                          double titleLeft) {
     // 品牌信息分列两端，为灵动岛保留中央留白。
-    text("RHINE LAB", 23, 22, 17, 115, "bold");
+    text(RHINE_HUD_BRAND, 23, 22, 17, 115, "bold");
     text("AUDIO TERMINAL", 23, 43, 7, 115, "regular", muted);
-    rightText("RL–004", 370, 29, 7, "regular", muted);
+    rightText(RHINE_TERMINAL_CODE, 370, 29, 7, "regular", muted);
     text(title, titleLeft, 66, 23, titleLeft == 20. ? 290. : 356. - titleLeft, "demibold");
     fill({20, 101, 25, 14}, amber);
     centered(code, 32.5, 108, 8, "demibold", m_glass ? paper : ink);
@@ -482,7 +474,7 @@ void ResponsiveHudCanvas::header(QString title, bool back, bool libraryBack, boo
         hit({16, 76, 44, 44}, "close-modal", "返回");
     }
     const double x = back ? 74 : 20;
-    text("RHINE LAB / AUDIO ARCHIVE", x, 69, 8, libraryBack ? 175 : 240, "regular", muted);
+    text(RHINE_HUD_BRAND " / AUDIO ARCHIVE", x, 69, 8, libraryBack ? 175 : 240, "regular", muted);
     text(title, x, 87, 25, libraryBack ? 185 : back ? 246 : 300, "demibold");
     if (libraryBack) {
         // 独立资料库里左右切换没有意义，右上角改成显眼返回按钮。
@@ -495,10 +487,6 @@ void ResponsiveHudCanvas::header(QString title, bool back, bool libraryBack, boo
     }
     if (!showSettings) {
         return;
-    }
-    if (PlaybackCapabilities::tuningAvailable()) {
-        icon("equalizer", 297, 79);
-        hit({285, 66, 44, 44}, "tuning", "声学调音");
     }
     icon("settings", 341, 79);
     hit({329, 66, 44, 44}, "settings", "设置");

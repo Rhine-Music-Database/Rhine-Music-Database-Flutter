@@ -1,3 +1,4 @@
+#include "AppBrand.h"
 #include "NativeHud.h"
 #include "CollectionDetailCard.h"
 #include "DiscoverArtwork.h"
@@ -52,12 +53,13 @@ SongWiki overviewWiki(const QString &wiki) {
 }
 
 void NativeHud::songDetailTabs(const QRectF &bounds, double overviewTextX, bool comments, bool album) {
-    const QStringList numbers{"01", "02", "03"};
     const QStringList titles{"TRACK RECORD / 歌曲档案", "COMMENTS / 评论", "ALBUM / 专辑"};
     const QStringList shortTitles{"歌曲档案", "评论", "专辑"};
     const QStringList routes{"tab:overview", "tab:comments", "tab:history"};
     const bool available[]{true, comments, album};
     const double columns[]{0., 3. / 7., 5. / 7., 1.};
+    const int tabCount = 1 + int(comments) + int(album);
+    int visibleIndex = 0;
     const auto foreground = ink();
     auto muted = foreground;
     muted[3] = 0.74;
@@ -69,17 +71,21 @@ void NativeHud::songDetailTabs(const QRectF &bounds, double overviewTextX, bool 
         if (!available[page]) {
             continue;
         }
-        const auto left = bounds.x() + bounds.width() * columns[page];
-        const auto right = bounds.x() + bounds.width() * columns[page + 1];
+        const auto leftFraction = tabCount == 3 ? columns[page] : double(visibleIndex) / tabCount;
+        ++visibleIndex;
+        const auto rightFraction = tabCount == 3 ? columns[page + 1] : double(visibleIndex) / tabCount;
+        const auto left = bounds.x() + bounds.width() * leftFraction;
+        const auto right = bounds.x() + bounds.width() * rightFraction;
         const auto textX = page == 0 ? overviewTextX : left;
         const bool active = page == m_songDetailPage;
         const auto size = std::min(12., 14. / textScale());
         const auto weight = active ? "demibold" : "regular";
-        text(numbers[page], textX, 233, 10, weight, 0, active ? foreground : muted);
+        const auto number = QStringLiteral("0%1").arg(visibleIndex);
+        text(number, textX, 233, 10, weight, 0, active ? foreground : muted);
         const auto title =
             m_glyphs->width(titles[page], size, weight) <= right - textX - 32 ? titles[page] : shortTitles[page];
         text(title, textX + 25, 231, size, weight, 0, active ? foreground : muted);
-        hit(left, 220, right - left, 43, routes[page], numbers[page] + " " + titles[page]);
+        hit(left, 220, right - left, 43, routes[page], number + " " + titles[page]);
         if (active) {
             fill(left, 260, right - left, 3, accent);
         }
@@ -1543,7 +1549,7 @@ void NativeHud::viewer(double width) {
         return;
     }
     button("← 返回音乐   ESC", 59, 69, 300, 54, "viewer:close", 20, "demibold");
-    text("RHINE LAB / MUSIC DATABASE / COVER", width / 2 - 145, 70, 11, "regular", 1.5);
+    text(RHINE_HUD_BRAND " / MUSIC DATABASE / COVER", width / 2 - 145, 70, 11, "regular", 1.5);
     limited(item["title"].toString() + " / 封面", width / 2 - 145, 95, 28, width / 2 - 250, "demibold");
     text("360°", width - 185, 72, 55, "light");
     const bool frosted = frame["viewerState"].toObject()["surface"] == "frosted";

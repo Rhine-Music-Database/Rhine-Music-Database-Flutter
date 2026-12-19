@@ -2,6 +2,7 @@
 #include "AppStorage.h"
 #include "MusicData.h"
 #include "MusicDiscover.h"
+#include "MusicGrouping.h"
 #include "PlatformFeatures.h"
 #include <QDateTime>
 #include <QDir>
@@ -189,8 +190,10 @@ bool MusicLibrary::restoreSessionState(const QJsonObject &saved) {
     }
     for (int i = 0; i < 5; ++i) {
         const auto source = sources[i].toObject();
-        lists[i] = source["items"].toArray();
-        totals[i] = std::max(int(lists[i].size()), nonnegative(source["total"]));
+        const auto raw = source["items"].toArray();
+        lists[i] = visiblePlaylistItems(raw);
+        totals[i] = lists[i].size() == raw.size() ? std::max(int(lists[i].size()), nonnegative(source["total"]))
+                                                   : int(lists[i].size());
         offsets[i] = std::clamp(source["offset"].toInt(), 0, std::max(0, int(lists[i].size()) - 1));
         rowMemory[i] = std::clamp(source["row"].toInt(), 0, 7);
         hasMore[i] = source["more"].toBool();
@@ -198,6 +201,9 @@ bool MusicLibrary::restoreSessionState(const QJsonObject &saved) {
     directory.reset();
     for (const auto &entry : folders) {
         const auto value = entry.toObject();
+        if (isHiddenPlaylist(value["item"].toObject())) {
+            continue;
+        }
         auto folder = std::make_shared<MusicDirectory>();
         folder->parent = directory;
         folder->item = value["item"].toObject();
@@ -245,11 +251,14 @@ bool MusicLibrary::restoreSessionState(const QJsonObject &saved) {
         groupIndices.append(nonnegative(value));
     }
     current = saved["current"].toObject();
+    if (isHiddenPlaylist(current)) {
+        current = {};
+    }
     tracks = saved["tracks"].toArray();
     trackIDs = saved["trackIDs"].toArray();
     trackCursor = nonnegative(saved["trackCursor"]);
     albumLoaded = saved["albumLoaded"].toBool();
-    playContext = saved["playContext"].toArray();
+    playContext = visiblePlaylistItems(saved["playContext"].toArray());
     privateSelection = saved["privateSelection"].toBool();
     directoryInfo = saved["directoryInfo"].toBool();
     wantsSongDetails = saved["wantsSongDetails"].toBool();
@@ -344,8 +353,9 @@ bool NativeApplication::restoreSessionState(const QJsonObject &saved) {
     const auto tab = view["tab"].toString();
     hud.tab = QStringList{"overview", "notes", "history"}.contains(tab) ? tab : "overview";
     hud.query = view["query"].toString();
-    hud.groupBy = view["groupBy"].toString("none");
-    hud.activeGroup = view["activeGroup"].toString();
+    const auto savedGroupBy = view["groupBy"].toString("none");
+    hud.groupBy = MusicGrouping::normalize(savedGroupBy, music.isLocal());
+    hud.activeGroup = hud.groupBy == savedGroupBy ? view["activeGroup"].toString() : QString();
     hud.artistTab = view["artistTab"].toString("songs");
     hud.listOffset = nonnegative(view["listOffset"]);
     hud.trackOffset = nonnegative(view["trackOffset"]);

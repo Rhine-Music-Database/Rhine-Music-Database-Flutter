@@ -2,6 +2,13 @@
 // [file] gallery.dart - 相册写入端口：详情页长按封面保存到系统相册。
 import 'package:flutter/services.dart';
 
+typedef GallerySaver =
+    Future<String?> Function({
+      required Uint8List bytes,
+      required String name,
+      required String mime,
+    });
+
 // [gallery-port] GalleryPort
 /// 把图片字节写进媒体库的通用标准目录（Android：Pictures/RHINE Music），
 /// 系统相册应用立即可见。
@@ -11,10 +18,13 @@ import 'package:flutter/services.dart';
 /// WRITE_EXTERNAL_STORAGE，被拒/失败一律收敛成失败原因字符串，由调用方
 /// 如实提示。
 class GalleryPort {
-  const GalleryPort({this.channel});
+  const GalleryPort({this.channel, this.saver});
 
   /// 测试注入假通道用；null 走默认生产通道。
   final MethodChannel? channel;
+
+  /// Desktop/file-system saver. When present it replaces the Android channel.
+  final GallerySaver? saver;
 
   static const MethodChannel _default = MethodChannel(
     'rhine.music.database/gallery',
@@ -27,6 +37,14 @@ class GalleryPort {
     required String name,
     required String mime,
   }) async {
+    final GallerySaver? custom = saver;
+    if (custom != null) {
+      try {
+        return await custom(bytes: bytes, name: name, mime: mime);
+      } on Object catch (error) {
+        return '保存失败：$error';
+      }
+    }
     try {
       // native 成功时返回落盘的 MediaStore URI（String）；不限定返回类型，
       // 测试假通道也可能回 bool——只要非 null 就算成功。

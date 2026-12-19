@@ -139,6 +139,8 @@ void checkNaturalPlaybackOrder(Host &host, const QString &path, const auto &chec
     check(player.queue.items() == original && player.current == last && player.queue.index() == 1 &&
               player.status == QStringLiteral("队列已播放完"),
           "natural sequential completion after shuffle stops at the original queue tail");
+    check(player.queue.orderBeforeShuffle().isEmpty(),
+          "natural completion after shuffle leaves no leftover original-order state");
 
     player.setMode("shuffle");
     player.play(last, original);
@@ -474,6 +476,62 @@ int main(int argc, char **argv) {
               queue.collectionKey().isEmpty(),
           "restore keeps complete tracks, and old sessions have no playback source");
 
+    // Issue #234：桌面重启的 hydrate 路径必须保留存档的随机顺序，并保留原顺序供关闭随机时复原。
+    const QJsonArray shuffleOriginal{song("1"), song("2"), song("3"), song("4"), song("5")};
+    const QJsonArray shuffleSaved{song("3"), song("5"), song("1"), song("4"), song("2")};
+    const QJsonArray shuffleOrder{"alpha:1", "alpha:2", "alpha:3", "alpha:4", "alpha:5"};
+    queue.replace(shuffleOriginal, song("1"));
+    queue.setShuffle(true, false);
+    queue.restore(shuffleSaved, 1, true, "collection-234", false, shuffleOrder);
+    check(queue.items() == shuffleSaved,
+          "hydrate restore keeps the saved shuffled order instead of the original playlist order");
+    check(queue.index() == 1 && queue.current() == song("5"),
+          "hydrate restore selects the saved shuffled track and index");
+    check(queue.orderBeforeShuffle() == shuffleOrder,
+          "hydrate restore keeps the original order for leaving shuffle");
+    const int shuffledNext = queue.nextIndex("shuffle");
+    const int shuffledAdvanced = queue.navigate(1, "shuffle");
+    check(shuffledNext == 2 && shuffledAdvanced == 2 && queue.current() == song("1"),
+          "hydrate restore advances next along the saved shuffled order");
+    queue.setShuffle(false);
+    check(queue.items() == shuffleOriginal && queue.index() == 0 && queue.current() == song("1") &&
+              queue.orderBeforeShuffle().isEmpty(),
+          "leaving shuffle after hydrate restore returns to the original order and track");
+
+    // 非 hydrate（有播放连接）路径保持原行为；旧存档没有原顺序时也不得凭空复原顺序。
+    queue.replace(shuffleOriginal, song("1"));
+    queue.setShuffle(true, false);
+    queue.restore(shuffleSaved, 1, false, "collection-234-connected", false, shuffleOrder);
+    check(queue.items() == shuffleSaved && queue.index() == 1 && queue.current() == song("5") &&
+              queue.collectionKey() == "collection-234-connected" && !queue.collectionTemporary(),
+          "connected non-hydrate restore keeps the saved shuffled queue, track and source");
+    check(queue.nextIndex("shuffle") == 2 && queue.navigate(1, "shuffle") == 2 && queue.current() == song("1"),
+          "connected non-hydrate restore advances along the saved shuffle order");
+    queue.setShuffle(false);
+    check(queue.items() == shuffleOriginal && queue.index() == 0 && queue.current() == song("1"),
+          "connected non-hydrate restore keeps original order when leaving shuffle");
+    queue.setShuffle(true, false);
+    queue.restore(shuffleSaved, 3, false, "collection-234-legacy");
+    check(queue.items() == shuffleSaved && queue.index() == 3 && queue.current() == song("4") &&
+              queue.orderBeforeShuffle().isEmpty(),
+          "connected legacy restore without an original order keeps the saved queue");
+    queue.setShuffle(false);
+    check(queue.items() == shuffleSaved && queue.index() == 3 && queue.current() == song("4"),
+          "leaving shuffle on a legacy restore without original order keeps the saved queue");
+
+    // 播完清空队列留下的随机顺序状态不得污染后续队列。
+    queue.replace(shuffleOriginal, song("1"));
+    queue.setShuffle(true);
+    queue.clearUpcoming(song("5"));
+    check(queue.items() == QJsonArray{song("5")} && queue.index() == 0 && queue.orderBeforeShuffle().isEmpty(),
+          "clearing upcoming after shuffle drops leftover original-order state");
+    queue.replace(shuffleOriginal, song("1"));
+    queue.setShuffle(true);
+    queue.clear();
+    check(queue.isEmpty() && queue.index() == -1 && queue.orderBeforeShuffle().isEmpty(),
+          "clearing the shuffle queue drops leftover shuffle-order state");
+    queue.setShuffle(false);
+
     QTemporaryDir directory;
     check(directory.isValid() && AppStorage::initializePortable(directory.path()).isEmpty(),
           "isolated queue fixture can create storage");
@@ -587,6 +645,71 @@ int main(int argc, char **argv) {
               hydrated.at(2)["id"] == "play-next" && hydrated.at(3)["id"] == "4" &&
               hydrated.at(4)["id"] == "1",
           "late hydration preserves the original order, current song and play-next after leaving shuffle");
+
+    QJsonArray firstPage;
+    for (int index = 1; index <= 100; ++index) {
+        firstPage.append(song(QString::number(index)));
+    }
+    hydrated.setShuffle(true);
+    hydrated.selectCollectionTrack("deferred-full-shuffle", ids, firstPage, song("1"), true);
+    check(hydrated.isLoading() && hydrated.size() == 100 && hydrated.at(0)["id"] == "1" &&
+              hydrated.at(1)["id"] == "2" && hydrated.orderBeforeShuffle().isEmpty(),
+          "loading collection stays unshuffled until all tracks are hydrated");
+    check(waitFor([&] { return !hydrated.isLoading(); }) && hydrated.size() == 205 && hydrated.index() == 0 &&
+              hydrated.current()["id"] == "1" && hydrated.orderBeforeShuffle().size() == 205,
+          "completed collection triggers a single full-queue shuffle");
+    bool tailInHead = false;
+    for (int row = 1; row < 100; ++row) {
+        if (hydrated.at(row)["id"].toString().toInt() > 100) {
+            tailInHead = true;
+            break;
+        }
+    }
+    check(tailInHead, "full-queue shuffle mixes tracks beyond 100 into the front of the queue");
+    hydrated.setShuffle(false);
+    bool restoredOrder = hydrated.size() == 205;
+    for (int row = 0; row < 205 && restoredOrder; ++row) {
+        restoredOrder = hydrated.at(row)["id"].toString() == QString::number(row + 1);
+    }
+    check(restoredOrder, "leaving shuffle after deferred shuffle restores the original full order");
+
+    // Issue #234 回归：随机在整批加载完成后只打乱一次，之后切换曲目不重复打乱。
+    hydrated.setShuffle(true);
+    hydrated.selectCollectionTrack("issue234-load-once", ids, firstPage, song("1"), true);
+    check(hydrated.isLoading() && hydrated.size() == 100 && hydrated.orderBeforeShuffle().isEmpty(),
+          "hydrate regression: a shuffled collection stays unshuffled until all tracks are loaded");
+    check(waitFor([&] { return !hydrated.isLoading(); }) && hydrated.size() == 205 && hydrated.index() == 0 &&
+              hydrated.current()["id"] == "1" && hydrated.at(0)["id"] == "1" &&
+              hydrated.orderBeforeShuffle().size() == 205,
+          "hydrate regression: completed collection hydration performs one full-queue shuffle");
+    const QJsonArray loadOnceItems = hydrated.items();
+    const QJsonArray loadOnceOrder = hydrated.orderBeforeShuffle();
+    hydrated.selectCollectionTrack("issue234-load-once", ids, firstPage, song("2"));
+    check(!hydrated.isLoading() && hydrated.current()["id"] == "2" && hydrated.items() == loadOnceItems &&
+              hydrated.orderBeforeShuffle() == loadOnceOrder,
+          "hydrate regression: selecting another track after shuffle keeps the queue and original order");
+    hydrated.setShuffle(false);
+
+    hydrated.selectCollectionTrack("mid-load-shuffle", ids, firstPage, song("1"), true);
+    check(hydrated.isLoading(), "mid-load shuffle starts with loading collection");
+    hydrated.setShuffle(true);
+    check(hydrated.isLoading() && hydrated.at(1)["id"] == "2" && hydrated.orderBeforeShuffle().isEmpty(),
+          "enabling shuffle mid-load defers until hydration completes");
+    check(waitFor([&] { return !hydrated.isLoading(); }) && hydrated.size() == 205 &&
+              hydrated.orderBeforeShuffle().size() == 205 && hydrated.current()["id"] == "1",
+          "mid-load shuffle runs across the full queue once hydration finishes");
+    hydrated.setShuffle(false);
+
+    refuse = true;
+    hydrated.setShuffle(true);
+    hydrated.selectCollectionTrack("shuffle-failing", {"1", "2", "3", "207"},
+                                   {song("1"), song("2"), song("3")}, song("2"));
+    check(waitFor([&] { return !hydrated.isLoading(); }) && hydrated.size() == 3 &&
+              hydrated.at(0)["id"] == "1" && hydrated.at(1)["id"] == "2" && hydrated.at(2)["id"] == "3" &&
+              hydrated.orderBeforeShuffle().isEmpty(),
+          "failed hydration does not shuffle a partial queue");
+    refuse = false;
+    hydrated.setShuffle(false);
 
     checkPlaybackRecovery(directory.path(), check);
 

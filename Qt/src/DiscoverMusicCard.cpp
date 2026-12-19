@@ -1,3 +1,4 @@
+#include "AppBrand.h"
 #include "DiscoverMusicCard.h"
 #include <algorithm>
 
@@ -133,7 +134,7 @@ class Painter {
         button({"← 返回", "close-modal"}, x + width - 140, 20, 140, 38);
         label("发现音乐", x, 65, 36, 180, "bold");
         label("Discover music", x + 190, 76, 22, width - 200, "light", muted);
-        label("RHINE LAB / MUSIC DATABASE", x + width - 270, 97, 10, 270, "regular", muted);
+        label(RHINE_HUD_BRAND " / MUSIC DATABASE", x + width - 270, 97, 10, 270, "regular", muted);
     }
 
     void tabs() {

@@ -22,6 +22,7 @@ import '../hud/portrait/portrait_layout.dart'
         portraitUnit;
 import '../hud/protocol/hud_frame.dart' show HudStage;
 import '../hud/widgets/settings_row.dart';
+import '../core/mode/mode_store.dart';
 import 'basic_mode_setting.dart';
 import 'basic_provider_access_card.dart';
 import 'basic_settings.dart';
@@ -51,6 +52,7 @@ class BasicPortraitSettingsPage extends StatefulWidget {
     required this.model,
     required this.dark,
     required this.onAction,
+    this.modeStore,
     this.scrollStorage,
     this.scrollMaximumStorage,
     this.stageScale = 0,
@@ -74,6 +76,9 @@ class BasicPortraitSettingsPage extends StatefulWidget {
 
   /// 动作统一回灌宿主；只有滚动两枚就地消费。
   final ValueChanged<String> onAction;
+
+  /// FullMode 的模式切换存储；null 保持 Android 原生通道。
+  final ModeStore? modeStore;
 
   /// 可选：滚动偏移存到宿主，重开面板时接上。
   final ValueNotifier<double>? scrollStorage;
@@ -321,9 +326,14 @@ class _BasicPortraitSettingsPageState extends State<BasicPortraitSettingsPage> {
     }
     // Full counterpart to Lite's `LiteSettingsPage`; both write the native
     // launcher's single mode preference and leave the active host untouched.
-    if (Theme.of(context).platform == TargetPlatform.android) {
+    if (Theme.of(context).platform == TargetPlatform.android ||
+        Theme.of(context).platform == TargetPlatform.linux) {
       children.add(
-        BasicModeSetting(foreground: ink.ink, background: ink.surface),
+        BasicModeSetting(
+          foreground: ink.ink,
+          background: ink.surface,
+          store: widget.modeStore ?? const AndroidModeStore(),
+        ),
       );
       children.add(const SizedBox(height: 14));
     }

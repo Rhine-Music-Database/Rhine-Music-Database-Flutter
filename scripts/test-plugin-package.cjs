@@ -345,3 +345,38 @@ test('CLI 安装兼容更新，坏包保持现有版本，回滚仍验证兼容�
     await rollbackPackage('fixture', options);
     assert.equal(JSON.parse(await fs.readFile(installedManifest, 'utf8')).version, '1.0.0');
 });
+
+test('candidate initialization runs without login state and enforces guarded require', async (t) => {
+    const { executePluginControl } = require('../MusicBridge/plugin-control.cjs');
+    for (const probe of [
+        "const fs = require('node:fs'); const crypto = require('node:crypto');",
+        "require('node:child_process').execSync('echo 1')",
+        "require('puppeteer')",
+    ]) {
+        const root = await setup(t);
+        const reject = probe.includes('execSync') || probe.includes('puppeteer');
+        const code = Buffer.from(`module.exports.create = async host => {
+            if (host.authenticated() || Object.keys(host.cookies()).length) {
+                throw Error('private data present');
+            }
+            ${probe};
+            return { dispatchNative() {} };
+        };`);
+        const directory = await createPlugin(root, {
+            publisher: 'Rhine Lab',
+            entry: { file: 'plugin.cjs', ...fileMetadata(code) },
+        });
+        await fs.writeFile(path.join(directory, 'plugin.cjs'), code);
+        const initialized = executePluginControl({
+            control: 'plugins.initialize',
+            clientVersion: '1.3.25',
+            path: directory,
+            cookies: { sid: 'untrusted' },
+        });
+        if (reject) {
+            await assert.rejects(initialized, { code: 'plugin.load-failed' });
+        } else {
+            assert.deepEqual(await initialized, { initialized: true });
+        }
+    }
+});

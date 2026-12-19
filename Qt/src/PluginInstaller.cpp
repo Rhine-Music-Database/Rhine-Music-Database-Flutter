@@ -86,7 +86,7 @@ QString recover(const QString &pluginRoot) {
 
 /** 候选目录与目标位于同一文件系统。改名失败时保留现有版本及恢复记录。 */
 QString commit(const QString &pluginRoot, const QString &id, const QString &candidate,
-               const std::function<QString()> &validate) {
+               const std::function<QString()> &validate, bool official) {
     QDir root(pluginRoot);
     if (!PluginPackage::validId(id) || QFileInfo(pluginRoot).isSymLink()) {
         return QStringLiteral("插件安装目录无效");
@@ -128,6 +128,19 @@ QString commit(const QString &pluginRoot, const QString &id, const QString &cand
         !root.rename(relativeCandidate, id)) {
         const auto error = recoverTransaction(root);
         return error.isEmpty() ? QStringLiteral("无法替换插件，请关闭占用插件文件的程序后重试") : error;
+    }
+    // 来源记录位于包外，仅在目录替换成功后更新或清除，避免回滚时把旧官方插件降级为第三方。
+    QFile receipt(root.filePath(".official-" + id));
+    if (official) {
+        QSaveFile recordFile(receipt.fileName());
+        const QByteArray marker = QByteArrayLiteral("official");
+        if (!recordFile.open(QIODevice::WriteOnly) ||
+            recordFile.write(marker) != marker.size() || !recordFile.commit()) {
+            qWarning() << "无法保存插件来源，按第三方处理";
+            receipt.remove();
+        }
+    } else if (receipt.exists() && !receipt.remove()) {
+        qWarning() << "无法清除旧插件来源记录，可能保留旧官方标识";
     }
     const auto cleanup = recoverTransaction(root);
     if (!cleanup.isEmpty()) {

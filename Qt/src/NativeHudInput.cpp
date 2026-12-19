@@ -125,7 +125,6 @@ void NativeHud::wheel(double x, double y, double delta, std::optional<int> steps
         const bool archive = modal.isEmpty() && compactState["mode"] == "archive";
         const bool listRegion = y >= compactState["archiveListY"].toDouble();
         if (archive && !listRegion) {
-            m_scene.pointer("wheel", x, y, -delta * 8);
             return;
         }
         if (archive && listRegion && !m_archiveOverviewSelection) {
@@ -356,12 +355,8 @@ void NativeHud::wheel(double x, double y, double delta, std::optional<int> steps
         return;
     }
     if (frame["mode"] == "archive") {
-        if (step != 0 && (!music.archiveViewing() || m_responsive.compact())) {
-            if (music.archiveViewing()) {
-                music.archiveMoveTrack(step, false);
-            } else {
-                music.next(step);
-            }
+        if (step != 0 && !music.archiveViewing()) {
+            music.next(step);
         }
     } else if (delta != 0) {
         m_scene.pointer("wheel", x, y, -delta * 8);

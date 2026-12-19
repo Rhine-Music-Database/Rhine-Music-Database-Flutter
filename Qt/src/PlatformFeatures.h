@@ -9,6 +9,11 @@ inline constexpr bool TouchInterface = true;
 #else
 inline constexpr bool TouchInterface = false;
 #endif
+#ifdef RHINE_APP_STORE
+inline constexpr bool ExternalPlugins = false;
+#else
+inline constexpr bool ExternalPlugins = true;
+#endif
 #ifdef Q_OS_IOS
 bool isIPad();
 bool isIPhone();

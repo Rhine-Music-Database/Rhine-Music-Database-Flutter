@@ -873,8 +873,35 @@ void main() {
       expect(view.onCreated, isNull);
     });
 
-    testWidgets('非 Android 平台渲染显式占位，不伪造 3D', (WidgetTester tester) async {
+    testWidgets('Linux 采用主题化二维背景，不显示 Android 诊断面板', (
+      WidgetTester tester,
+    ) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      try {
+        await tester.pumpWidget(MaterialApp(
+          home: Builder(builder: (BuildContext context) {
+            return QtSceneView(
+              state: _state(dark: false),
+              onAction: (String _) {},
+            );
+          }),
+        ));
+        final QtSceneDesktopBackdrop backdrop = tester
+            .widget<QtSceneDesktopBackdrop>(
+              find.byType(QtSceneDesktopBackdrop),
+            );
+        expect(backdrop.dark, isFalse);
+        expect(find.byType(QtSceneUnsupported), findsNothing);
+        expect(find.textContaining('3D 场景预览仅在 Android 可用'), findsNothing);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('其它非 Android 平台仍显示显式诊断面板', (
+      WidgetTester tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       try {
         await tester.pumpWidget(MaterialApp(
           home: Builder(builder: (BuildContext context) {
@@ -882,7 +909,10 @@ void main() {
           }),
         ));
         expect(find.byType(QtSceneUnsupported), findsOneWidget);
-        expect(find.textContaining('3D 场景预览仅在 Android 可用'), findsOneWidget);
+        expect(
+          find.textContaining('3D 场景预览仅在 Android 可用'),
+          findsOneWidget,
+        );
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }

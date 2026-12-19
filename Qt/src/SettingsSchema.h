@@ -153,6 +153,8 @@ QString displayTitle(const SettingDescriptor &descriptor, const SettingsContext 
 QString displayLabel(const SettingDescriptor &descriptor, const SettingsContext &context);
 QString displayLabel(const SettingDescriptor &descriptor, const SettingsContext &context, SettingsValue value);
 QVector<QPair<QString, QString>> playbackPresetValues(const QString &preset, const SettingsContext &context);
+QString defaultPlaybackPreset(bool mobile);
+QString defaultPlaybackPresetValue(const QString &settingId, bool mobile);
 QVector<SettingChoice> choices(const SettingDescriptor &descriptor, const SettingsContext &context);
 QString resolvedDefault(const SettingDescriptor &descriptor, const SettingsContext &context);
 bool visible(const SettingDescriptor &descriptor, const SettingsContext &context);

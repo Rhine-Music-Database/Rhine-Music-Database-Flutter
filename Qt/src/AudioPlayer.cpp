@@ -33,6 +33,7 @@
 #endif
 #if defined(Q_OS_MACOS) || defined(Q_OS_IOS) || defined(Q_OS_WIN)
 #include "DspSettings.h"
+#include "PoolTaskGuard.h"
 #include "AppleTransitionPlan.h"
 #include "AppleTransitionMedia.h"
 #include "AppleTransitionAudio.h"
@@ -1563,8 +1564,16 @@ bool AudioPlayer::prepareAppleTransition(const QUrl &next, bool offline, bool al
     const auto policy = ProviderRegistry::instance().mediaPolicy(provider);
     const auto downloadBudgetMs = int(std::clamp<qint64>(remainingMs - 4900, 500, 14000));
     const auto result = transition.analysis;
-    const auto analyze = [outgoing = appleSource, next, result, streaming, durationMs] {
-        if (--result->pendingSources != 0 || result->cancelled.load()) {
+    const auto analyze = [outgoing = appleSource, next, result, streaming, durationMs](bool *entered) {
+        *entered = true;
+        if (--result->pendingSources != 0) {
+            return;
+        }
+        if (result->failed.load() || result->cancelled.load()) {
+            if (result->failed.load()) {
+                result->plan = AppleTransitionPlan{};
+                result->ready.store(true);
+            }
             return;
         }
         const auto outgoingAnalysis =
@@ -1605,14 +1614,37 @@ bool AudioPlayer::prepareAppleTransition(const QUrl &next, bool offline, bool al
         return AppleTransitionMedia::copy(network, source, allowsUrl, downloadBudgetMs, result->cancelled,
                                           userAgent);
     };
-    QThreadPool::globalInstance()->start([next, result, copy, analyze, nextUserAgent] {
-        result->incomingFile = copy(next, nextUserAgent);
-        analyze();
+    const auto failAnalysis = [result](bool entered) {
+        result->failed.store(true);
+        if (!entered) {
+            if (--result->pendingSources != 0) {
+                return;
+            }
+        } else if (result->pendingSources.load() != 0) {
+            return;
+        }
+        result->plan = AppleTransitionPlan{};
+        result->ready.store(true);
+    };
+    QThreadPool::globalInstance()->start([next, result, copy, analyze, nextUserAgent, failAnalysis] {
+        bool analyzeEntered = false;
+        if (!Rhine::runPoolTask("apple-transition-incoming", [&] {
+                result->incomingFile = copy(next, nextUserAgent);
+                analyze(&analyzeEntered);
+            })) {
+            failAnalysis(analyzeEntered);
+        }
     });
     QThreadPool::globalInstance()->start(
-        [outgoing = appleSource, cached = appleAnalysisFile, result, copy, analyze, currentUserAgent] {
-            result->outgoingFile = cached ? cached : copy(outgoing, currentUserAgent);
-            analyze();
+        [outgoing = appleSource, cached = appleAnalysisFile, result, copy, analyze, currentUserAgent,
+         failAnalysis] {
+            bool analyzeEntered = false;
+            if (!Rhine::runPoolTask("apple-transition-outgoing", [&] {
+                    result->outgoingFile = cached ? cached : copy(outgoing, currentUserAgent);
+                    analyze(&analyzeEntered);
+                })) {
+                failAnalysis(analyzeEntered);
+            }
         });
     playbackWatchdog.setInterval(100);
     return true;
@@ -2056,74 +2088,81 @@ void AudioPlayer::commitAppleTransition() {
         const auto guard = persistGuard;
         QThreadPool::globalInstance()->start([guard, store, incomingFile, incomingMeta, expectedSource,
                                               commitSerial]() {
-            auto isCancelled = [&guard] {
-                std::lock_guard<std::mutex> lock(guard->mutex);
-                return guard->cancelled;
-            };
-            if (isCancelled()) {
-                return;
-            }
-            QFile src(*incomingFile);
-            if (!src.open(QIODevice::ReadOnly)) {
-                return;
-            }
-            const auto header = src.read(64);
-            const auto ext = AudioCacheStore::sniffExtension(
-                header, AudioCacheStore::mimeTypeForExtension(incomingMeta.format), *incomingFile);
-            const auto stagingPath = store->allocateStagingPath(QStringLiteral("transition-") +
-                                                                QUuid::createUuid().toString(QUuid::Id128));
-            src.seek(0);
-            QFile dst(stagingPath);
-            if (!dst.open(QIODevice::WriteOnly)) {
-                return;
-            }
-            QByteArray buf(256 * 1024, Qt::Uninitialized);
-            bool copyOk = true;
-            while (!src.atEnd()) {
+            QString stagingPath;
+            const bool ok = Rhine::runPoolTask("audio-cache-commit", [&] {
+                auto isCancelled = [&guard] {
+                    std::lock_guard<std::mutex> lock(guard->mutex);
+                    return guard->cancelled;
+                };
                 if (isCancelled()) {
-                    copyOk = false;
-                    break;
+                    return;
                 }
-                const qint64 n = src.read(buf.data(), buf.size());
-                if (n < 0 || (n > 0 && dst.write(buf.constData(), n) != n)) {
-                    copyOk = false;
-                    break;
+                QFile src(*incomingFile);
+                if (!src.open(QIODevice::ReadOnly)) {
+                    return;
                 }
-            }
-            dst.close();
-            src.close();
-            if (!copyOk || isCancelled()) {
-                QFile::remove(stagingPath);
-                return;
-            }
-            AudioCachePin pin;
-            auto committed = store->commitStaging(stagingPath, ext, incomingMeta, &pin);
-            if (!committed) {
-                QFile::remove(stagingPath);
-                return;
-            }
-            std::lock_guard<std::mutex> lock(guard->mutex);
-            if (guard->cancelled || !guard->receiver) {
-                return;
-            }
-            auto sharedPin = std::make_shared<AudioCachePin>(std::move(pin));
-            QMetaObject::invokeMethod(
-                guard->receiver,
-                [guard, entry = std::move(*committed), sharedPin, expectedSource, commitSerial]() mutable {
-                    AudioPlayer *self = nullptr;
-                    {
-                        std::lock_guard<std::mutex> innerLock(guard->mutex);
-                        if (guard->cancelled || !guard->player) {
-                            return;
+                const auto header = src.read(64);
+                const auto ext = AudioCacheStore::sniffExtension(
+                    header, AudioCacheStore::mimeTypeForExtension(incomingMeta.format), *incomingFile);
+                stagingPath = store->allocateStagingPath(QStringLiteral("transition-") +
+                                                         QUuid::createUuid().toString(QUuid::Id128));
+                src.seek(0);
+                QFile dst(stagingPath);
+                if (!dst.open(QIODevice::WriteOnly)) {
+                    QFile::remove(stagingPath);
+                    return;
+                }
+                QByteArray buf(256 * 1024, Qt::Uninitialized);
+                bool copyOk = true;
+                while (!src.atEnd()) {
+                    if (isCancelled()) {
+                        copyOk = false;
+                        break;
+                    }
+                    const qint64 n = src.read(buf.data(), buf.size());
+                    if (n < 0 || (n > 0 && dst.write(buf.constData(), n) != n)) {
+                        copyOk = false;
+                        break;
+                    }
+                }
+                dst.close();
+                src.close();
+                if (!copyOk || isCancelled()) {
+                    QFile::remove(stagingPath);
+                    return;
+                }
+                AudioCachePin pin;
+                auto committed = store->commitStaging(stagingPath, ext, incomingMeta, &pin);
+                if (!committed) {
+                    QFile::remove(stagingPath);
+                    return;
+                }
+                std::lock_guard<std::mutex> lock(guard->mutex);
+                if (guard->cancelled || !guard->receiver) {
+                    return;
+                }
+                auto sharedPin = std::make_shared<AudioCachePin>(std::move(pin));
+                QMetaObject::invokeMethod(
+                    guard->receiver,
+                    [guard, entry = std::move(*committed), sharedPin, expectedSource, commitSerial]() mutable {
+                        AudioPlayer *self = nullptr;
+                        {
+                            std::lock_guard<std::mutex> innerLock(guard->mutex);
+                            if (guard->cancelled || !guard->player) {
+                                return;
+                            }
+                            self = guard->player;
                         }
-                        self = guard->player;
-                    }
-                    if (self->sourceSerial == commitSerial && self->appleSource == expectedSource) {
-                        self->activeCachePin = std::move(*sharedPin);
-                        self->appleAnalysisFile = std::make_shared<const QString>(entry.blobPath);
-                    }
-                },
-                Qt::QueuedConnection);
+                        if (self->sourceSerial == commitSerial && self->appleSource == expectedSource) {
+                            self->activeCachePin = std::move(*sharedPin);
+                            self->appleAnalysisFile = std::make_shared<const QString>(entry.blobPath);
+                        }
+                    },
+                    Qt::QueuedConnection);
+            });
+            if (!ok && !stagingPath.isEmpty()) {
+                (void)Rhine::runPoolTask("audio-cache-commit", [&] { QFile::remove(stagingPath); });
+            }
         });
     }
 

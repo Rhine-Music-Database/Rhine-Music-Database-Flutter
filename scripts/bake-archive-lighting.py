@@ -8,12 +8,13 @@
 import hashlib
 import math
 import pathlib
+import sys
 import struct
 import zlib
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / "output/resources"
+OUTPUT = ROOT / ("output/appstore/resources" if "--appstore" in sys.argv else "output/resources")
 # 表面图集按实际屏幕投影分配分辨率：正面/背面 448²，侧面和顶面在
 # 高频视角下也只有几十像素宽，收紧到 56 texel 即可，避免 7~24 倍过采样。
 FACE_SIZE = 448

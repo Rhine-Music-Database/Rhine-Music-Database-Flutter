@@ -48,7 +48,7 @@ Item {
     readonly property bool compactGlass: compactLayout && rhine.state.dark === true && rhine.state.glassCase === true
     readonly property bool glassPage: (width > height || rhine.state.spotlightSearch === true) && rhine.state.glassPage === true
     readonly property real textScale: rhine.state.textScale || 1
-    readonly property bool phoneLogin: rhine.state.modal === "login" && rhine.state.loginMethod === "phone"
+    readonly property bool phoneLogin: rhine.state.phoneLogin === true
     // 背景和原生按钮共用快捷键层。手机号表单可输入时，离屏宿主可以从该层补回焦点。
     readonly property bool phoneLoginNeedsFocus: phoneLogin && accountField.visible && !accountField.readOnly &&
         !accountField.activeFocus && !captchaField.activeFocus
@@ -245,14 +245,6 @@ Item {
             event.accepted = rhine.keyEvent(event.key, event.modifiers, event.text, event.isAutoRepeat);
         }
     }
-    TouchInput {
-        anchors.fill: parent
-        stage: overlay
-        backend: rhine
-        // 页面按钮由后面的 controls hit 层绘制；仲裁层必须位于它们之上，
-        // 才能在按住文字后越过阈值时接管为滚动，并在纯点击释放时分发原 action。
-        z: 1
-    }
     // 阻止事件进入资料库
     MouseArea {
         objectName: "playerBarInputShield"
@@ -432,7 +424,7 @@ Item {
                             rhine.pointer("pointerleave", 0, 0);
                         }
                     }
-                    onPressed: {
+                    onPressed: function (mouse) {
                         if (!overlay.compactLayout && (modelData.action.startsWith("music:search-tag:") ||
                             modelData.action === "music:search-retry")) {
                             searchInput.forceActiveFocus();
@@ -457,72 +449,16 @@ Item {
             }
         }
         // 检索与个人库
-        MouseArea {
-            id: searchScrollArea
-            // 空列表的登录按钮由上面的 Repeater 响应，只有结果行需要拦截拖动。
-            visible: !overlay.compactLayout && rhine.state.resultListHasRows === true
-            enabled: visible
-            x: rhine.state.searchListX || 0
-            y: (rhine.state.searchListY || 0) + (rhine.state.modalOffset || 0)
-            width: rhine.state.searchListWidth || 0
-            height: rhine.state.searchListHeight || 0
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            property real dragOriginY: 0
-            property real lastDragY: 0
-            property bool dragged: false
-            onEntered: rhine.pointer("pointerleave", 0, 0)
-            onPressed: {
-                if (rhine.state.closing) {
-                    return;
-                }
-                dragOriginY = mouse.y;
-                lastDragY = mouse.y;
-                dragged = false;
-            }
-            onPositionChanged: function (mouse) {
-                if (!pressed || rhine.state.closing) {
-                    return;
-                }
-                if (Math.abs(mouse.y - dragOriginY) > 6) {
-                    dragged = true;
-                }
-                if (dragged) {
-                    // 拖拽距离先换算成窗口像素，再沿用手势层的滚轮换算。
-                    var p = mapToItem(inputLayer, mouse.x, mouse.y);
-                    var previous = mapToItem(inputLayer, mouse.x, lastDragY);
-                    var delta = p.y - previous.y;
-                    if (delta !== 0) {
-                        rhine.wheelInput(p.x / overlay.stageScale, p.y / overlay.stageScale, delta, 0);
-                        lastDragY = mouse.y;
-                    }
-                }
-            }
-            onReleased: {
-                if (rhine.state.closing || dragged) {
-                    return;
-                }
-                var px = (rhine.state.searchListX || 0) + mouse.x;
-                var py = (rhine.state.searchListY || 0) + mouse.y;
-                for (var index = 0; index < rhine.hits.length; ++index) {
-                    var hit = rhine.hits[index];
-                    var area = overlay.hitArea(hit);
-                    var inside = px >= area.x && px <= area.x + area.width && py >= area.y && py <= area.y + area.height;
-                    var scrollable = hit.action.indexOf("music:result:") === 0 || hit.action.indexOf("music:expand:") === 0
-                                  || hit.action.indexOf("music:search-play:") === 0
-                                  || hit.action.indexOf("music:search-playlist:") === 0;
-                    if (inside && scrollable) {
-                        rhine.action(hit.action);
-                        break;
-                    }
-                }
-            }
-            onWheel: function (wheel) {
-                var p = mapToItem(inputLayer, wheel.x, wheel.y);
-                rhine.wheelInput(p.x / overlay.stageScale, p.y / overlay.stageScale, wheel.pixelDelta.y, wheel.angleDelta.y);
-                wheel.accepted = true;
-            }
+        ResultListInput {
+            stage: overlay
+            inputSurface: inputLayer
+            backend: rhine
         }
+    }
+    // 页面按钮由 controls 绘制；仲裁层位于其上方，但输入框和弹层仍在其上层。
+    TouchInput {
+        stage: overlay
+        backend: rhine
     }
     // 封面查看页的触控：单指拖动交给 inputLayer → NativeViewer 做球面旋转；
     // 双指捏合走与桌面滚轮同一条通路做缩放；双指拖动（质心位移）做平移。
@@ -653,7 +589,7 @@ Item {
                 return rhine.state.dark ? "#eeeeeb" : "#161914";
             }
             font.pixelSize: 19 * overlay.stageScale * overlay.textScale
-            cursorVisible: activeFocus && !rhine.performance.idle
+            cursorVisible: activeFocus
             maximumLength: rhine.state.modal === "login" ? 11 : 100
             readOnly: rhine.state.modal === "login" && rhine.state.loginBusy
             inputMethodHints: rhine.state.modal === "login" ? Qt.ImhDigitsOnly : Qt.ImhNone
@@ -734,7 +670,7 @@ Item {
                 return rhine.state.dark ? "#eeeeeb" : "#161914";
             }
             font.pixelSize: 19 * overlay.stageScale * overlay.textScale
-            cursorVisible: activeFocus && !rhine.performance.idle
+            cursorVisible: activeFocus
             maximumLength: 8
             readOnly: rhine.state.loginBusy
             inputMethodHints: Qt.ImhDigitsOnly | Qt.ImhSensitiveData
@@ -837,7 +773,7 @@ Item {
                 if (overlay.compactLayout) {
                     return (rhine.state.compactAggregateSearch ? 16 : 14) * rhine.state.compactUnit;
                 }
-                return 22;
+                return rhine.state.modal === "saved" ? 19 : 22;
             }
             readonly property string searchPlaceholder: {
                 if (playlistPageSearch) {
@@ -845,6 +781,9 @@ Item {
                 }
                 if (playlistSearch) {
                     return "搜索当前歌单内的歌曲";
+                }
+                if (!overlay.compactLayout && rhine.state.modal === "saved") {
+                    return "在当前列表中搜索名称、歌手或编号";
                 }
                 if (rhine.state.desktopMusicSearch && rhine.state.modal === "search") {
                     return "搜索歌曲、歌手、专辑或歌单";
@@ -896,7 +835,7 @@ Item {
             color: searchTextColor
             opacity: overlay.compactLayout || playlistSearch ? 1 : (rhine.state.modalOpacity || 0)
             clip: true
-            cursorVisible: activeFocus && !rhine.performance.idle
+            cursorVisible: activeFocus
             selectByMouse: true
             Accessible.name: searchPlaceholder
             function syncTextFromState() {

@@ -1,3 +1,4 @@
+#include "AppBrand.h"
 #include "CollectionDetailCard.h"
 #include <algorithm>
 
@@ -149,7 +150,7 @@ class Painter {
 
     void header() {
         const auto kicker =
-            (model.provider.isEmpty() ? QString("RHINE LAB") : model.provider) + " / " + record();
+            (model.provider.isEmpty() ? QString(RHINE_HUD_BRAND) : model.provider) + " / " + record();
         const auto contentRight = right - 22;
         label(kicker, model.x, 268, 11, muted, "regular", 0.8);
         const auto title = canvas.fit(model.title, 32, contentRight - model.x - 190, "bold");

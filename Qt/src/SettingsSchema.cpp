@@ -3,6 +3,7 @@
 #include "ArchiveKeyboard.h"
 #include "GraphicsBackend.h"
 #include "Host.h"
+#include "MobileTarget.h"
 #if RHINE_DSP
 #include "DspSettings.h"
 #endif
@@ -31,20 +32,30 @@ constexpr auto BrowseFirst = "browse-first";
 
 struct PlaybackPresetEntry {
     const char *id;
+    const char *playbackValue;
     const char *browseValue;
 };
 
-// 播放优先沿用各平台原有默认值。浏览优先按资料库操作定义八项偏好。
+// 两个预设全平台统一；各平台仅通过默认预设选择播放优先或浏览优先。
 constexpr PlaybackPresetEntry PlaybackPresetEntries[]{
-    {"archive-disc-double-click-action", "play"},
-    {"archive-disc-action", "preview"},
-    {"archive-enter-action", "details"},
-    {ArchiveKeyboard::PreferenceKey, ArchiveKeyboard::VerticalTracksValue},
-    {"archive-track-key-action", "preview"},
-    {"archive-column-key-action", "preview"},
-    {"archive-wheel-action", "preview"},
-    {"archive-drag-action", "preview"},
+    {"archive-disc-double-click-action", "details", "play"},
+    {"archive-disc-action", "play", "preview"},
+    {"archive-enter-action", "play", "details"},
+    {ArchiveKeyboard::PreferenceKey, ArchiveKeyboard::VerticalCollectionsValue,
+     ArchiveKeyboard::VerticalTracksValue},
+    {"archive-track-key-action", "preview", "preview"},
+    {"archive-column-key-action", "preview", "preview"},
+    {"archive-wheel-action", "play", "preview"},
+    {"archive-drag-action", "play", "preview"},
 };
+
+// 桌面端默认播放优先，iOS / iPadOS 默认浏览优先。
+constexpr bool DefaultBrowseFirst = RHINE_MOBILE != 0;
+constexpr const char *DefaultPlaybackPreset = DefaultBrowseFirst ? BrowseFirst : PlaybackFirst;
+
+QString defaultPresetSettingValue(QLatin1String settingId) {
+    return defaultPlaybackPresetValue(settingId, DefaultBrowseFirst);
+}
 
 QString currentPlaybackPreset(const SettingsContext &context) {
     bool matchesPlayback = true;
@@ -52,7 +63,7 @@ QString currentPlaybackPreset(const SettingsContext &context) {
     for (const auto &entry : PlaybackPresetEntries) {
         const auto &setting = *find(QLatin1String(entry.id));
         const auto current = read(setting, context).canonical;
-        matchesPlayback &= current == resolvedDefault(setting, context);
+        matchesPlayback &= current == QLatin1String(entry.playbackValue);
         matchesBrowse &= current == QLatin1String(entry.browseValue);
         if (!matchesPlayback && !matchesBrowse) {
             return QStringLiteral("custom");
@@ -86,7 +97,11 @@ QVector<SettingChoice> archiveTrackChoices() {
 }
 
 bool archiveDiscClickEnabled(const SettingsContext &context) {
-    return !context.host || context.host->preference("archive-disc-double-click-action") != "play";
+    const auto *setting = find(QStringLiteral("archive-disc-double-click-action"));
+    if (!setting) {
+        return true;
+    }
+    return read(*setting, context).canonical != QLatin1String("play");
 }
 
 bool archiveVerticalCollections(const SettingsContext &context) {
@@ -102,14 +117,6 @@ QString archiveTrackKeyTitle(const SettingsContext &context) {
 QString archiveColumnKeyTitle(const SettingsContext &context) {
     return archiveVerticalCollections(context) ? QStringLiteral("上下方向键操作")
                                                : QStringLiteral("左右方向键操作");
-}
-
-QString archivePreviewDefault(const SettingsContext &) {
-    return PlatformFeatures::isIPad() ? QStringLiteral("preview") : QStringLiteral("play");
-}
-
-QString archiveEnterDefault(const SettingsContext &) {
-    return PlatformFeatures::isIPad() ? QStringLiteral("details") : QStringLiteral("play");
 }
 
 QVector<SettingChoice> appendReplaceChoices() {
@@ -154,7 +161,7 @@ bool desktopLyricsVisible(const SettingsContext &) {
 }
 
 bool closeVisible(const SettingsContext &) {
-#if defined(Q_OS_MACOS)
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_LINUX)
     return true;
 #else
     return false;
@@ -576,7 +583,7 @@ const QVector<SettingDescriptor> &descriptors() {
              .defaultValue = On,
              .choices = {{On, "显示"}, {Off, "隐藏"}},
              .visible = desktopHudVisible});
-#if defined(Q_OS_ANDROID)
+#if defined(Q_OS_ANDROID) || (defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID))
         add({.id = "app-mode",
              .section = SectionId::Preferences,
              .kind = SettingKind::Action,
@@ -631,7 +638,11 @@ const QVector<SettingDescriptor> &descriptors() {
              .titleEn = "THEME",
              .titleZh = "主题",
              .defaultValue = "classic",
+#ifdef RHINE_APP_STORE
+             .choices = {{"classic", "默认外观"}, {"glass", "透明"}}});
+#else
              .choices = {{"classic", "莱茵"}, {"glass", "透明"}}});
+#endif
         add({.id = "text-scale",
              .section = SectionId::Preferences,
              .kind = SettingKind::Choice,
@@ -702,6 +713,7 @@ const QVector<SettingDescriptor> &descriptors() {
              .titleZh = "动态效果",
              .defaultValue = "full",
              .choices = motionChoices()});
+#ifndef RHINE_APP_STORE
         add({.id = "startup-animation",
              .section = SectionId::Preferences,
              .kind = SettingKind::Choice,
@@ -723,6 +735,7 @@ const QVector<SettingDescriptor> &descriptors() {
              .titleEn = "INITIALIZATION",
              .titleZh = "手动显示初始化页面",
              .actionLabel = "Reinitialize"});
+#endif
         add({.id = "mv-auto",
              .section = SectionId::Audio,
              .kind = SettingKind::Choice,
@@ -994,7 +1007,7 @@ const QVector<SettingDescriptor> &descriptors() {
              .order = 80,
              .titleEn = "PRESET",
              .titleZh = "预设",
-             .defaultValue = PlaybackFirst,
+             .defaultValue = DefaultPlaybackPreset,
              .choices = {{PlaybackFirst, QStringLiteral("播放优先")}, {BrowseFirst, QStringLiteral("浏览优先")}},
              .visible = desktopHudVisible});
         add({.id = "single-play-mode",
@@ -1020,8 +1033,7 @@ const QVector<SettingDescriptor> &descriptors() {
              .order = 121,
              .titleEn = "DISC CLICK",
              .titleZh = "点唱片的操作",
-             .defaultValue = "play",
-             .defaultTarget = archivePreviewDefault,
+             .defaultValue = defaultPresetSettingValue(QLatin1String("archive-disc-action")),
              .choices = archiveTrackChoices(),
              .visible = desktopHudVisible,
              .enabled = archiveDiscClickEnabled});
@@ -1035,7 +1047,7 @@ const QVector<SettingDescriptor> &descriptors() {
              .order = 122,
              .titleEn = "DISC DOUBLE CLICK",
              .titleZh = "双击唱片的操作",
-             .defaultValue = "details",
+             .defaultValue = defaultPresetSettingValue(QLatin1String("archive-disc-double-click-action")),
              .choices = {{Off, QStringLiteral("关闭")},
                          {"play", QStringLiteral("播放歌曲")},
                          {"details", QStringLiteral("打开歌曲详情")}},
@@ -1050,8 +1062,7 @@ const QVector<SettingDescriptor> &descriptors() {
              .order = 123,
              .titleEn = "ENTER KEY ACTION",
              .titleZh = "Enter 键操作",
-             .defaultValue = "play",
-             .defaultTarget = archiveEnterDefault,
+             .defaultValue = defaultPresetSettingValue(QLatin1String("archive-enter-action")),
              .choices = {{"details", "打开歌曲详情"}, {"play", "播放歌曲"}},
              .visible = desktopHudVisible});
         add({.id = "archive-arrow-keys",
@@ -1064,9 +1075,7 @@ const QVector<SettingDescriptor> &descriptors() {
              .order = 124,
              .titleEn = "ARROW KEY LAYOUT",
              .titleZh = "方向键布局",
-             .defaultValue = ArchiveKeyboard::DefaultVerticalCollections
-                                 ? ArchiveKeyboard::VerticalCollectionsValue
-                                 : ArchiveKeyboard::VerticalTracksValue,
+             .defaultValue = defaultPresetSettingValue(QLatin1String(ArchiveKeyboard::PreferenceKey)),
              .choices = {{ArchiveKeyboard::VerticalCollectionsValue, QStringLiteral("左右选曲 / 上下换专辑")},
                          {ArchiveKeyboard::VerticalTracksValue, QStringLiteral("上下选曲 / 左右换专辑")}},
              .visible = desktopHudVisible});
@@ -1080,7 +1089,7 @@ const QVector<SettingDescriptor> &descriptors() {
              .order = 125,
              .titleEn = "TRACK ARROW KEYS",
              .titleZh = ArchiveKeyboard::DefaultVerticalCollections ? "左右方向键操作" : "上下方向键操作",
-             .defaultValue = "preview",
+             .defaultValue = defaultPresetSettingValue(QLatin1String("archive-track-key-action")),
              .choices = archiveTrackChoices(),
              .visible = desktopHudVisible,
              .title = archiveTrackKeyTitle});
@@ -1094,7 +1103,7 @@ const QVector<SettingDescriptor> &descriptors() {
              .order = 126,
              .titleEn = "ALBUM ARROW KEYS",
              .titleZh = ArchiveKeyboard::DefaultVerticalCollections ? "上下方向键操作" : "左右方向键操作",
-             .defaultValue = "preview",
+             .defaultValue = defaultPresetSettingValue(QLatin1String("archive-column-key-action")),
              .choices = {{"preview", QStringLiteral("预览专辑")}, {"play", QStringLiteral("直接切换播放")}},
              .visible = desktopHudVisible,
              .title = archiveColumnKeyTitle});
@@ -1108,8 +1117,7 @@ const QVector<SettingDescriptor> &descriptors() {
              .order = 127,
              .titleEn = "MOUSE WHEEL",
              .titleZh = "鼠标滚轮操作",
-             .defaultValue = "play",
-             .defaultTarget = archivePreviewDefault,
+             .defaultValue = defaultPresetSettingValue(QLatin1String("archive-wheel-action")),
              .choices = archiveTrackChoices(),
              .visible = desktopHudVisible});
         add({.id = "archive-drag-action",
@@ -1122,8 +1130,7 @@ const QVector<SettingDescriptor> &descriptors() {
              .order = 128,
              .titleEn = "DISC DRAG",
              .titleZh = "拖动唱片的操作",
-             .defaultValue = "play",
-             .defaultTarget = archivePreviewDefault,
+             .defaultValue = defaultPresetSettingValue(QLatin1String("archive-drag-action")),
              .choices = archiveTrackChoices(),
              .visible = desktopHudVisible});
         add({.id = "lyrics-font-scale",
@@ -1178,6 +1185,28 @@ const QVector<SettingDescriptor> &descriptors() {
              .titleZh = "桌面歌词",
              .actionLabel = "样式与同步",
              .visible = desktopLyricsVisible});
+        add({.id = "global-shortcuts-settings",
+             .section = SectionId::Playback,
+             .kind = SettingKind::Action,
+             .binding = {.kind = BindingKind::Action, .action = "shortcuts:open"},
+             .order = 110,
+             .titleEn = "GLOBAL SHORTCUTS",
+             .titleZh = "全局快捷键",
+             .description = "自定义后台播放、音量、桌面歌词与主窗口快捷键",
+             .showDescription = true,
+             .actionLabel = "设置快捷键",
+             .visible = [](const SettingsContext &) { return PlatformFeatures::GlobalShortcuts; }});
+        add({.id = "archive-shortcuts-settings",
+             .section = SectionId::Playback,
+             .kind = SettingKind::Action,
+             .binding = {.kind = BindingKind::Action, .action = "shortcuts:archive"},
+             .order = 111,
+             .titleEn = "ARCHIVE SHORTCUTS",
+             .titleZh = "资料库快捷键",
+             .description = "在资料库中播放选中歌曲、追加到播放队列或设为下一首。",
+             .showDescription = true,
+             .actionLabel = "设置快捷键",
+             .visible = desktopHudVisible});
         add({.id = "debug-mode",
              .section = SectionId::Performance,
              .kind = SettingKind::Choice,
@@ -1390,7 +1419,11 @@ const QVector<SettingDescriptor> &descriptors() {
             const char *id;
             const char *action;
             const char *label;
-        } projects[] = {{"project-home", "music:project-home", "本项目 / Rhine Music Database"},
+        } projects[] = {
+                        {"project-home", "music:project-home", "本项目 / Rhine Music Database"},
+#ifdef RHINE_APP_STORE
+                        {"project-font", "music:project-font", "本应用使用 HarmonyOS Sans 字体"},
+#endif
                         {"project-rhine", "music:project-rhine", "界面原项目 / RhineLabUI"},
                         {"project-lyricsx", "music:project-lyricsx", "歌词参考 / LyricsX"},
                         {"project-lyricskit", "music:project-lyricskit", "格式移植 / LyricsKit"},
@@ -1456,7 +1489,20 @@ QString resolvedDefault(const SettingDescriptor &descriptor, const SettingsConte
     return defaultFor(descriptor, context, {});
 }
 
-QVector<QPair<QString, QString>> playbackPresetValues(const QString &preset, const SettingsContext &context) {
+QString defaultPlaybackPreset(bool mobile) {
+    return QString::fromLatin1(mobile ? BrowseFirst : PlaybackFirst);
+}
+
+QString defaultPlaybackPresetValue(const QString &settingId, bool mobile) {
+    for (const auto &entry : PlaybackPresetEntries) {
+        if (settingId == QLatin1String(entry.id)) {
+            return QString::fromLatin1(mobile ? entry.browseValue : entry.playbackValue);
+        }
+    }
+    return {};
+}
+
+QVector<QPair<QString, QString>> playbackPresetValues(const QString &preset, const SettingsContext &) {
     const bool browse = preset == QLatin1String(BrowseFirst);
     if (!browse && preset != QLatin1String(PlaybackFirst)) {
         return {};
@@ -1465,7 +1511,7 @@ QVector<QPair<QString, QString>> playbackPresetValues(const QString &preset, con
     values.reserve(std::size(PlaybackPresetEntries));
     for (const auto &entry : PlaybackPresetEntries) {
         const auto id = QLatin1String(entry.id);
-        const auto value = browse ? QString::fromLatin1(entry.browseValue) : resolvedDefault(*find(id), context);
+        const auto value = QString::fromLatin1(browse ? entry.browseValue : entry.playbackValue);
         values.append({id, value});
     }
     return values;

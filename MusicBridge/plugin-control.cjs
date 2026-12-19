@@ -31,7 +31,7 @@ function inspectCompatibility(manifest, context, message) {
     return compatibility;
 }
 
-/** 用户确认后运行 create，使用独立的运行时和无账号的宿主上下文。 */
+/** 用户确认后运行 create，使用独立的运行时、临时数据目录和无账号的宿主上下文。 */
 async function initialize(message, context) {
     const directory = message.path;
     const manifest = await validatePluginDirectory(directory, {

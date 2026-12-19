@@ -29,7 +29,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../core/mode/mode_store.dart';
 import '../hud/modals/settings_modal.dart';
+import 'basic_mode_setting.dart';
 import 'basic_provider_access_card.dart';
 import '../hud/protocol/hud_frame.dart' show HudStage;
 import '../hud/widgets/settings_row.dart';
@@ -62,6 +64,7 @@ class BasicSettingsWindow extends StatefulWidget {
     this.providerSupportsLogin = false,
     this.onProviderAction,
     this.searchQuery = '',
+    this.modeStore,
   });
 
   /// 设置检索输入串（空 = 分类排版）。横屏只有命中过滤，没有输入框——输入框在
@@ -75,6 +78,9 @@ class BasicSettingsWindow extends StatefulWidget {
   final String providerUserName;
   final bool providerSupportsLogin;
   final ValueChanged<String>? onProviderAction;
+
+  /// Linux in-process mode preference；Android 走原生 Activity 交接，不传。
+  final ModeStore? modeStore;
 
   /// 舞台几何：横屏用于换算逻辑像素，竖屏只读 width/height。
   final HudStage stage;
@@ -249,14 +255,18 @@ class _BasicSettingsWindowState extends State<BasicSettingsWindow> {
     // 滚动上界用同一份 contentHeight 重算，否则卡片会被裁在可视区外。
     final double pluginsEntryHeight =
         widget.pluginsEntry ? SettingsRowMetrics.linkRowHeight : 0;
-    final SettingsCardLayout layout = pluginsEntryHeight == 0
+    const double modeEntryHeight = 84;
+    final double modeHeight = widget.modeStore == null ? 0 : modeEntryHeight;
+    final SettingsCardLayout layout =
+        pluginsEntryHeight + modeHeight == 0
         ? baseLayout
         : SettingsCardLayout(
             viewport: baseLayout.viewport,
             sections: baseLayout.sections,
-            contentHeight: baseLayout.contentHeight + pluginsEntryHeight,
+            contentHeight:
+                baseLayout.contentHeight + pluginsEntryHeight + modeHeight,
             maximumScroll: SettingsRowMetrics.maximumScroll(
-              baseLayout.contentHeight + pluginsEntryHeight,
+              baseLayout.contentHeight + pluginsEntryHeight + modeHeight,
               baseLayout.viewport.height,
             ),
           );
@@ -528,18 +538,33 @@ class _BasicSettingsWindowState extends State<BasicSettingsWindow> {
     for (final SettingsSectionLayout section in layout.sections) {
       children.addAll(_sectionWidgets(section, viewport, palette));
     }
+    double trailingTop = (layout.sections.isEmpty
+                ? viewport.top
+                : layout.sections.last.body.bottom) -
+            viewport.top +
+        SettingsRowMetrics.sectionGap;
     if (widget.pluginsEntry) {
-      final double top = (layout.sections.isEmpty
-                  ? viewport.top
-                  : layout.sections.last.body.bottom) -
-              viewport.top +
-          SettingsRowMetrics.sectionGap;
       children.add(Positioned(
         left: SettingsRowMetrics.contentInset,
-        top: top,
+        top: trailingTop,
         width: viewport.width - SettingsRowMetrics.contentInset * 2,
         height: SettingsRowMetrics.linkRowHeight,
         child: _pluginsEntry(palette),
+      ));
+      trailingTop +=
+          SettingsRowMetrics.linkRowHeight + SettingsRowMetrics.sectionGap;
+    }
+    if (widget.modeStore != null) {
+      children.add(Positioned(
+        left: 0,
+        top: trailingTop,
+        width: viewport.width,
+        height: 84,
+        child: BasicModeSetting(
+          foreground: _color(palette.ink),
+          background: _color(palette.panel),
+          store: widget.modeStore!,
+        ),
       ));
     }
     return children;

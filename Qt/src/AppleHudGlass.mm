@@ -3,6 +3,7 @@
 #include "Host.h"
 #include "HudGlassSurface.h"
 #include <QGuiApplication>
+#include <QImage>
 #include <QJsonObject>
 #include <QPainter>
 #include <QWindow>
@@ -10,6 +11,7 @@
 #include <algorithm>
 #include <utility>
 #include <vector>
+#import <CoreGraphics/CoreGraphics.h>
 #import <QuartzCore/QuartzCore.h>
 #if defined(Q_OS_MACOS)
 #import <AppKit/AppKit.h>
@@ -358,7 +360,7 @@ QList<QRectF> pageInputRegions(const QJsonObject &state, const QRectF &bounds) {
         add({x + left, state["inputY"].toDouble(302.) + (playlistSearch ? 0. : offset) + top, width - left,
              state["inputHeight"].toDouble(54.) - top});
     }
-    const bool phoneLogin = modal == "login" && state["loginMethod"] == "phone";
+    const bool phoneLogin = state["phoneLogin"].toBool();
     if (phoneLogin || modal == "playlist-form") {
         const double accountTop = 430. + offset;
         const double buttonWidth = 170.;
@@ -877,3 +879,115 @@ void AppleHudGlass::update(const HudGlassSurface &page, const HudGlassSurface &p
     Q_UNUSED(host);
 #endif
 }
+
+#ifdef Q_OS_DARWIN
+QImage renderAppleSymbol(const QString &name, double pointSize, const QString &weight, double pixelScale) {
+    if (name.isEmpty() || pointSize <= 0.) {
+        return {};
+    }
+    const double scale = std::clamp(pixelScale, 1., 6.);
+    NSString *symbolName = name.toNSString();
+#ifdef Q_OS_MACOS
+    if (@available(macOS 11.0, *)) {
+        NSImage *symbol = [NSImage imageWithSystemSymbolName:symbolName accessibilityDescription:nil];
+        if (!symbol) {
+            return {};
+        }
+        NSFontWeight fontWeight = NSFontWeightRegular;
+        if (weight == QLatin1String("medium")) {
+            fontWeight = NSFontWeightMedium;
+        } else if (weight == QLatin1String("semibold") || weight == QLatin1String("demibold")) {
+            fontWeight = NSFontWeightSemibold;
+        } else if (weight == QLatin1String("bold")) {
+            fontWeight = NSFontWeightBold;
+        }
+        auto *config = [NSImageSymbolConfiguration configurationWithPointSize:pointSize weight:fontWeight];
+        NSImage *configured = [symbol imageWithSymbolConfiguration:config];
+        if (!configured) {
+            configured = symbol;
+        }
+        const NSSize logicalSize = configured.size;
+        if (logicalSize.width <= 0. || logicalSize.height <= 0.) {
+            return {};
+        }
+        const int width = std::max(1, qCeil(logicalSize.width * scale));
+        const int height = std::max(1, qCeil(logicalSize.height * scale));
+        QImage result(width, height, QImage::Format_ARGB32_Premultiplied);
+        result.fill(Qt::transparent);
+        CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+        CGContextRef cg =
+            CGBitmapContextCreate(result.bits(), width, height, 8, result.bytesPerLine(), colorSpace,
+                                  kCGBitmapByteOrder32Host | kCGImageAlphaPremultipliedFirst);
+        CGColorSpaceRelease(colorSpace);
+        if (!cg) {
+            return {};
+        }
+        CGContextScaleCTM(cg, double(width) / logicalSize.width, double(height) / logicalSize.height);
+        NSGraphicsContext *previous = [NSGraphicsContext currentContext];
+        NSGraphicsContext *nsCtx = [NSGraphicsContext graphicsContextWithCGContext:cg flipped:NO];
+        if (nsCtx) {
+            [NSGraphicsContext setCurrentContext:nsCtx];
+            [[NSColor blackColor] set];
+            [configured drawInRect:NSMakeRect(0., 0., logicalSize.width, logicalSize.height)
+                          fromRect:NSZeroRect
+                         operation:NSCompositingOperationSourceOver
+                          fraction:1.];
+            [NSGraphicsContext setCurrentContext:previous];
+        }
+        CGContextRelease(cg);
+        result.setDevicePixelRatio(scale);
+        return result;
+    }
+    return {};
+#elif defined(Q_OS_IOS)
+    UIImageSymbolWeight symbolWeight = UIImageSymbolWeightRegular;
+    if (weight == QLatin1String("medium")) {
+        symbolWeight = UIImageSymbolWeightMedium;
+    } else if (weight == QLatin1String("semibold") || weight == QLatin1String("demibold")) {
+        symbolWeight = UIImageSymbolWeightSemibold;
+    } else if (weight == QLatin1String("bold")) {
+        symbolWeight = UIImageSymbolWeightBold;
+    }
+    auto *config = [UIImageSymbolConfiguration configurationWithPointSize:pointSize weight:symbolWeight];
+    UIImage *configured = [UIImage systemImageNamed:symbolName withConfiguration:config];
+    if (!configured) {
+        return {};
+    }
+    const CGSize logicalSize = configured.size;
+    if (logicalSize.width <= 0. || logicalSize.height <= 0.) {
+        return {};
+    }
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = scale;
+    format.opaque = NO;
+    auto *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:logicalSize format:format];
+    UIImage *rendered = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        Q_UNUSED(context);
+        [[UIColor blackColor] set];
+        [configured drawInRect:CGRectMake(0., 0., logicalSize.width, logicalSize.height)];
+    }];
+    CGImageRef cgImage = rendered.CGImage;
+    if (!cgImage) {
+        return {};
+    }
+    const int width = std::max(1, int(CGImageGetWidth(cgImage)));
+    const int height = std::max(1, int(CGImageGetHeight(cgImage)));
+    QImage result(width, height, QImage::Format_ARGB32_Premultiplied);
+    result.fill(Qt::transparent);
+    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+    CGContextRef cg =
+        CGBitmapContextCreate(result.bits(), width, height, 8, result.bytesPerLine(), colorSpace,
+                              kCGBitmapByteOrder32Host | kCGImageAlphaPremultipliedFirst);
+    CGColorSpaceRelease(colorSpace);
+    if (!cg) {
+        return {};
+    }
+    CGContextDrawImage(cg, CGRectMake(0., 0., width, height), cgImage);
+    CGContextRelease(cg);
+    result.setDevicePixelRatio(scale);
+    return result;
+#else
+    return {};
+#endif
+}
+#endif

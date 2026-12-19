@@ -28,11 +28,16 @@ class PluginCatalog {
     QString pluginProblem(const QString &id) const;
     QString markPluginRuntimeFailure(const QString &id, const QString &reason);
     QJsonArray installedPluginManifests() const;
+    bool isOfficial(const QJsonObject &manifest) const {
+        const auto id = manifest["id"].toString();
+        return !id.isEmpty() && m_officialPlugins.contains(id);
+    }
     QStringList disabledPlugins() const;
     bool writeDisabledPlugins(const QStringList &disabled);
 
   private:
     PlaybackConnection *remote;
+    QSet<QString> m_officialPlugins;
     QJsonObject m_pluginCatalog;
     QJsonObject m_pluginRuntimeProblems;
 };

@@ -47,6 +47,13 @@ bool checkInstallTransaction() {
                     root.exists(".backup-fixture/old") && !root.exists("fixture/old") &&
                     !root.exists(".install-transaction.json") && !root.exists(".install.lock"),
                 "Successful update must preserve backup and release transaction state");
+    ok &= check(root.mkpath(candidate) &&
+                    PluginInstaller::commit(
+                        root.path(), "fixture", candidate, [] { return QString(); }, true)
+                        .isEmpty() &&
+                    root.exists(".official-fixture") && root.mkpath(candidate) && install({}).isEmpty() &&
+                    !root.exists(".official-fixture"),
+                "Local reinstall cannot inherit an official receipt");
     return ok;
 }
 }
@@ -87,10 +94,28 @@ int main() {
     file["size"] = PluginPackage::MaxPackageBytes + 1;
     ok &= check(official.packages({file}, tag).isEmpty(), "Oversize package rejected");
 
+    auto registered = item;
+    registered["publisher"] = "Rhine Lab";
+    const auto parseOfficial = [&](const PluginMarketSource &source) {
+        const auto data = QJsonDocument(QJsonObject{{"plugins", QJsonArray{registered}}}).toJson();
+        return source.parseIndex(data, {}, tag).at(0).toObject()["official"].toBool();
+    };
+    ok &= check(parseOfficial(official), "Official index publisher");
+    registered["publisher"] = "local-p1";
+    registered["official"] = true;
+    ok &= check(!parseOfficial(official), "Index cannot supply a trusted flag");
+    registered["publisher"] = "Rhine Lab";
+    auto customPackage = package;
+    customPackage["url"] = customUrl;
+    registered["package"] = customPackage;
+    ok &= check(!parseOfficial(custom), "Custom markets cannot certify publishers");
     QJsonObject index{{"name", "index.json"}};
     const auto bytes = QJsonDocument(QJsonObject{{"plugins", entries}}).toJson();
     const auto digest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
-    ok &= check(!official.indexAsset({index}, tag).urls.isEmpty(), "Legacy release without index digest");
+    ok &= check(PluginMarketSource::releaseUrls(official.index).size() == 7 &&
+                    PluginMarketSource::releaseUrls(official.historyUrl()).size() == 7 &&
+                    official.indexAsset({index}, tag).urls.size() == 7,
+                "Latest, history and legacy index must retain all seven market sources");
     index["digest"] = "sha256:broken";
     ok &= check(official.indexAsset({index}, tag).urls.isEmpty(),
                 "Malformed digest must not disable verification");

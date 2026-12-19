@@ -282,7 +282,7 @@ void MusicLibrary::mergeSearchResults() {
             merged.append(results.take(key));
         }
     }
-    lists[0] = std::move(merged);
+    lists[0] = visiblePlaylistItems(merged);
     totals[0] = lists[0].size();
     hasMore[0] = searchHasMore({});
     m_searchStatus.clear();
@@ -330,7 +330,7 @@ void MusicLibrary::syncSearchPlaylistScope() {
 }
 
 void MusicLibrary::cacheSearchPlaylist(const QJsonObject &item, const QJsonArray &ids, const QJsonArray &songs) {
-    if (item["kind"] != "playlist" || item["virtual"].toBool() ||
+    if (item["kind"] != "playlist" || item["virtual"].toBool() || isHiddenPlaylist(item) ||
         item["provider"].toString(provider) != provider || item["id"].toString().isEmpty()) {
         return;
     }
@@ -381,7 +381,10 @@ QList<QJsonObject> MusicLibrary::cachedSearchPlaylists(const QJsonObject &song) 
         return matches;
     }
     for (const auto &key : m_cachedSongPlaylists.values(song["id"].toString())) {
-        matches.append(m_cachedSearchPlaylists.constFind(key)->item);
+        const auto item = m_cachedSearchPlaylists.constFind(key)->item;
+        if (!isHiddenPlaylist(item)) {
+            matches.append(item);
+        }
     }
     std::sort(matches.begin(), matches.end(), [](const QJsonObject &a, const QJsonObject &b) {
         const auto byTitle = QString::compare(a["title"].toString(), b["title"].toString(), Qt::CaseInsensitive);

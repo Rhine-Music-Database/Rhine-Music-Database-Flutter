@@ -13,11 +13,11 @@ void MusicLibrary::refreshLocal() {
         columns = descriptorColumns;
     }
     lists[1] = local->songs();
-    lists[2] = local->collections("folder");
-    lists[3] = local->collections("album");
+    lists[2] = visiblePlaylistItems(local->collections("folder"));
+    lists[3] = visiblePlaylistItems(local->collections("album"));
     lists[4] = local->collections("artist");
     if (!m_searchAll) {
-        lists[0] = local->search(keyword, searchKind);
+        lists[0] = visiblePlaylistItems(local->search(keyword, searchKind));
     }
     for (int lane = m_searchAll ? 1 : 0; lane < 5; ++lane) {
         totals[lane] = lists[lane].size();

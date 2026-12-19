@@ -7,7 +7,9 @@ library;
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../platform/media_session.dart';
 
@@ -35,6 +37,20 @@ Future<Directory?> resolvePluginRoot({
   }
   if (!probe) {
     return null;
+  }
+  if (!kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.macOS)) {
+    try {
+      final Directory support = await getApplicationSupportDirectory();
+      final Directory desktop = Directory('${support.path}/plugins');
+      if (await _ensureWritable(desktop)) {
+        return desktop;
+      }
+    } on Object {
+      // Fall through to the legacy mobile candidates below.
+    }
   }
   for (final String candidate in _candidatePaths()) {
     final Directory dir = Directory(candidate);

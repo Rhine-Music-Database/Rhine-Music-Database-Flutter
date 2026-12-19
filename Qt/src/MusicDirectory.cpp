@@ -135,7 +135,7 @@ bool MusicLibrary::playSourceIndex(int lane, int index, bool byUser) {
 
 /** 先建立可返回的目录状态，再加载内容；目录关闭或被替换后丢弃旧响应。 */
 void MusicLibrary::enterDirectory(QJsonObject value, bool playWhenLoaded) {
-    if (value.isEmpty()) {
+    if (value.isEmpty() || isHiddenPlaylist(value)) {
         return;
     }
     if (value["kind"] == "song") {
@@ -666,6 +666,9 @@ void MusicLibrary::leaveDirectory(bool restore) {
         selectedLane = folder->parentLane;
         selectedPhysical = folder->parentPhysical;
         current = details.value(folder->item["key"].toString(), folder->parentItem);
+        if (isHiddenPlaylist(current)) {
+            current = {};
+        }
         emit selectionRequested(folder->parentPhysical, {{"axis", "lane"}, {"direction", -1}});
         emit modeRequested("archive");
         if (directory) {

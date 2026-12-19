@@ -1,5 +1,6 @@
 #include "NativeHud.h"
 #include "MusicData.h"
+#include "MusicGrouping.h"
 #include "ProviderRegistry.h"
 #include <QPointer>
 #include <QUrl>
@@ -147,6 +148,47 @@ void NativeHud::musicAction(const QStringList &parts, const QString &value) {
     if (music.isLocal() && (name == "source" || name == "official")) {
         return;
     }
+    if (name == "hide-playlist") {
+        const int lane = parts.value(2).toInt();
+        if (modal != "saved" || lane != musicCollection || (lane != 2 && lane != 3)) {
+            return;
+        }
+        const auto id = QUrl::fromPercentEncoding(parts.value(3).toUtf8());
+        const int index = MusicData::indexOfId(music.lists[lane], id);
+        if (index < 0) {
+            return;
+        }
+        const auto item = music.lists[lane].at(index).toObject();
+        if (!music.hidePlaylist(item)) {
+            return;
+        }
+        if (music.directory && music.directory->item["id"] == item["id"] && music.directory->item["kind"] == "playlist") {
+            music.leaveDirectory();
+        }
+        music.refreshArchive();
+        music.status = QStringLiteral("已隐藏歌单：") + item["title"].toString();
+        music.changed();
+        m_host->invalidate();
+        return;
+    }
+    if (name == "restore-hidden-playlist") {
+        const auto id = QUrl::fromPercentEncoding(parts.value(2).toUtf8());
+        const auto records = music.hiddenPlaylists();
+        QString title = id;
+        for (const auto &entry : records) {
+            if (entry.toObject()["id"].toString() == id) {
+                title = entry.toObject()["title"].toString(id);
+                break;
+            }
+        }
+        if (music.restoreHiddenPlaylist(id)) {
+            music.refreshArchive();
+            music.status = QStringLiteral("已恢复歌单：") + title;
+            music.changed();
+            m_host->invalidate();
+        }
+        return;
+    }
     if (name == "playlist-search" || name == "playlist-search-close" || name == "playlist-search-clear") {
         if (music.current["kind"] != "playlist" || frame["mode"] != "detail") {
             return;
@@ -273,8 +315,8 @@ void NativeHud::musicAction(const QStringList &parts, const QString &value) {
         if (name == "search-play") {
             return;
         }
-        if (modal == "search" && lane == 0 && lyricsMode) {
-            // Stop following the playing song before notifications can replace the search selection.
+        if (lyricsMode) {
+            // Stop following the playing song before notifications can replace the selected item.
             lyricsMode = false;
             music.followPlaybackForLyrics = false;
             suspendLyricsControls();
@@ -358,8 +400,10 @@ void NativeHud::musicAction(const QStringList &parts, const QString &value) {
         ++m_searchGeneration;
         listOffset = 0;
         resetResultViews();
+        music.setGroupView({}, {}, modal == "saved" ? musicCollection : 0);
         activeGroup.clear();
         const auto kind = QStringList{"song", "album", "playlist", "artist"}.value(last, "song");
+        groupBy = kind == "song" ? MusicGrouping::normalize(groupBy, music.isLocal()) : QStringLiteral("none");
         const auto text = query.isEmpty() ? music.keyword : query;
         if (text.isEmpty()) {
             music.searchKind = kind;
@@ -369,7 +413,7 @@ void NativeHud::musicAction(const QStringList &parts, const QString &value) {
     } else if (name == "group") {
         music.setGroupView({}, {}, modal == "saved" ? musicCollection : 0);
         ++m_searchGeneration;
-        groupBy = QStringList{"none", "artist", "album"}.value(last, "none");
+        groupBy = MusicGrouping::keyAt(last, music.isLocal());
         activeGroup.clear();
         listOffset = 0;
         resetResultViews();
@@ -423,9 +467,15 @@ void NativeHud::musicAction(const QStringList &parts, const QString &value) {
         if (last < 0 || last >= 5 || !music.laneVisible(last)) {
             return;
         }
+        music.setGroupView({}, {}, modal == "saved" ? musicCollection : 0);
         activeGroup.clear();
         ++m_searchGeneration;
         musicCollection = last;
+        const bool targetSongs =
+            std::any_of(music.lists[last].cbegin(), music.lists[last].cend(), [](const QJsonValue &value) {
+                return value.toObject()["kind"].toString() == "song";
+            });
+        groupBy = targetSongs ? MusicGrouping::normalize(groupBy, music.isLocal()) : QStringLiteral("none");
         listOffset = 0;
         resetResultViews();
         if (music.lists[last].isEmpty() && music.hasMore[last]) {
@@ -525,6 +575,9 @@ void NativeHud::musicAction(const QStringList &parts, const QString &value) {
         }
     } else if (name.startsWith("project-")) {
         static const QHash<QString, QString> links{
+#ifdef RHINE_APP_STORE
+            {"project-font", "https://developer.huawei.com/consumer/cn/design/resource-V1"},
+#endif
             {"project-home", "https://github.com/Rhine-Music-Database/Rhine-Music-Database"},
             {"project-rhine", "https://github.com/LBEILC/RhineLabUI"},
             {"project-lyricsx", "https://github.com/MxIris-LyricsX-Project/LyricsX"},

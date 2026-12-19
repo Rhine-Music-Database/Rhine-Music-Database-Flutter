@@ -15,8 +15,13 @@
 #include "AppIdentity.h"
 #include "DesktopLyricsAppearance.h"
 #include "Host.h"
+#include "PoolTaskGuard.h"
+#ifdef Q_OS_MACOS
+#include "MacMenuBarSettings.h"
+#endif
 #include "MusicLibrary.h"
 #include "ProviderRegistry.h"
+#include "PluginSettings.h"
 #include "MusicPlayer.h"
 #include "PlatformFeatures.h"
 #include "SettingsCard.h"
@@ -27,6 +32,7 @@
 #include <QMediaDevices>
 #include <QAudioDevice>
 #include <QPointer>
+#include <QUrl>
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -62,12 +68,12 @@ struct SettingsCategory {
 };
 
 const SettingsCategory SettingsCategories[]{
-    {"playback", QStringLiteral("播放与音频"), "volume"},
-    {"lyrics", QStringLiteral("歌词"), "lyrics-lines"},
-    {"interface", QStringLiteral("外观与操作"), "settings"},
-    {"sources", QStringLiteral("音乐来源"), "queue-note"},
-    {"graphics", QStringLiteral("渲染与诊断"), "compass"},
-    {"storage", RHINE_UPDATER ? QStringLiteral("存储与更新") : QStringLiteral("存储"), "database"},
+    {"playback", QStringLiteral("播放与音频"), "waveform"},
+    {"lyrics", QStringLiteral("歌词"), "waveform"},
+    {"interface", QStringLiteral("外观与操作"), "switch-2"},
+    {"sources", QStringLiteral("音乐来源"), "music-note-list"},
+    {"graphics", QStringLiteral("渲染与诊断"), "diagnostics-clipboard"},
+    {"storage", RHINE_UPDATER ? QStringLiteral("存储与更新") : QStringLiteral("存储"), "external-drive"},
 };
 
 const SettingsCategory *findCategory(const QString &id) {
@@ -181,6 +187,35 @@ QVector<int> numericValues(const SettingsSchema::SettingDescriptor &descriptor) 
     return values;
 }
 
+double providerCardExtraHeight(const QJsonArray &settings, int hiddenCount) {
+    double height = 4.;
+    if (!settings.isEmpty()) {
+        height += 30.;
+        for (const auto &value : settings) {
+            height += value.toObject().value("type").toString() == "select" ? 78. : 50.;
+            if (!value.toObject().value("description").toString().isEmpty()) {
+                height += 22.;
+            }
+        }
+    }
+    height += 30. + (hiddenCount > 0 ? hiddenCount * 44. : 32.);
+    return height;
+}
+
+QString pluginOptionLabel(const QJsonObject &definition, const QString &value) {
+    for (const auto &entry : definition.value("options").toArray()) {
+        const auto option = entry.toObject();
+        if (option.value("value").toString() == value) {
+            return option.value("label").toString(value);
+        }
+    }
+    return value;
+}
+
+QString pluginSettingAction(const QString &provider, const QString &id, const QString &value) {
+    return QStringLiteral("plugin-setting:") + provider + ':' + id + ':' + value;
+}
+
 SettingsCard::Model buildSettingsModel(const SettingsSchema::SettingsContext &context, const QRectF &viewport,
                                        double scroll, const QString &expandedId, double textScale) {
     SettingsCard::Model model;
@@ -195,7 +230,12 @@ SettingsCard::Model buildSettingsModel(const SettingsSchema::SettingsContext &co
         sectionModel.meta = &section;
         if (section.customRenderer == "provider-card") {
             const auto scale = std::max(1., model.textScale);
-            const int count = int(availableProviderIds().size()) + 1;
+            const int count = int(availableProviderIds().size()) + int(PlatformFeatures::ExternalPlugins);
+            if (!count) {
+                sectionModel.customHeight = 100.;
+                model.sections.append(sectionModel);
+                continue;
+            }
             const int columns = providerColumns(count, (viewport.width() - 28.) / scale);
             const int rows = (count + columns - 1) / columns;
             sectionModel.customHeight = rows * (ProviderCardHeight + ProviderCardGap) - ProviderCardGap + 154.;
@@ -253,9 +293,18 @@ void NativeHud::refreshSettingsLayout() {
     const auto bounds = modalBounds(width);
     const QRectF viewport(bounds.x() + 40, bounds.y() + SettingsViewportTop, bounds.width() - 80,
                           SettingsViewportBottom - SettingsViewportTop);
-    const auto model = desktopSettingsOpen() ? categorizedSettingsModel()
-                                             : buildSettingsModel(settingsContext(), viewport, settingsScroll,
-                                                                  expandedPreference, textScale());
+    auto model = desktopSettingsOpen() ? categorizedSettingsModel()
+                                       : buildSettingsModel(settingsContext(), viewport, settingsScroll,
+                                                            expandedPreference, textScale());
+    if (!desktopSettingsOpen()) {
+        const auto providerSettings = ProviderRegistry::instance().pluginSettings(m_music->provider);
+        const auto hiddenCount = int(m_music->hiddenPlaylists().size());
+        for (auto &section : model.sections) {
+            if (section.meta->customRenderer == "provider-card") {
+                section.customHeight += providerCardExtraHeight(providerSettings, hiddenCount);
+            }
+        }
+    }
     const auto layout = SettingsCard::layout(model);
     settingsContentBottom = SettingsViewportTop + layout.contentHeight;
     settingsScroll = HudScroll::clampOffset(settingsScroll, layout.contentHeight, model.viewport.height());
@@ -266,6 +315,13 @@ void NativeHud::settingsPanel(double x, double y, double width) {
                           SettingsViewportBottom - SettingsViewportTop);
     auto model =
         buildSettingsModel(settingsContext(), viewport, settingsScroll, expandedPreference, textScale());
+    const auto providerSettings = ProviderRegistry::instance().pluginSettings(m_music->provider);
+    const auto hiddenCount = int(m_music->hiddenPlaylists().size());
+    for (auto &section : model.sections) {
+        if (section.meta->customRenderer == "provider-card") {
+            section.customHeight += providerCardExtraHeight(providerSettings, hiddenCount);
+        }
+    }
     model.optionOffset = settingsOptionOffset;
     const auto layout = SettingsCard::layout(model);
     settingsContentBottom = SettingsViewportTop + layout.contentHeight;
@@ -444,6 +500,13 @@ SettingsCard::Model NativeHud::categorizedSettingsModel() {
     const bool desktop = desktopSettingsOpen();
     const auto viewport = desktop ? desktopSettingsViewport() : m_responsive.settingsViewport();
     auto model = buildSettingsModel(settingsContext(), viewport, settingsScroll, expandedPreference, textScale());
+    const auto providerSettings = ProviderRegistry::instance().pluginSettings(m_music->provider);
+    const auto hiddenCount = int(m_music->hiddenPlaylists().size());
+    for (auto &section : model.sections) {
+        if (section.meta->customRenderer == "provider-card") {
+            section.customHeight += providerCardExtraHeight(providerSettings, hiddenCount);
+        }
+    }
     if (modal == "tuning") {
         model.confirmTuningReset = m_confirmTuningReset;
         const auto profile = QJsonDocument::fromJson(m_host->preference("dsp-profile").toUtf8()).object();
@@ -833,6 +896,10 @@ bool NativeHud::categorizedSettingsKey(const QString &value, bool command) {
         action("settings:index");
         return true;
     }
+    if (modal == "tuning" && value == "Escape" && compactSettingsOpen()) {
+        action("settings");
+        return true;
+    }
     return false;
 }
 
@@ -1169,7 +1236,7 @@ double NativeHud::paintProviderCards(double x, double y, double width) {
     const double height = ProviderCardHeight * scale;
     const auto ids = availableProviderIds();
     const auto &registry = ProviderRegistry::instance();
-    const int cardCount = int(ids.size()) + 1;
+    const int cardCount = int(ids.size()) + int(PlatformFeatures::ExternalPlugins);
     const int columns = providerColumns(cardCount, width / scale);
     const auto top = [=](int index) { return y + (index / columns) * (height + gap); };
     const auto cardWidth = (width - gap * (columns - 1)) / columns;
@@ -1214,6 +1281,9 @@ double NativeHud::paintProviderCards(double x, double y, double width) {
             limited(lines.at(row), left + 16, cardTop + (75 + row * 21) * scale, 14, cardWidth - 32);
         }
         limited(note, left + 16, cardTop + 150 * scale, 12, cardWidth - 32);
+    }
+    if (!PlatformFeatures::ExternalPlugins) {
+        return top(cardCount - 1) + height;
     }
     const int pluginIndex = cardCount - 1;
     const auto cardTop = top(pluginIndex);
@@ -1308,6 +1378,15 @@ void NativeHud::paintSettingsCustomSection(const QString &renderer, const QRectF
     }
 
     if (renderer == "provider-card") {
+        if (!PlatformFeatures::ExternalPlugins && availableProviderIds().isEmpty()) {
+            const auto notice = QStringLiteral("当前版本暂无可用音源");
+            if (m_contentSink) {
+                m_contentSink->items.append({.title = notice});
+            } else {
+                text(notice, body.left(), body.top() + vertical(12), SettingTitleSize, "demibold");
+            }
+            return;
+        }
         const auto cardsBottom = paintProviderCards(body.left(), body.top() + vertical(4.), body.width());
         rule(body.left(), cardsBottom + vertical(20.), body.width(), .2);
         const auto warning = QStringLiteral("切换平台会停止当前播放，各平台账号与个人音乐独立保存。");
@@ -1359,9 +1438,131 @@ void NativeHud::paintSettingsCustomSection(const QString &renderer, const QRectF
             if (note != QStringLiteral("各平台账号独立保存")) {
                 m_contentSink->text(note);
             }
-        } else if (body.right() - account.right() > 20.) {
+            const auto settings = registry.pluginSettings(m_music->provider);
+            const auto hidden = m_music->hiddenPlaylists();
+            if (!settings.isEmpty()) {
+                m_contentSink->text(QStringLiteral("插件设置"));
+                for (const auto &entry : settings) {
+                    const auto definition = entry.toObject();
+                    const auto id = definition.value("id").toString();
+                    const auto type = definition.value("type").toString();
+                    const auto label = definition.value("label").toString(id);
+                    const auto saved = m_host->preference(
+                        PluginSettings::preferenceKey(m_music->provider, id));
+                    const auto current = PluginSettings::effectiveValue(definition, saved);
+                    if (type == "boolean") {
+                        const bool on = current == QLatin1String("true");
+                        m_contentSink->action(
+                            label + (on ? QStringLiteral("：开启") : QStringLiteral("：关闭")),
+                            pluginSettingAction(m_music->provider, id,
+                                                on ? QStringLiteral("false") : QStringLiteral("true")));
+                    } else {
+                        m_contentSink->text(label + QStringLiteral("：") +
+                                            pluginOptionLabel(definition, current));
+                        for (const auto &option : definition.value("options").toArray()) {
+                            const auto value = option.toObject().value("value").toString();
+                            const auto optionLabel = option.toObject().value("label").toString(value);
+                            m_contentSink->action(
+                                (value == current ? QStringLiteral("✓ ") : QString()) + optionLabel,
+                                pluginSettingAction(m_music->provider, id, value));
+                        }
+                    }
+                    if (!definition.value("description").toString().isEmpty()) {
+                        m_contentSink->text(definition.value("description").toString());
+                    }
+                }
+            }
+            m_contentSink->text(QStringLiteral("管理已隐藏歌单"));
+            if (hidden.isEmpty()) {
+                m_contentSink->text(QStringLiteral("暂无已隐藏歌单"));
+            } else {
+                for (const auto &entry : hidden) {
+                    const auto record = entry.toObject();
+                    const auto id = record.value("id").toString();
+                    const auto title = record.value("title").toString(id);
+                    m_contentSink->action(
+                        QStringLiteral("恢复：") + title,
+                        QStringLiteral("music:restore-hidden-playlist:") +
+                            QString::fromLatin1(QUrl::toPercentEncoding(id)));
+                }
+            }
+            return;
+        }
+        if (body.right() - account.right() > 20.) {
             text(fit(note, 15, body.right() - account.right() - 20., "regular"), account.right() + 16.,
                  account.top() + vertical(14.), 15, "regular", 0, muted);
+        }
+        const auto provider = m_music->provider;
+        const auto settings = registry.pluginSettings(provider);
+        const auto hidden = m_music->hiddenPlaylists();
+        double settingsY = cardsBottom + vertical(154.);
+        if (!settings.isEmpty()) {
+            text(QStringLiteral("插件设置"), body.left(), settingsY, 15, "demibold");
+            settingsY += vertical(30.);
+            for (const auto &entry : settings) {
+                const auto definition = entry.toObject();
+                const auto id = definition.value("id").toString();
+                const auto type = definition.value("type").toString();
+                const auto label = definition.value("label").toString(id);
+                const auto saved = m_host->preference(PluginSettings::preferenceKey(provider, id));
+                const auto current = PluginSettings::effectiveValue(definition, saved);
+                const auto rowTop = settingsY;
+                if (type == "boolean") {
+                    text(fit(label, 14, body.width() - 190., "demibold"), body.left(), rowTop, 14,
+                         "demibold");
+                    const bool on = current == QLatin1String("true");
+                    actionBlock(QRectF(body.right() - 180., rowTop - vertical(8.), 180., vertical(36.)),
+                                on ? QStringLiteral("开启 / 点击关闭") : QStringLiteral("关闭 / 点击开启"),
+                                pluginSettingAction(provider, id,
+                                                    on ? QStringLiteral("false") : QStringLiteral("true")),
+                                label);
+                    settingsY = rowTop + vertical(50.);
+                } else {
+                    text(fit(label + QStringLiteral("：") + pluginOptionLabel(definition, current), 14,
+                             body.width(), "demibold"),
+                         body.left(), rowTop, 14, "demibold");
+                    const auto options = definition.value("options").toArray();
+                    const int count = std::max(1, int(options.size()));
+                    const double gap = 8.;
+                    const double optionWidth = std::max(56., (body.width() - gap * (count - 1)) / count);
+                    double optionX = body.left();
+                    for (const auto &option : options) {
+                        const auto value = option.toObject().value("value").toString();
+                        const auto optionLabel = option.toObject().value("label").toString(value);
+                        actionBlock(QRectF(optionX, rowTop + vertical(22.), optionWidth, vertical(36.)),
+                                    (value == current ? QStringLiteral("✓ ") : QString()) + optionLabel,
+                                    pluginSettingAction(provider, id, value),
+                                    label + QStringLiteral("：") + optionLabel);
+                        optionX += optionWidth + gap;
+                    }
+                    settingsY = rowTop + vertical(78.);
+                }
+                const auto description = definition.value("description").toString();
+                if (!description.isEmpty()) {
+                    text(fit(description, 13, body.width(), "regular"), body.left(), settingsY, 13, "regular",
+                         0, muted);
+                    settingsY += vertical(22.);
+                }
+            }
+        }
+        text(QStringLiteral("管理已隐藏歌单"), body.left(), settingsY, 15, "demibold");
+        settingsY += vertical(30.);
+        if (hidden.isEmpty()) {
+            text(QStringLiteral("暂无已隐藏歌单"), body.left(), settingsY, 14, "regular", 0, muted);
+        } else {
+            for (const auto &entry : hidden) {
+                const auto record = entry.toObject();
+                const auto id = record.value("id").toString();
+                const auto title = record.value("title").toString(id);
+                text(fit(title, 14, body.width() - 120., "regular"), body.left(), settingsY, 14, "regular",
+                     0, baseInk);
+                actionBlock(QRectF(body.right() - 100., settingsY - vertical(8.), 100., vertical(36.)),
+                            QStringLiteral("恢复"),
+                            QStringLiteral("music:restore-hidden-playlist:") +
+                                QString::fromLatin1(QUrl::toPercentEncoding(id)),
+                            QStringLiteral("恢复 ") + title);
+                settingsY += vertical(44.);
+            }
         }
         return;
     }
@@ -1490,9 +1691,14 @@ void NativeHud::paintSettingsCustomSection(const QString &renderer, const QRectF
             }
             fill(body.left(), body.top() + vertical(top + 92), body.width(), 1, line);
         };
+#ifdef RHINE_PRIVACY_URL
+        storageRow(8, "PRIVACY", QStringLiteral("隐私政策"), QStringLiteral("查看隐私政策 ↗"),
+                   "privacy:open", QStringLiteral("隐私政策"), {});
+#else
         storageRow(8, "LOCAL AUDIO CACHE", QStringLiteral("本地缓存"), QStringLiteral("管理本地缓存 ↗"),
                    "audio-cache:open", QStringLiteral("本地缓存"),
                    audioCacheUsage.isEmpty() ? QStringLiteral("远程音频边下边播自动缓存到本地") : audioCacheUsage);
+#endif
         storageRow(110, "STORAGE", QStringLiteral("结构化与图片缓存"), QStringLiteral("清除缓存"), "cache:clear",
                    QStringLiteral("清除缓存"), cacheMessage.isEmpty() ? storageUsage : cacheMessage);
         storageRow(212, {}, QStringLiteral("搜索与播放历史"), QStringLiteral("清除历史"), "history:clear",
@@ -1868,48 +2074,50 @@ void NativeHud::loadImpulse(const QUrl &url) {
         m_host->invalidate();
     });
     watcher->setFuture(QtConcurrent::run([url]() -> QString {
-        const std::atomic_bool cancelled{false};
-        int rate = 0, channels = 0;
-        std::vector<float> samples, block;
-        float peak = 0;
-        const bool decoded = TransitionPcm::decode(url, cancelled, [&](const QAudioBuffer &buffer, qint64) {
-            using Action = TransitionPcm::Action;
-            const auto format = buffer.format();
-            if (!channels) {
-                rate = format.sampleRate();
-                channels = format.channelCount();
-            }
-            if (channels < 1 || channels > 2 || rate < 8000 || rate > 192000 ||
-                channels != format.channelCount() || rate != format.sampleRate() ||
-                !TransitionPcm::floats(buffer, block)) {
-                return Action::Fail;
-            }
-            const size_t limit = 16384 * channels;
-            for (float value : block) {
-                if (!std::isfinite(value)) {
+        return Rhine::runPoolTaskValue("dsp-ir-decode", [&]() -> QString {
+            const std::atomic_bool cancelled{false};
+            int rate = 0, channels = 0;
+            std::vector<float> samples, block;
+            float peak = 0;
+            const bool decoded = TransitionPcm::decode(url, cancelled, [&](const QAudioBuffer &buffer, qint64) {
+                using Action = TransitionPcm::Action;
+                const auto format = buffer.format();
+                if (!channels) {
+                    rate = format.sampleRate();
+                    channels = format.channelCount();
+                }
+                if (channels < 1 || channels > 2 || rate < 8000 || rate > 192000 ||
+                    channels != format.channelCount() || rate != format.sampleRate() ||
+                    !TransitionPcm::floats(buffer, block)) {
                     return Action::Fail;
                 }
-                peak = std::max(peak, std::abs(value));
-                samples.push_back(value);
-                if (samples.size() == limit) {
-                    return Action::Complete;
+                const size_t limit = 16384 * channels;
+                for (float value : block) {
+                    if (!std::isfinite(value)) {
+                        return Action::Fail;
+                    }
+                    peak = std::max(peak, std::abs(value));
+                    samples.push_back(value);
+                    if (samples.size() == limit) {
+                        return Action::Complete;
+                    }
                 }
+                return Action::Continue;
+            });
+            if (!decoded || peak == 0) {
+                return {};
             }
-            return Action::Continue;
-        });
-        if (!decoded || peak == 0) {
-            return {};
-        }
-        for (auto &sample : samples) {
-            sample /= peak;
-        }
-        const auto data = QByteArray::fromRawData(reinterpret_cast<const char *>(samples.data()),
-                                                  samples.size() * sizeof(float));
-        QJsonObject entry{{"name", url.fileName().left(150)},
-                          {"rate", rate},
-                          {"channels", channels},
-                          {"samples", QString::fromLatin1(data.toBase64())}};
-        return QString::fromUtf8(QJsonDocument(entry).toJson(QJsonDocument::Compact));
+            for (auto &sample : samples) {
+                sample /= peak;
+            }
+            const auto data = QByteArray::fromRawData(reinterpret_cast<const char *>(samples.data()),
+                                                      samples.size() * sizeof(float));
+            QJsonObject entry{{"name", url.fileName().left(150)},
+                              {"rate", rate},
+                              {"channels", channels},
+                              {"samples", QString::fromLatin1(data.toBase64())}};
+            return QString::fromUtf8(QJsonDocument(entry).toJson(QJsonDocument::Compact));
+        }, QString());
     }));
 #else
     Q_UNUSED(url)

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rhine_music_database/core/mode/mode_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -37,5 +38,27 @@ void main() {
 
   test('missing native channel does not imply a missing preference', () async {
     await expectLater(store.read(), throwsA(isA<MissingPluginException>()));
+  });
+
+  group('SharedPreferencesModeStore', () {
+    test('persists full and lite selections', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      const SharedPreferencesModeStore desktop = SharedPreferencesModeStore();
+
+      expect(await desktop.read(), ModeSelection.missing);
+      await desktop.write(RhineMode.full);
+      expect(await desktop.read(), ModeSelection.full);
+      await desktop.write(RhineMode.lite);
+      expect(await desktop.read(), ModeSelection.lite);
+    });
+
+    test('distinguishes an invalid stored value from a missing one', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        SharedPreferencesModeStore.modePreferenceKey: 'unknown',
+      });
+      const SharedPreferencesModeStore desktop = SharedPreferencesModeStore();
+
+      expect(await desktop.read(), ModeSelection.invalid);
+    });
   });
 }

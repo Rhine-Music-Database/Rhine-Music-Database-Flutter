@@ -1,3 +1,4 @@
+#include "AppBrand.h"
 #include "PlaybackQueueCard.h"
 #include "MusicData.h"
 #include <algorithm>
@@ -33,7 +34,7 @@ void paint(const Model &model, const Canvas &canvas) {
         canvas.hit(rect.x(), rect.y(), rect.width(), rect.height(), id, title);
     };
 
-    label("RHINE LAB / MUSIC DATABASE / AUDIO TERMINAL", x, y + 37, 11, width - 220, true);
+    label(RHINE_HUD_BRAND " / MUSIC DATABASE / AUDIO TERMINAL", x, y + 37, 11, width - 220, true);
     action({x + width - 167, y + 18, 167, 54}, "← 返回", "close-modal");
     label("Now Playing", x, y + 91, 38, width * 0.5, false, "demibold");
     label("播放队列 / SESSION TRACKS", x, y + 147, 13, width * 0.5, true);

@@ -44,7 +44,7 @@ QByteArray chunk(const char *name, QByteArray payload) {
     return bytes;
 }
 /** 生成真实 PCM 与 RIFF INFO 标签，直接验证本地索引和标签解析，不依赖在线音乐或用户文件。 */
-QByteArray wave(QString title) {
+QByteArray wave(QString title, const QByteArray &genre = {}, const QByteArray &track = {}) {
     QByteArray format;
     QDataStream stream(&format, QIODevice::WriteOnly);
     stream.setByteOrder(QDataStream::LittleEndian);
@@ -55,12 +55,108 @@ QByteArray wave(QString title) {
     for (int i = 0; i < 32000; ++i) {
         pcm << qint16(800 * std::sin(i * 440.0 * 2 * 3.141592653589793 / 8000));
     }
-    const auto info = QByteArray("INFO") + chunk("INAM", title.toUtf8() + '\0') +
+    QByteArray info = QByteArray("INFO") + chunk("INAM", title.toUtf8() + '\0') +
                       chunk("IART", QByteArray("Fixture Artist\0", 15)) +
                       chunk("IPRD", QByteArray("Fixture Album\0", 14));
+    if (!genre.isEmpty()) {
+        info += chunk("IGNR", genre + '\0');
+    }
+    if (!track.isEmpty()) {
+        info += chunk("IPRT", track + '\0');
+    }
     const auto body =
         QByteArray("WAVE") + chunk("fmt ", format) + chunk("LIST", info) + chunk("data", samples);
     return chunk("RIFF", body);
+}
+QByteArray id3Frame(const char *id, const QByteArray &text) {
+    QByteArray payload(1, '\0');
+    payload += text;
+    QByteArray frame;
+    QDataStream stream(&frame, QIODevice::WriteOnly);
+    stream.setByteOrder(QDataStream::BigEndian);
+    stream.writeRawData(id, 4);
+    stream << quint32(payload.size()) << quint16(0);
+    stream.writeRawData(payload.constData(), payload.size());
+    return frame;
+}
+QByteArray waveWithId3(QString title, const QByteArray &genre, const QByteArray &track,
+                       const QByteArray &disc, const QByteArray &year) {
+    QByteArray format;
+    QDataStream stream(&format, QIODevice::WriteOnly);
+    stream.setByteOrder(QDataStream::LittleEndian);
+    stream << quint16(1) << quint16(1) << quint32(8000) << quint32(16000) << quint16(2) << quint16(16);
+    QByteArray samples;
+    QDataStream pcm(&samples, QIODevice::WriteOnly);
+    pcm.setByteOrder(QDataStream::LittleEndian);
+    for (int i = 0; i < 32000; ++i) {
+        pcm << qint16(800 * std::sin(i * 440.0 * 2 * 3.141592653589793 / 8000));
+    }
+    const QByteArray frames =
+        id3Frame("TIT2", title.toLatin1()) + id3Frame("TPE1", "Fixture Artist") +
+        id3Frame("TALB", "Fixture Album") + id3Frame("TCON", genre) +
+        id3Frame("TRCK", track) + id3Frame("TPOS", disc) + id3Frame("TYER", year);
+    const int size = frames.size();
+    QByteArray header("ID3", 3);
+    header += char(3);
+    header += char(0);
+    header += char(0);
+    header += char((size >> 21) & 0x7f);
+    header += char((size >> 14) & 0x7f);
+    header += char((size >> 7) & 0x7f);
+    header += char(size & 0x7f);
+    const auto body = QByteArray("WAVE") + chunk("fmt ", format) +
+                      chunk("ID3 ", header + frames) + chunk("data", samples);
+    return chunk("RIFF", body);
+}
+void checkTaggedTracks(const QString &root, const QString &storage, const std::function<void(bool, const char *)> &check) {
+    const auto first = root + "/tagged.wav";
+    const auto second = root + "/numeric.wav";
+    check(write(first, waveWithId3("Tagged Song", "Rock", "1/12", "1/2", "2020")),
+          "create ID3 genre track disc fixture");
+    check(write(second, waveWithId3("Numeric Song", "Jazz", "10", "2", "2019")),
+          "create numeric ID3 genre track disc fixture");
+    LocalMusicLibrary tagged(storage);
+    tagged.importPaths({root});
+    check(waitFor([&] { return !tagged.busy; }), "tagged fixtures indexed");
+    QJsonObject firstTrack;
+    QJsonObject secondTrack;
+    for (const auto &value : tagged.songs()) {
+        const auto track = value.toObject();
+        if (track["title"] == "Tagged Song") {
+            firstTrack = track;
+        } else if (track["title"] == "Numeric Song") {
+            secondTrack = track;
+        }
+    }
+    check(firstTrack["genre"] == "Rock" && firstTrack["trackNumber"] == "01" &&
+              firstTrack["discNumber"] == "01",
+          "local tag metadata keeps genre and normalizes slash track and disc numbers");
+    check(secondTrack["genre"] == "Jazz" && secondTrack["trackNumber"] == "10" &&
+              secondTrack["discNumber"] == "02",
+          "local tag metadata keeps numeric track and disc numbers");
+    if (firstTrack.isEmpty() || secondTrack.isEmpty()) {
+        qCritical() << "Local tagged fixture titles were not read as expected";
+        return;
+    }
+
+    // 模拟旧版索引，保留文件指纹和目录，并混入一条已更新的记录。
+    auto legacy = firstTrack;
+    legacy.remove("genre");
+    legacy.remove("trackNumber");
+    legacy.remove("discNumber");
+    const QJsonObject index{{"version", 1}, {"roots", tagged.roots()}, {"songs", QJsonArray{legacy, secondTrack}}};
+    check(write(storage + "/index.json", QJsonDocument(index).toJson()), "save legacy local index");
+    LocalMusicLibrary upgraded(storage);
+    upgraded.rescan();
+    check(waitFor([&] { return !upgraded.busy; }) && upgraded.roots() == tagged.roots() &&
+              upgraded.songs().contains(firstTrack) && upgraded.songs().contains(secondTrack) &&
+              upgraded.status.contains("复用 1"),
+          "rescan restores missing tags only for legacy tracks with unchanged fingerprints");
+    LocalMusicLibrary reopened(storage);
+    reopened.rescan();
+    check(waitFor([&] { return !reopened.busy; }) && reopened.songs() == tagged.songs() &&
+              reopened.status.contains("复用 2"),
+          "upgraded tags persist and unchanged tracks are reused after restart");
 }
 QJsonObject document(QString source = "remote") {
     return {{"version", 1},
@@ -145,6 +241,8 @@ int main(int argc, char **argv) {
               local.collections("folder").size() == 1 && local.collections("artist").size() == 1,
           "cover asset and distinct collection types");
     qInfo() << "Indexed tracks:" << local.songs().size() << local.status;
+    QTemporaryDir taggedTemporary;
+    checkTaggedTracks(taggedTemporary.filePath("music"), taggedTemporary.filePath("index"), check);
     const auto originalId = song["id"];
     local.importPaths({root});
     check(waitFor([&] { return !local.busy; }) && local.roots().size() == 2 &&

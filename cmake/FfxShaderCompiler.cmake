@@ -354,6 +354,12 @@ function(rhine_ffx_compile_shaders
             add_custom_command(
                 OUTPUT "${header}"
                 COMMAND "${CMAKE_COMMAND}" -P "${script}"
+                # ffx_sc 多线程编译，唯一排列按完成先后入表，导致同一份着色器每次
+                # 生成的 include 顺序 / PermutationInfo 顺序 / IndirectionTable 索引都不同。
+                # 紧随其后规范化为按 hashDigest 排序的稳定顺序（语义等价，见脚本注释），
+                # 避免入库的 generated/ffx_shaders/vk 被构建反复改写。
+                COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_LIST_DIR}/FfxShaderNormalize.cmake" --
+                        "${header}"
                 WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
                 DEPENDS "${shader}" "${script}" ${ARGN}
                 # ffx_sc -deps=gcc writes <header>.d, so edits to the shared GLSL headers

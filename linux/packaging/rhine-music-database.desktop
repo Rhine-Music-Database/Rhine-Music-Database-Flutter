@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=RHINE Music Database
+Comment=Music library and player
+Exec=rhine_music_database
+Icon=rhine-music-database
+Terminal=false
+Type=Application
+Categories=AudioVideo;Audio;Player;
+StartupWMClass=rhine.music.rhine_music_database

@@ -110,11 +110,15 @@ void NativeScene::updateCamera(double seconds, std::optional<Cinema> cinema, con
         position.y -= m_pointer.y() * 0.12 * parallax;
     }
     const auto blend = cinema || m_reduced ? 1 : 1 - std::exp(-seconds * 5);
+    m_eyeTarget = position;
+    m_aimTarget = cameraAim;
+    const auto desiredSpan = cinema ? lerp(baseSpan, viewSpan, detailHandoff) : viewSpan;
+    m_fovTarget = 2 * std::atan(desiredSpan / (2 * distance)) / rad;
+    m_cameraTargetValid = true;
     m_archiveOverviewCamera = lerp(m_archiveOverviewCamera, m_archiveOverview, blend);
     m_eye = m_eye.lerp(position, blend);
     m_aim = m_aim.lerp(cameraAim, blend);
-    const auto desiredSpan = cinema ? lerp(baseSpan, viewSpan, detailHandoff) : viewSpan;
-    m_fov = lerp(m_fov, 2 * std::atan(desiredSpan / (2 * distance)) / rad, blend);
+    m_fov = lerp(m_fov, m_fovTarget, blend);
     const auto renderedDistance = (m_eye - m_aim).length();
     const auto theme = m_theme.background(m_clock);
     m_fogNear = renderedDistance + lerp(5 - 4 * theme, -1, m_detail);

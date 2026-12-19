@@ -18,7 +18,7 @@ Window {
     property bool windowsFrameless: Qt.platform.os === "windows"
     readonly property bool macosImmersive: Qt.platform.os === "osx"
     flags: (windowsFrameless ? Qt.FramelessWindowHint : 0) | (macosImmersive ? (Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint) : 0) | Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint | Qt.WindowFullscreenButtonHint
-    title: "RHINE MUSIC DATABASE"
+    title: Qt.application.displayName
     color: "#e7e7e1"
     // Tray-close events are intercepted before QML. On an accepted primary-window close,
     // hide the companion so it cannot keep Qt's last-window quit behavior alive.

@@ -330,7 +330,7 @@ class Engine : public QObject {
 #endif
     void handleNavigationKey(const QString &key, bool command, bool fromGamepad);
     bool archiveInputAvailable(bool allowCompact = false) const;
-    bool archiveInputHit(QPointF point) const;
+    bool archiveInputHit(QPointF point, bool allowTrackList = false) const;
     bool coalescingTrackDrag() const;
     bool routeArchivePointer(const QString &type, QPointF point);
     bool routeArchiveWheel(QPointF point, QPointF pixel, QPoint angle, Qt::ScrollPhase phase);
@@ -363,6 +363,7 @@ class Engine : public QObject {
         bool moving = false;
         bool horizontal = false;
         bool enteredInOverview = false;
+        int originTrack = track;
     };
     struct ArchiveOverview {
         struct Column {
@@ -421,6 +422,7 @@ class Engine : public QObject {
     QString m_archivePlayingKey;
     qint64 m_archiveWheelEnd = -1;
     int m_archiveWheelTrack = -1;
+    int m_archiveWheelOriginTrack = -1;
     int m_archiveWheelColumn = -1;
     double m_archiveWheelDistance = 0;
     bool compactLayout() const;

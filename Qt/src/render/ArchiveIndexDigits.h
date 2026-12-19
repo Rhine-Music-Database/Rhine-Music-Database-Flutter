@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../AppBrand.h"
 #include <QFontDatabase>
 #include <QImage>
 #include <QPainter>
@@ -20,8 +21,8 @@ inline QImage rasterize() {
     painter.setPen(Qt::white);
 
     QFont font = QFontDatabase::systemFont(QFontDatabase::GeneralFont);
-    if (QFontDatabase::hasFamily(QStringLiteral("Rhine MiSans"))) {
-        font.setFamily(QStringLiteral("Rhine MiSans"));
+    if (QFontDatabase::hasFamily(QStringLiteral(RHINE_PRIMARY_FONT))) {
+        font.setFamily(QStringLiteral(RHINE_PRIMARY_FONT));
     }
     font.setPixelSize(96);
     font.setWeight(QFont::Bold);

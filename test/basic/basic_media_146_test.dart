@@ -33,6 +33,7 @@ void main() {
     double durationMs = 0,
     int generation = 1,
     String error = '',
+    double volume = 1,
   }) {
     return BasicAudioState(
       playing: playing,
@@ -41,6 +42,7 @@ void main() {
       durationMs: durationMs,
       generation: generation,
       error: error,
+      volume: volume,
     );
   }
 
@@ -454,6 +456,17 @@ void main() {
       await adapter.dispose();
     });
 
+    test('desktop stop clears through the existing playback authority', () async {
+      final BasicMediaSessionAdapter adapter = buildAdapter();
+
+      port.emit('stop');
+      await pumpEventQueue();
+
+      expect(commands.calls, <String>['stop']);
+
+      await adapter.dispose();
+    });
+
     test('handling an action never writes the session back', () async {
       final BasicMediaSessionAdapter adapter = buildAdapter();
       await adapter.sync(
@@ -483,6 +496,65 @@ void main() {
       await pumpEventQueue();
 
       expect(adapter.lastError, same(failure));
+
+      await adapter.dispose();
+    });
+
+    test('publishes volume, loop, shuffle and accepts desktop property actions',
+        () async {
+      commands.queueMode = 'shuffle';
+      final BasicMediaSessionAdapter adapter = buildAdapter();
+      await adapter.sync(
+        identity: track,
+        audio: audio(
+          playing: true,
+          positionMs: 0,
+          durationMs: 10000,
+          volume: 0.35,
+        ),
+      );
+      expect(port.updates.single.volume, 0.35);
+      expect(port.updates.single.loopStatus, 'Playlist');
+      expect(port.updates.single.shuffle, isTrue);
+
+      commands.queueMode = 'one';
+      await adapter.sync(
+        identity: track,
+        audio: audio(
+          playing: true,
+          positionMs: 0,
+          durationMs: 10000,
+          volume: 0.35,
+        ),
+      );
+      expect(port.updates.length, 2);
+      expect(port.updates.last.loopStatus, 'Track');
+      expect(port.updates.last.shuffle, isFalse);
+
+      port.emit('volume:0.4');
+      port.emit('mode:off');
+      await pumpEventQueue();
+      expect(commands.volume, 0.4);
+      expect(commands.queueMode, 'off');
+
+      await adapter.dispose();
+    });
+
+    test('desktop shuffle-off restores the previous non-shuffle mode', () async {
+      commands.queueMode = 'one';
+      final BasicMediaSessionAdapter adapter = buildAdapter();
+      await adapter.sync(
+        identity: track,
+        audio: audio(playing: true, durationMs: 10000),
+      );
+
+      port.emit('mode:shuffle');
+      await pumpEventQueue();
+      expect(commands.queueMode, 'shuffle');
+
+      port.emit('mode:shuffle:off');
+      await pumpEventQueue();
+      expect(commands.queueMode, 'one');
 
       await adapter.dispose();
     });
@@ -824,10 +896,18 @@ class _FakePort implements MediaSessionPort {
 }
 
 /// 记录系统动作落到既有播放权威的假实现。
-class _FakeCommands implements BasicMediaSessionCommands {
+class _FakeCommands
+    implements
+        BasicMediaSessionCommands,
+        BasicMediaSessionVolumeCommands,
+        BasicMediaSessionQueueCommands,
+        BasicMediaSessionStopCommands {
   final List<String> calls = <String>[];
   final List<double> seeks = <double>[];
   Object? failure;
+  double volume = 1;
+  @override
+  String queueMode = 'all';
 
   Future<void> _record(String name) async {
     calls.add(name);
@@ -853,5 +933,23 @@ class _FakeCommands implements BasicMediaSessionCommands {
   Future<void> seekToFraction(double fraction) async {
     seeks.add(fraction);
     await _record('seek');
+  }
+
+  @override
+  Future<void> setVolumeFraction(double fraction) async {
+    volume = fraction;
+    await _record('volume');
+  }
+
+  @override
+  bool setQueueMode(String mode) {
+    queueMode = mode;
+    calls.add('mode');
+    return true;
+  }
+
+  @override
+  void stop() {
+    calls.add('stop');
   }
 }

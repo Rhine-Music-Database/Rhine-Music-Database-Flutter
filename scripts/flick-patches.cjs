@@ -2,9 +2,9 @@
 //
 // Flick 是上游子模块（.gitmodules 钉住 gitlink），Rhine 对它的定制一律走补丁：
 // 改动以 `git -C third_party/Flick diff > patches/flick/NNNN-*.patch` 固化在
-// 主仓库里，子模块源码保持上游原样。构建入口（scripts/build-flutter-android.cjs）
-// 在 Gradle/cargokit 编译 rust_builder 之前应用补丁，编译产物进 APK 之后源码
-// 状态就无关了；构建结束（成功或失败）必须在 finally 里还原——子模块不允许
+// 主仓库里，子模块源码保持上游原样。Android 与 Linux 构建入口都在
+// cargokit/Gradle 编译 rust_builder 之前应用补丁，编译产物生成之后源码状态
+// 就无关了；构建结束（成功或失败）必须在 finally 里还原——子模块不允许
 // 保持 dirty，dirty 的 submodule = bug（与 scripts/qt-android-patches.cjs 同一铁律）。
 //
 // 应用幂等语义：
@@ -183,10 +183,10 @@ function applyFlickPatches(
 /**
  * 把补丁触及的文件从 git 还原，third_party/Flick 工作树恢复干净。
  *
- * 子模块**不允许保持 dirty**：补丁只对 Gradle 里的 cargokit 编译有意义（按
- * 源码内容编 Rust，产物进 APK 之后源码状态就无关了），构建结束（成功或失败）
+ * 子模块**不允许保持 dirty**：补丁只对 cargokit 编译 rust_builder 有意义
+ * （按源码内容编 Rust，产物生成之后源码状态就无关了），构建结束（成功或失败）
  * 都必须还原，否则 `git status` 永远挂着 -dirty，升级 Flick 时也无法干净地
- * 重新固化补丁。用 git checkout 而不是反向文本替换：还原语义交给 git，锚点
+ * 重新固化补丁。用 git restore 而不是反向文本替换：还原语义交给 git，锚点
  * 再变也不会把半新半旧的文件留在树上。树上这些文件本就没有改动时同样无害。
  */
 function restoreFlickPatches(
@@ -234,8 +234,8 @@ function restoreFlickPatches(
 module.exports = { applyFlickPatches, restoreFlickPatches };
 
 if (require.main === module) {
-    // 独立运行仅做演练：应用后立即还原，真正的"应用 → Gradle → 还原"由
-    // build-flutter-android.cjs 的 try/finally 管理。
+    // 独立运行仅做演练：应用后立即还原，真正的"应用 → 构建 → 还原"由
+    // build-flutter-android.cjs / build-flutter-linux.cjs 的 try/finally 管理。
     const applied = applyFlickPatches();
     const reverted = restoreFlickPatches();
     console.log(

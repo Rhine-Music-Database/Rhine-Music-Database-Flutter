@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
+const { loadPluginModule } = require('./plugin-loader.cjs');
 const { PluginError } = require('./errors.cjs');
 
 const { attachCompatibility } = require('./host.cjs');
@@ -313,7 +313,7 @@ class PluginRegistry {
         const id = manifest.id;
         let module = this.modules.get(id);
         if (!module) {
-            module = await this.importModule(entryFile);
+            module = await this.importModule(entryFile, directory);
             this.modules.set(id, module);
         }
         attachCompatibility(host, structuredClone(manifest), this.context, compatibility);
@@ -336,12 +336,10 @@ class PluginRegistry {
         return adapter;
     }
 
-    async importModule(entryFile) {
+    async importModule(entryFile, directory) {
         let imported;
         try {
-            imported = entryFile.endsWith('.cjs')
-                ? require(entryFile)
-                : await import(pathToFileURL(entryFile).href);
+            imported = await loadPluginModule(entryFile, directory);
         } catch (error) {
             // 设备上没有控制台：附上安全的错误类型，便于区分缺依赖、语法不受支持和权限问题。
             const reason = [error?.code, error?.name].find((value) => LOAD_ERROR_REASONS.has(value));

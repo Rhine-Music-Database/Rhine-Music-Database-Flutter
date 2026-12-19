@@ -3,11 +3,13 @@
 import json
 import struct
 import pathlib
+import sys
 import hashlib
 
 root = pathlib.Path(__file__).resolve().parents[1]
 source_directory = root / "Assets/models"
-output_directory = root / "output/resources"
+store = "--appstore" in sys.argv
+output_directory = root / ("output/appstore/resources" if store else "output/resources")
 config_directory = root / "Resources"
 output_directory.mkdir(parents=True, exist_ok=True)
 # 原始模型与材质一同导出，不改变几何、变换或光学参数。
@@ -75,6 +77,9 @@ for output_asset in ("archive-cassette", "archive-assembly", "glass/archive-cass
             name = material["name"].split(".")[0]
             if output_asset.startswith("glass/") and name.startswith("Limb_"):
                 name = "Glass_" + name[5:]
+            # 两种经典壳共用的侧边立体铭文；不改 GLB、玻璃壳或其他几何。
+            if store and not output_asset.startswith("glass/") and name == "Moulded_Lettering":
+                continue
             if name in {
                 "Carbon_Ink",
                 # 藏在磨砂外壳之后的内部结构，经多点平均的透射采样后细节不可辨：
@@ -134,5 +139,7 @@ for output_asset in ("archive-cassette", "archive-assembly", "glass/archive-cass
     )
 
 for name in ["slots.json", "boot-lettering-art.json", "scene-fixture.json"]:
+    if store and name == "boot-lettering-art.json":
+        continue
     (output_directory / name).write_bytes((config_directory / name).read_bytes())
 print(output_directory)

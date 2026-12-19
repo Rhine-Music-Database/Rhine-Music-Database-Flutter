@@ -1,5 +1,6 @@
 #include "PluginControl.h"
 #include "BridgeProcess.h"
+#include "NodeExecutable.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QEventLoop>
@@ -48,11 +49,7 @@ void run(QObject *context, const QString &root, QJsonObject request, Reply reply
     BridgeProcess::runPluginControl(context, root, request, timeout, std::move(reply));
 #else
     const auto bridge = QDir(root).absoluteFilePath("MusicBridge");
-#ifdef Q_OS_WIN
-    const auto node = bridge + "/node.exe";
-#else
-    const auto node = bridge + "/node";
-#endif
+    const auto node = rhineNodeExecutable(root);
     auto *process = new QProcess(context);
     auto *timer = new QTimer(process);
     timer->setSingleShot(true);

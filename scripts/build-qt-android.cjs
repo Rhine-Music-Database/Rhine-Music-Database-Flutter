@@ -20,9 +20,11 @@ const force = process.argv.includes('--force');
 const jobs = process.env.RHINE_BUILD_JOBS || String(Math.max(4, Math.min(8, os.cpus().length)));
 
 const toolchain = require('./android-toolchain.cjs');
-const { applyQtAndroidPatches, pendingQtAndroidPatches, restoreQtAndroidPatches } = require(
-    './qt-android-patches.cjs',
-);
+const {
+    applyQtAndroidPatches,
+    pendingQtAndroidPatches,
+    restoreQtAndroidPatches,
+} = require('./qt-android-patches.cjs');
 const sdk = toolchain.sdkRoot();
 const kit = process.env.RHINE_ANDROID_QT || path.resolve('output/dependencies/qt-android');
 const buildRoot = path.resolve('output/qt-android-build');
@@ -114,9 +116,33 @@ function moduleReady(name) {
     return fs.existsSync(path.join(kit, 'lib', 'cmake', modulePackageName(name)));
 }
 
+/** 读取宿主 Qt 前缀的实际版本；cmake 包缺失或格式变化时返回空串。 */
+function hostQtVersion(prefix) {
+    const candidates = [
+        path.join(prefix, 'lib', 'cmake', 'Qt6', 'Qt6ConfigVersionImpl.cmake'),
+        path.join(prefix, 'lib', 'cmake', 'Qt6HostInfo', 'Qt6HostInfoConfigVersion.cmake'),
+    ];
+    for (const file of candidates) {
+        if (!fs.existsSync(file)) {
+            continue;
+        }
+        const match = /set\(PACKAGE_VERSION\s+"([^"]+)"\)/.exec(fs.readFileSync(file, 'utf8'));
+        if (match) {
+            return match[1];
+        }
+    }
+    return '';
+}
+
 function report() {
+    const detectedHostQtVersion = hostQtVersion(hostQt);
     const rows = [
-        ['host Qt', hostQt, fs.existsSync(path.join(hostQt, 'lib', 'cmake', 'Qt6HostInfo'))],
+        [
+            'host Qt',
+            `${hostQt}${detectedHostQtVersion ? ` (Qt ${detectedHostQtVersion})` : ''}`,
+            detectedHostQtVersion === qtVersion &&
+                fs.existsSync(path.join(hostQt, 'lib', 'cmake', 'Qt6HostInfo')),
+        ],
         ['Android SDK', sdk, fs.existsSync(sdk)],
         ['NDK', ndk, ndk !== '' && fs.existsSync(path.join(ndk, 'source.properties'))],
         ['JDK', `${jdk} (java ${javaMajor(jdk) || '?'})`, gradleJdkOk(jdk)],
@@ -154,6 +180,23 @@ if (process.argv.includes('--openssl-only')) {
     fs.mkdirSync(buildRoot, { recursive: true });
     buildOpenSsl();
     process.exit(0);
+}
+
+{
+    const detectedHostQtVersion = hostQtVersion(hostQt);
+    if (!fs.existsSync(path.join(hostQt, 'lib', 'cmake', 'Qt6HostInfo'))) {
+        throw new Error(
+            `宿主 Qt 不可用（${hostQt}）：缺少 lib/cmake/Qt6HostInfo。\n` +
+                `  请安装 Qt ${qtVersion} 桌面 kit，并用 RHINE_HOST_QT 指向它。`,
+        );
+    }
+    if (detectedHostQtVersion !== qtVersion) {
+        throw new Error(
+            `宿主 Qt 版本不匹配（${hostQt}）：找到 ${detectedHostQtVersion || '未知'}，需要 ${qtVersion}。\n` +
+                '  qtbase configure 会按源码版本请求同版本的 Qt6CoreTools/Qt6::syncqt；\n' +
+                `  请安装 Qt ${qtVersion} 桌面 kit，并用 RHINE_HOST_QT 指向它。`,
+        );
+    }
 }
 
 for (const name of modules) {

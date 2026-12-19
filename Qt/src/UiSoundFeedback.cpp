@@ -17,6 +17,10 @@ constexpr int MinimumCueIntervalMs = 52;
 constexpr int CueExpiryMs = 55;
 // 页面开合优先于资料库选中声，留出 261 ms 音频及线程调度的时间。
 constexpr int SurfaceQuietMs = 280;
+#ifdef RHINE_APP_STORE
+enum class Clip { Selection, Surface };
+constexpr std::array CueFiles{"archive-select.wav", "window-transition.wav"};
+#else
 // 八段语音最长约 6965 ms，期间保留单声道反馈优先权。
 constexpr int StartupQuietMs = 7000;
 constexpr int StartupProbabilityBucketCount = 100;
@@ -42,6 +46,7 @@ constexpr std::array CueFiles{"archive-select.wav",  "window-transition.wav", "s
 static_assert(CueFiles.size() == size_t(Clip::Count));
 static_assert(2 * OriginalStartupVoiceProbabilityPercent + 6 * NewStartupVoiceProbabilityPercent ==
               StartupProbabilityBucketCount);
+#endif
 }
 
 class UiSoundFeedback::Output : public QObject {
@@ -156,6 +161,15 @@ void UiSoundFeedback::playSurface(bool opened) {
     play(opened ? Cue::SurfaceOpen : Cue::SurfaceClose);
 }
 
+#ifdef RHINE_APP_STORE
+void UiSoundFeedback::playStartup() {
+}
+
+void UiSoundFeedback::tryPlayStartup() {
+}
+
+
+#else
 void UiSoundFeedback::playStartup() {
     m_startupPending = true;
     tryPlayStartup();
@@ -210,6 +224,7 @@ void UiSoundFeedback::tryPlayStartup() {
         Qt::QueuedConnection);
 }
 
+#endif
 /** 提交一次短音效。超频、过期或尚未预载完成的反馈直接丢弃。 */
 void UiSoundFeedback::play(Cue cue) {
     if (!m_allowed || m_startupQueued || !m_startupQuietUntil.hasExpired()) {

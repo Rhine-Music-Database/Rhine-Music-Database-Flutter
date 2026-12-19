@@ -233,6 +233,21 @@ bool storageRegression(const QString &directory) {
     ok &= check(platformCredential() == credential, "Linux credential round trip");
     platformDeleteCredential("alpha");
     ok &= check(!QFile::exists(first + "/data/account.credential"), "Credential logout removes local file");
+
+    const QByteArray previousConfigHome = qgetenv("XDG_CONFIG_HOME");
+    const QByteArray configHome = directory.toUtf8() + "/config";
+    qputenv("XDG_CONFIG_HOME", configHome);
+    const auto modePath = QString::fromUtf8(configHome) + "/rhine-music-database/mode";
+    ok &= check(platformSaveAppMode(QStringLiteral("lite")), "Linux app mode saved for Flutter entry");
+    QFile modeFile(modePath);
+    ok &= check(modeFile.open(QIODevice::ReadOnly) && modeFile.readAll().trimmed() == "lite",
+                "Linux app mode uses the shared XDG file path");
+    ok &= check(!platformSaveAppMode(QStringLiteral("invalid")), "Invalid app mode is rejected");
+    if (previousConfigHome.isEmpty()) {
+        qunsetenv("XDG_CONFIG_HOME");
+    } else {
+        qputenv("XDG_CONFIG_HOME", previousConfigHome);
+    }
 #endif
     const auto second = directory + "/独立应用 B";
     ok &= check(AppStorage::initializePortable(second).isEmpty(), "Second portable application initialized");

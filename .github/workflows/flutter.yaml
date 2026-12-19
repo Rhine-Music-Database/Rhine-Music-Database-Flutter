@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: flutter-android-${{ github.workflow }}-${{ github.ref }}
+  group: flutter-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -123,10 +123,11 @@ jobs:
             cmake ninja-build g++ perl file unzip
 
       # 宿主 Qt 供交叉编译用（moc/rcc/qmlcachegen）；Android kit 要求
-      # $RHINE_HOST_QT/lib/cmake/Qt6HostInfo 存在，必须装一份 6.12.0 桌面 kit。
+      # $RHINE_HOST_QT/lib/cmake/Qt6HostInfo 存在，且版本必须与 Android 源码
+      # 一致。qtbase 6.12.1 会请求 Qt6CoreTools 6.12.1，不能用 6.12.0 凑合。
       - uses: jurplel/install-qt-action@v4
         with:
-          version: '6.12.0'
+          version: '6.12.1'
           arch: linux_gcc_64
           aqtsource: git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7
           modules: qtshadertools qtmultimedia
@@ -148,7 +149,7 @@ jobs:
             done
             sha256sum scripts/build-qt-android.cjs scripts/qt-android-patches.cjs \
               scripts/android-toolchain.cjs vendor/openssl/source.json
-            echo "host-qt 6.12.0 linux_gcc_64"
+            echo "host-qt 6.12.1 linux_gcc_64"
             echo "ndk 30.0.16248370"
             echo "platform android-36 build-tools 36.0.0"
           } > "$RUNNER_TEMP/qt-kit-signature.txt"
@@ -266,4 +267,178 @@ jobs:
           path: build/ci-artifacts/${{ steps.apk.outputs.name }}.apk
           if-no-files-found: error
           # APK 内部已经是压缩流，artifact 再压一遍几乎没有收益，只白烧 CPU。
+          compression-level: 0
+
+  linux:
+    name: Linux x64 release bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Check out Linux build submodules
+        shell: bash
+        # Flick 是 Linux 行动模式的 Rust 音频实现；Qt 桌面 FullMode 的
+        # 着色器与 Vulkan 后端还需要显式检出这两个子模块。
+        run: |
+          git submodule update --init --depth 1 \
+            third_party/Flick \
+            third_party/vulkan-headers \
+            FidelityFX-SDK \
+            third_party/glslang
+
+      - name: Check out pinned glslang dependencies
+        shell: bash
+        # glslang 16.x 用 known_good.json 固定依赖，不通过 .gitmodules 递归。
+        # 缺任一项时 CMake 会退回系统 glslangValidator；显式检出保证 CI
+        # 使用的着色器编译器与仓库锁定版本一致。
+        run: |
+          set -uo pipefail
+          failed=0
+          clone_pinned() {
+            local subdir="$1" url="$2" commit="$3"
+            local dest="third_party/glslang/$subdir"
+            if [[ -f "$dest/CMakeLists.txt" ]]; then
+              echo "already present: $subdir"
+              return 0
+            fi
+            rm -rf "$dest"
+            mkdir -p "$(dirname "$dest")"
+            git init -q "$dest"
+            git -C "$dest" remote add origin "$url"
+            if ! git -C "$dest" fetch -q --depth 1 origin "$commit"; then
+              echo "shallow fetch by SHA failed, falling back to full fetch: $subdir"
+              git -C "$dest" fetch -q origin
+            fi
+            git -C "$dest" checkout -q "$commit"
+            test -f "$dest/CMakeLists.txt"
+          }
+          clone_pinned External/spirv-tools \
+            https://github.com/KhronosGroup/SPIRV-Tools.git \
+            ef96ed763b43b59b33b31b362f09a02b729fa1c9 || failed=1
+          clone_pinned External/spirv-tools/external/spirv-headers \
+            https://github.com/KhronosGroup/SPIRV-Headers.git \
+            496543121ce6419f23d6fa5d7194ba66c36212d2 || failed=1
+          if [[ "$failed" -ne 0 ]]; then
+            echo "::error::glslang pinned dependencies could not be checked out"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26.11.1'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Free disk space
+        shell: bash
+        # Qt 桌面 kit、Flutter 构建缓存与 Rust target 会占用较多 runner 空间。
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - name: Install Linux build dependencies
+        shell: bash
+        # Qt FullMode 的 Linux 构建需要 GTK 3、GStreamer、X11/Wayland 客户端开发
+        # 接口、Vulkan 头文件和字体回退；行动模式需要 clang/CMake/Ninja、
+        # pkg-config、Rust 与 Node。pkg-config 名称与 linux/CMakeLists.txt
+        # 和 scripts/build-flutter-linux.cjs 的启动检查保持一致。
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            clang cmake ninja-build pkg-config file \
+            build-essential binutils libgl1-mesa-dev \
+            libasound2-dev \
+            libcurl4-openssl-dev \
+            libgtk-3-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 \
+            libva-dev \
+            libvulkan-dev \
+            fontconfig fonts-noto-cjk
+          fc-cache -f
+          pkg-config --exists alsa
+          pkg-config --exists libva
+          pkg-config --exists gtk+-3.0 gstreamer-1.0 gstreamer-app-1.0 gstreamer-video-1.0
+
+      - name: Install Qt 6.12.1 desktop kit
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.12.1'
+          arch: linux_gcc_64
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7
+          # Qt 6.12 的 ShaderTools 和 Multimedia 是 QML/播放服务构建依赖；
+          # Wayland 客户端插件由 --autodesktop 随基础桌面包安装。
+          modules: qtshadertools qtmultimedia
+          cache: true
+
+      - name: Install npm dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build Linux release bundle (shared with local)
+        shell: bash
+        env:
+          # install-qt-action 把桌面 kit 根目录写到 QT_ROOT_DIR；构建脚本读取
+          # QT_ROOT/RHINE_QT_ROOT，必须显式转交，不能依赖 runner 的 /usr。
+          RHINE_QT_ROOT: ${{ env.QT_ROOT_DIR }}
+        run: npm run build:flutter:linux
+
+      - name: Verify bundle contains both modes
+        shell: bash
+        # 校验必须落在产物上，而不是只相信构建脚本的退出码。这里只检查
+        # 本次 CI 确需保证的两条运行路径：Flutter 行动模式与 Qt 驻派模式。
+        run: |
+          set -euo pipefail
+          bundle="build/linux/x64/release/bundle"
+          test -x "$bundle/rhine_music_database"
+          test -x "$bundle/bin/RhineMusicDatabase"
+          test -x "$bundle/bin/rhine-fullmode"
+          test -x "$bundle/bin/RhinePlaybackService"
+          test -f "$bundle/plugins/platforms/libqxcb.so"
+          test -f "$bundle/lib/libflutter_linux_gtk.so"
+          test -f "$bundle/lib/librust_lib_flick_player.so"
+          test -f "$bundle/resources/slots.json"
+          test -f "$bundle/data/music_bridge/MusicBridge/ios-runtime.cjs"
+          test -f "$bundle/data/music_bridge/MusicBridge/worker.cjs"
+          if ldd "$bundle/bin/RhineMusicDatabase" | grep -q 'not found'; then
+            echo "::error::Qt FullMode has unresolved shared libraries"
+            ldd "$bundle/bin/RhineMusicDatabase" | grep 'not found'
+            exit 1
+          fi
+          du -sh "$bundle"
+
+      - name: Stage release bundle as RMD-linux-x64-bundle
+        id: bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          source="build/linux/x64/release/bundle"
+          name="RMD-linux-x64-bundle"
+          out="build/ci-artifacts/${name}.tar.gz"
+          mkdir -p "$(dirname "$out")"
+          tar -C "$source" -czf "$out" .
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          ls -lh "$out"
+
+      - name: Upload Linux bundle
+        uses: actions/upload-artifact@v4
+        with:
+          # 单文件路径，artifact zip 根目录只包含这一个 tar.gz。
+          name: ${{ steps.bundle.outputs.name }}
+          path: build/ci-artifacts/${{ steps.bundle.outputs.name }}.tar.gz
+          if-no-files-found: error
           compression-level: 0

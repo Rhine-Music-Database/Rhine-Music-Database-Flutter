@@ -1,7 +1,10 @@
+#include "AppBrand.h"
 #include "NativeHud.h"
+#include "MusicGrouping.h"
 #include "DiscoverArtwork.h"
 #include "HudScroll.h"
 #include "ProviderRegistry.h"
+#include <QUrl>
 #include <algorithm>
 #include <cmath>
 
@@ -9,23 +12,24 @@ namespace {
 constexpr double LibraryInset = 53;
 constexpr double LibraryBarTop = 172;
 constexpr double LibraryBarHeight = 66;
-constexpr double LibraryTabTop = 252;
-constexpr double LibraryTabHeight = 36;
-constexpr double LibraryTableY = 302;
+constexpr double LibraryTabTop = 242;
+constexpr double LibraryTabHeight = 48;
+constexpr double LibraryTableY = 300;
 constexpr double LibraryFooterY = 786;
 constexpr double LibraryCreateWidth = 150;
-constexpr double LibraryRefreshWidth = 110;
+constexpr double LibraryRefreshWidth = 136;
 constexpr double LibraryActionGap = 10;
-constexpr double LibraryTitleX = 107;
-constexpr double LibraryActionWidth = 136;
+constexpr double CoverOffset = 62;
+constexpr double ActionWidth = 96;
+constexpr double IdOffset = 406;
 
-QJsonArray accent() {
-    return {0.835, 0.639, 0.282, 1};
+QJsonArray libraryAccent(bool dark) {
+    return dark ? QJsonArray{0.835, 0.639, 0.282, 1} : QJsonArray{0.502, 0.337, 0., 1};
 }
 
 QJsonArray mutedInk(const QJsonArray &ink) {
     auto value = ink;
-    value[3] = 0.55;
+    value[3] = 0.79;
     return value;
 }
 
@@ -39,9 +43,6 @@ QJsonArray libraryBarFill(bool dark) {
     return dark ? QJsonArray{0.169, 0.200, 0.173, 1} : QJsonArray{0.898, 0.906, 0.855, 1};
 }
 
-QJsonArray libraryPanelFill(bool dark) {
-    return dark ? QJsonArray{0.15, 0.15, 0.15, 1} : QJsonArray{0.929, 0.922, 0.894, 1};
-}
 }
 
 void NativeHud::libraryPanel(double x, double y, double width) {
@@ -52,8 +53,38 @@ void NativeHud::libraryPanel(double x, double y, double width) {
     savedPanel(x, y, width);
 }
 
-/** 个人资料库沿用检索页的视觉结构；外框尺寸和输入框位置由弹窗宿主保持。 */
+/** 图录的页眉、检索栏与封面阵列共用左基线，保留宿主输入框与滚动视口的坐标。 */
 void NativeHud::savedPanel(double x, double y, double width) {
+    const double left = x + LibraryInset;
+    const double right = x + width - LibraryInset;
+    const auto accent = glassAccent(libraryAccent(dark));
+    const auto muted = mutedInk(ink());
+    const bool glass = m_glassBackend != GlassBackend::None;
+    const auto paper = dark ? QJsonArray{0.075, 0.110, 0.094, 1} : QJsonArray{0.945, 0.941, 0.906, 1};
+    fill(x, y, width, 836, glass ? QJsonArray{0.044, 0.081, 0.116, 0.56} : paper);
+    fill(left, y + 34, 36, 3, accent);
+    text(RHINE_HUD_BRAND "   /   PERSONAL ARCHIVE", left + CoverOffset, y + 26, 12, "demibold", 0.65, muted);
+    rule(left, y + 65, right - left, 0.26);
+    hit(right - 116, y + 9, 116, 54, "close-modal", "返回");
+    centeredText("←  返回", right - 53, y + 35, 16, "demibold", true);
+
+    const auto titleSize = 50. / textScale();
+    text("MY MUSIC", left, y + 79, titleSize, "demibold");
+    const auto divider = left + m_glyphs->width("MY MUSIC", titleSize, "demibold") + 32;
+    fill(divider, y + 89, 1, 54, faintInk(ink(), 0.29));
+    const auto name = m_music->nickname.isEmpty() ? m_music->providerName()
+                                                   : m_music->providerName() + "   /   " + m_music->nickname;
+    const auto available = right - divider - 282;
+    limited("我的音乐", divider + 26, y + 82, 19, available, "demibold");
+    text(fit(name, 14, available, "regular"), divider + 26, y + 118, 14, "regular", 0, muted);
+
+    const auto count = rows(musicCollection).size();
+    const auto number = QString::number(count).rightJustified(2, '0');
+    const auto numberSize = 42. / textScale();
+    const auto countX = right - m_glyphs->width(number, numberSize, "demibold");
+    text(number, countX, y + 88, numberSize, "demibold", 0, accent);
+    const auto caption = query.isEmpty() ? QStringLiteral("当前列表") : QStringLiteral("匹配结果");
+    text(caption, countX - 110, y + 108, 13, "regular", 0, muted);
     libraryToolbar(x, y, width);
     libraryResultList(x, y, width);
     libraryFooter(x, y, width);
@@ -75,8 +106,8 @@ double NativeHud::libraryToolbarActionWidth() const {
 
 void NativeHud::libraryOutlineButton(const QRectF &rect, const QString &label, const QString &action,
                                      double size, bool plus) {
-    const auto line = faintInk(ink(), 0.25);
-    fill(rect.left(), rect.top(), rect.width(), rect.height(), libraryPanelFill(dark));
+    const auto line = faintInk(ink(), 0.46);
+    fill(rect.left(), rect.top(), rect.width(), rect.height(), faintInk(plus ? glassAccent(libraryAccent(dark)) : ink(), plus ? 0.14 : 0.035));
     fill(rect.left(), rect.top(), rect.width(), 1, line);
     fill(rect.left(), rect.bottom() - 1, rect.width(), 1, line);
     fill(rect.left(), rect.top(), 1, rect.height(), line);
@@ -98,25 +129,25 @@ void NativeHud::libraryToolbar(double x, double y, double width) {
     const auto left = x + LibraryInset;
     const auto usable = width - LibraryInset * 2;
     const auto muted = mutedInk(ink());
-    const auto gold = accent();
+    const auto gold = glassAccent(libraryAccent(dark));
     const auto barWidth = usable - libraryToolbarActionWidth();
 
     const auto inset = glassInsetFill();
     fill(left, y + LibraryBarTop, barWidth, LibraryBarHeight, inset.isEmpty() ? libraryBarFill(dark) : inset);
     fill(left, y + LibraryBarTop, 3, LibraryBarHeight, gold);
-    text("QUERY / 检索词", left + 18, y + LibraryBarTop + 10, 9, "regular", 0.08, muted);
 
-    double right = x + width - LibraryInset;
+    const double right = x + width - LibraryInset;
+    double buttonRight = right;
     if (m_music->editable()) {
-        const QRectF create(right - LibraryCreateWidth, y + LibraryBarTop, LibraryCreateWidth,
+        const QRectF create(buttonRight - LibraryCreateWidth, y + LibraryBarTop, LibraryCreateWidth,
                             LibraryBarHeight);
-        libraryOutlineButton(create, QStringLiteral("创建歌单"), "music:create-playlist", 12, true);
-        right = create.left() - LibraryActionGap;
+        libraryOutlineButton(create, QStringLiteral("创建歌单"), "music:create-playlist", 15, true);
+        buttonRight = create.left() - LibraryActionGap;
     }
     if (!m_music->isSiren() && !m_music->isLocal()) {
-        const QRectF refresh(right - LibraryRefreshWidth, y + LibraryBarTop, LibraryRefreshWidth,
+        const QRectF refresh(buttonRight - LibraryRefreshWidth, y + LibraryBarTop, LibraryRefreshWidth,
                              LibraryBarHeight);
-        libraryOutlineButton(refresh, QStringLiteral("刷新个人库"), "music:refresh-personal", 12);
+        libraryOutlineButton(refresh, QStringLiteral("刷新个人库"), "music:refresh-personal", 15);
     }
 
     double cursor = left;
@@ -125,16 +156,16 @@ void NativeHud::libraryToolbar(double x, double y, double width) {
             continue;
         }
         const auto label = m_music->columns.at(lane);
-        const auto labelWidth = m_glyphs->width(label, 13, "regular");
+        const auto labelWidth = std::max(36., m_glyphs->width(label, 16, "demibold"));
         const bool active = lane == musicCollection;
         hit(cursor - 4, y + LibraryTabTop, labelWidth + 8, LibraryTabHeight,
             "music:collection:" + QString::number(lane), label);
-        text(label, cursor, y + LibraryTabTop + 10, 13, active ? "demibold" : "regular", 0,
+        text(label, cursor, y + LibraryTabTop + 13, 16, active ? "demibold" : "regular", 0,
              active ? ink() : muted);
         if (active) {
             fill(cursor, y + LibraryTabTop + LibraryTabHeight - 3, labelWidth, 3, gold);
         }
-        cursor += labelWidth + 26;
+        cursor += labelWidth + 36;
     }
 
     const auto lane = musicCollection;
@@ -142,44 +173,52 @@ void NativeHud::libraryToolbar(double x, double y, double width) {
         std::any_of(m_music->lists[lane].cbegin(), m_music->lists[lane].cend(),
                     [](const QJsonValue &value) { return value.toObject()["kind"].toString() == "song"; });
     if (songs) {
-        const QStringList labels{"原序", "歌手分组", "专辑分组"};
-        const QStringList keys{"none", "artist", "album"};
+        const auto modes = MusicGrouping::modes(m_music->isLocal());
         QVector<double> widths;
-        double total = 0;
-        for (const auto &label : labels) {
-            const auto labelWidth = m_glyphs->width(label, 11, "regular");
+        double labelTotal = 0;
+        for (const auto &mode : modes) {
+            const auto labelWidth = std::max(38., m_glyphs->width(mode.label, 13, "demibold"));
             widths.append(labelWidth);
-            total += labelWidth;
+            labelTotal += labelWidth;
         }
-        total += 20 * (labels.size() - 1);
-        double sortX = x + width - LibraryInset - total;
+        const double sortRight = x + width - LibraryInset;
+        const double fitGap = modes.size() > 1
+                                  ? (sortRight - cursor - 24 - labelTotal) / (modes.size() - 1)
+                                  : 20.;
+        const double gap = std::clamp(fitGap, 8., 20.);
+        double sortX = sortRight - labelTotal - gap * (modes.size() - 1);
         fill(sortX - 16, y + LibraryTabTop + 6, 1, LibraryTabHeight - 12, faintInk(ink(), 0.18));
-        for (int index = 0; index < labels.size(); ++index) {
-            const auto label = labels.at(index);
-            const bool active = groupBy == keys.at(index);
+        for (int index = 0; index < modes.size(); ++index) {
+            const auto &mode = modes.at(index);
+            const bool active = groupBy == mode.key;
             hit(sortX - 4, y + LibraryTabTop, widths.at(index) + 8, LibraryTabHeight,
-                "music:group:" + QString::number(index), label);
-            text(label, sortX, y + LibraryTabTop + 11, 11, active ? "demibold" : "regular", 0,
+                "music:group:" + QString::number(index), mode.label);
+            text(mode.label, sortX, y + LibraryTabTop + 15, 13, active ? "demibold" : "regular", 0,
                  active ? ink() : muted);
             if (active) {
                 fill(sortX, y + LibraryTabTop + LibraryTabHeight - 2, widths.at(index), 2, gold);
             }
-            sortX += widths.at(index) + 20;
+            sortX += widths.at(index) + gap;
         }
     }
 
     rule(left, y + LibraryTabTop + LibraryTabHeight, usable, 0.18);
-    text("ID / 编号", left, y + LibraryTableY, 9, "regular", 0.07, muted);
-    text("TITLE / 音乐", left + LibraryTitleX + LibraryCoverColumn, y + LibraryTableY, 9, "regular", 0.07,
-         muted);
-    text("OPEN", x + width - LibraryActionWidth, y + LibraryTableY, 9, "regular", 0.07, muted);
-    rule(left, y + LibraryTableY + 16, usable, 0.24);
+    const auto header = [&](const QString &label, double pos) {
+        text(label, pos, y + LibraryTableY, 11, "demibold", 0.38, muted);
+    };
+    header("NO.", left);
+    header("TITLE   /   名称", left + CoverOffset + LibraryCoverColumn);
+    if (activeGroup.isEmpty()) {
+        header("ID   /   编号", right - IdOffset);
+    }
+    header("ACTION   /   操作", right - ActionWidth * 2);
+    rule(left, y + ResultListTop - 1, usable, 0.34);
 
     if (!activeGroup.isEmpty()) {
         const auto label = QStringLiteral("← 全部分组");
         const auto labelWidth = m_glyphs->width(label, 11, "regular") + 16;
-        const auto actionX = x + width - LibraryInset - 150 - labelWidth;
-        hit(actionX, y + LibraryTableY - 7, labelWidth, 28, "music:group-back", "全部分组");
+        const auto actionX = right - IdOffset;
+        hit(actionX, y + ResultListTop - 44, labelWidth, 44, "music:group-back", "全部分组");
         text(label, actionX + 8, y + LibraryTableY, 11, "regular", 0, ink());
     }
 }
@@ -188,6 +227,7 @@ void NativeHud::libraryResultList(double x, double y, double width) {
     const auto left = x + LibraryInset;
     const auto usable = width - LibraryInset * 2;
     const auto muted = mutedInk(ink());
+    const auto accent = glassAccent(libraryAccent(dark));
     const QRectF viewport(left, y + ResultListTop, usable, ResultListBottom - ResultListTop);
     const auto lane = musicCollection;
     const auto values = rows(lane);
@@ -216,7 +256,65 @@ void NativeHud::libraryResultList(double x, double y, double width) {
         const auto rowY = y + ResultListTop + index * ResultRowHeight - savedScroll;
         const auto &row = values.at(index);
         const auto cover = artwork.image(row.value["cover"].toString());
-        resultListRow(row, x, rowY, width, query, lane, cover);
+        const auto &item = row.value;
+        const auto title = item["title"].toString();
+        const auto toggle = playlistVisibilityAction(row, lane);
+        const bool hidden = !toggle.isEmpty() && row.index < 0;
+        const bool group = item["kind"] == "group";
+        const auto right = viewport.right();
+        const auto actionX = right - ActionWidth * 2;
+        const auto titleX = left + CoverOffset + LibraryCoverColumn;
+        const auto titleWidth = right - IdOffset - titleX - 24;
+        if (hidden) {
+            fill(left, rowY, usable, ResultRowHeight - 1, faintInk(accent, 0.07));
+            fill(left, rowY + 12, 3, LibraryCoverSize, accent);
+        }
+        rule(left, rowY + ResultRowHeight - 1, usable, 0.18);
+        text(QString::number(index + 1).rightJustified(2, '0'), left + 10, rowY + 26, 13, "regular", 0, muted);
+        const double coverX = left + CoverOffset;
+        fill(coverX, rowY + 12, LibraryCoverSize, LibraryCoverSize, faintInk(ink(), 0.09));
+        if (!cover.isEmpty() && !group) {
+            image(cover, coverX, rowY + 12, LibraryCoverSize, LibraryCoverSize);
+        } else {
+            centeredText(group ? "≡" : "♪", coverX + 24, rowY + 36, 19, "regular", true);
+        }
+        auto detail = item["artist"].toString();
+        if (detail.isEmpty()) {
+            detail = item["album"].toString();
+        }
+        if (item.contains("playCount")) {
+            if (!detail.isEmpty()) {
+                detail += "   /   ";
+            }
+            detail += QString::number(item["playCount"].toDouble(), 'f', 0) + " 次播放";
+        }
+        searchTitle(title, query, titleX, rowY + (detail.isEmpty() ? 21 : 8), 18, titleWidth, "demibold", accent);
+        text(fit(detail, 13, titleWidth, "regular"), titleX, rowY + 41, 13, "regular", 0, muted);
+        if (activeGroup.isEmpty()) {
+            const auto id = group ? QString() : item["id"].toString();
+            text(fit(id.isEmpty() ? QStringLiteral("—") : id, 14, IdOffset - ActionWidth * 2 - 24, "regular"),
+                 right - IdOffset, rowY + 25, 14, "regular", 0, muted);
+        }
+        if (!toggle.isEmpty()) {
+            const auto label = hidden ? QStringLiteral("恢复") : QStringLiteral("隐藏");
+            const QRectF button(actionX, rowY + 10, ActionWidth - 8, 52);
+            fill(button.x(), button.y(), button.width(), button.height(),
+                 hidden ? faintInk(accent, 0.19) : faintInk(ink(), 0.07));
+            centeredText(label, button.center().x(), button.center().y(), 15, "demibold", true);
+            hit(button.x(), button.y(), button.width(), button.height(), toggle, label + " " + title);
+        }
+        const double openX = right - ActionWidth;
+        if (hidden) {
+            text("已隐藏", openX + 18, rowY + 25, 14, "demibold", 0, accent);
+            continue;
+        }
+        const auto route = group ? "music:expand:" + QString::fromLatin1(QUrl::toPercentEncoding(item["key"].toString()))
+                                 : "music:result:" + QString::number(lane) + ":" + QString::number(row.index);
+        centeredText(group ? "展开  ↗" : "查看  ↗", openX + ActionWidth / 2, rowY + 36, 15, "demibold", true);
+        hit(left, rowY, toggle.isEmpty() ? usable : actionX - left, ResultRowHeight, route, title);
+        if (!toggle.isEmpty()) {
+            hit(openX, rowY, ActionWidth, ResultRowHeight, route, "查看 " + title);
+        }
     }
     restore();
     HudScroll::clipHits(hits, int(firstHit), viewport);
@@ -255,12 +353,13 @@ DiscoverArtwork &NativeHud::prepareLibraryArtwork(const QVector<Row> &rows, int 
 
 void NativeHud::libraryFooter(double x, double y, double width) {
     const auto muted = mutedInk(ink());
-    fill(x + LibraryInset, y + LibraryFooterY + 3, 5, 5, accent());
-    text(fit(m_music->status, 10, width - 320, "regular"), x + LibraryInset + 13, y + LibraryFooterY, 10,
+    rule(x + LibraryInset, y + 769, width - LibraryInset * 2, 0.30);
+    fill(x + LibraryInset, y + LibraryFooterY + 6, 6, 6, glassAccent(libraryAccent(dark)));
+    text(fit(m_music->status, 13, width - 465, "regular"), x + LibraryInset + 13, y + LibraryFooterY, 13,
          "regular", 0, muted);
 
     const auto lane = musicCollection;
-    const auto loaded = int(m_music->lists[lane].size());
+    const auto loaded = m_savedLoadedCount;
     if (loaded == 0 && !m_music->sourceLoading()) {
         return;
     }
@@ -273,8 +372,8 @@ void NativeHud::libraryFooter(double x, double y, double width) {
     }
     const auto label =
         QStringLiteral("已载入 ") + QString::number(loaded) + " / " + QString::number(total) + " · " + hint;
-    const auto labelWidth = m_glyphs->width(label, 9, "regular");
-    text(label, x + width - LibraryInset - labelWidth, y + LibraryFooterY, 9, "regular", 0.04, muted);
+    const auto labelWidth = m_glyphs->width(label, 12, "regular", 0.04);
+    text(label, x + width - LibraryInset - labelWidth, y + LibraryFooterY, 12, "regular", 0.04, muted);
 }
 
 double NativeHud::savedScrollMaximum() const {
@@ -305,31 +404,38 @@ void NativeHud::loginPanel(double x, double y, double width) {
         }
     }
     const auto variants = registry.variants(music.provider);
-    if (!variants.isEmpty()) {
-        for (int index = 0; index < variants.size(); ++index) {
-            const auto variant = variants.at(index).toObject()["id"].toString();
-            if (variant.isEmpty()) {
-                continue;
-            }
-            const auto label = variants.at(index).toObject()["label"].toString(
-                registry.nameForVariant(music.provider, variant));
-            button((music.providerVariant == variant ? "✓ " : "") + label, x + 53 + index * 190, y + 207,
-                   180, 35, "music:variant:" + variant, 13);
+    int variantColumn = 0;
+    for (int index = 0; index < variants.size(); ++index) {
+        const auto variant = variants.at(index).toObject()["id"].toString();
+        if (variant.isEmpty()) {
+            continue;
         }
-        methods.clear();
+        const auto label = variants.at(index).toObject()["label"].toString(
+            registry.nameForVariant(music.provider, variant));
+        button((music.providerVariant == variant ? "✓ " : "") + label, x + 53 + variantColumn * 190, y + 207,
+               180, 35, "music:variant:" + variant, 13);
+        ++variantColumn;
     }
+    const bool hasVariants = variantColumn > 0;
+    const bool stackedRows = hasVariants && !methods.isEmpty();
+    const double methodsY = hasVariants ? y + 252 : y + 207;
     for (int index = 0; index < methods.size(); ++index) {
         const auto method = methods.at(index)["id"].toString();
         const auto label = methods.at(index)["label"].toString(method);
-        button(label, x + 53 + index * 145, y + 207, 140, 35, "music:login-method:" + method, 13);
+        button(label, x + 53 + index * 145, methodsY, 140, 35, "music:login-method:" + method, 13);
     }
-    if (QStringList{"qr", "wechat"}.contains(music.loginMethod)) {
-        image(music.qr, x + width / 2 - 120, y + 260, 240, 240);
+    const auto methodDescriptor = registry.loginMethod(music.provider, music.loginMethod);
+    const auto type = methodDescriptor["type"].toString();
+    if (type == "qr" || (type.isEmpty() && (music.loginMethod == "qr" || music.loginMethod == "wechat"))) {
+        const double qrSize = stackedRows ? 220. : 240.;
+        const double qrY = stackedRows ? y + 298. : y + 260.;
+        const double noticeY = stackedRows ? y + 528. : y + 520.;
+        image(music.qr, x + width / 2 - qrSize / 2., qrY, qrSize, qrSize);
         const auto notice = ProviderRegistry::instance().text(music.provider, "deviceNotice");
         if (!notice.isEmpty()) {
             const auto lines = m_glyphs->wrap(notice, width - 106, 13);
             for (int index = 0; index < lines.size(); ++index) {
-                text(lines.at(index), x + 53, y + 520 + index * 18, 13);
+                text(lines.at(index), x + 53, noticeY + index * 18, 13);
             }
         }
         if (music.canRegenerateLogin()) {
@@ -346,7 +452,7 @@ void NativeHud::loginPanel(double x, double y, double width) {
             m_contentSink->field("captcha", "短信验证码");
             m_contentSink->field("submit", "登录");
         }
-        text("手机号码（中国大陆）", x + 53, y + 278, 14);
+        text("手机号码（中国大陆）", x + 53, stackedRows ? y + 292 : y + 278, 14);
         text("短信验证码", x + 53, y + 391, 14);
         text("按 ENTER 登录", x + 53, y + 532, 12);
     }

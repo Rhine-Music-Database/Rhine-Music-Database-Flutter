@@ -124,9 +124,14 @@ const List<String> basicSettingsRejectedActionPrefixes = <String>[
 ];
 
 // [basic-setting-allows-descriptor] basicSettingAllowsDescriptor
-/// descriptor id 是否在 ONLY14 之内。
-bool basicSettingAllowsDescriptor(String descriptorId) =>
-    basicSettingsAllowedDescriptorIds.contains(descriptorId);
+/// descriptor id 是否在 ONLY14 之内；Linux 桌面额外允许窗口动作行。
+bool basicSettingAllowsDescriptor(
+  String descriptorId, {
+  SettingsPreferenceContext? context,
+}) =>
+    basicSettingsAllowedDescriptorIds.contains(descriptorId) ||
+    (descriptorId == 'window' &&
+        context?.operatingSystem == SettingsOperatingSystem.linux);
 
 /// descriptor id 属于哪个合同项；不在 ONLY14 内返回 null。
 BasicSettingId? basicSettingForDescriptor(String descriptorId) {
@@ -388,7 +393,7 @@ BasicSettingsPanelModel basicSettingsPanelModel({
   final List<SettingsRowSpec> preferenceRows = <SettingsRowSpec>[];
   for (final SettingsDescriptor descriptor
       in settingsSectionDescriptors(SettingsSectionId.preferences)) {
-    if (!basicSettingAllowsDescriptor(descriptor.id)) {
+    if (!basicSettingAllowsDescriptor(descriptor.id, context: context)) {
       continue; // ONLY14 之外：没有入口
     }
     if (!settingsVisible(descriptor, context)) {
@@ -412,7 +417,7 @@ BasicSettingsPanelModel basicSettingsPanelModel({
   final List<SettingsRowSpec> projectRows = <SettingsRowSpec>[
     for (final SettingsDescriptor descriptor
         in settingsSectionDescriptors(SettingsSectionId.project))
-      if (basicSettingAllowsDescriptor(descriptor.id))
+      if (basicSettingAllowsDescriptor(descriptor.id, context: context))
         settingsRowSpecFor(
           descriptor,
           context: context,
@@ -527,7 +532,7 @@ final class BasicSettingsDiscRotationCommand extends BasicSettingsCommand {
       'BasicSettingsDiscRotationCommand(setOn: $setOn)';
 }
 
-/// 只有动作、没有值的行（ONLY14 里只有 replay “手动显示初始化页面”）。
+/// 只有动作、没有值的行（ONLY14 的 replay 与 Linux 的 window）。
 final class BasicSettingsActionRowCommand extends BasicSettingsCommand {
   const BasicSettingsActionRowCommand({
     required super.action,
@@ -536,7 +541,8 @@ final class BasicSettingsActionRowCommand extends BasicSettingsCommand {
     required this.dispatchAction,
   });
 
-  final BasicSettingId setting;
+  /// 属于 ONLY14 时给出合同项；Linux 专属窗口行动作没有 ONLY14 枚举项。
+  final BasicSettingId? setting;
   final String descriptorId;
   final String dispatchAction;
 
@@ -681,7 +687,7 @@ BasicSettingsCommand basicSettingsCommandFor(
       return BasicSettingsUnavailableCommand(
           action: raw, rejection: BasicSettingsRejection.unknownAction, descriptorId: rowId);
     }
-    if (!basicSettingAllowsDescriptor(rowId)) {
+    if (!basicSettingAllowsDescriptor(rowId, context: context)) {
       return BasicSettingsUnavailableCommand(
           action: raw, rejection: BasicSettingsRejection.rejectedSetting, descriptorId: rowId);
     }
@@ -725,7 +731,7 @@ BasicSettingsCommand basicSettingsCommandFor(
         action: raw, rejection: BasicSettingsRejection.unknownAction);
   }
   final SettingsDescriptor descriptor = resolved.descriptor;
-  if (!basicSettingAllowsDescriptor(descriptor.id)) {
+  if (!basicSettingAllowsDescriptor(descriptor.id, context: context)) {
     return BasicSettingsUnavailableCommand(
         action: raw,
         rejection: BasicSettingsRejection.rejectedSetting,
@@ -737,15 +743,6 @@ BasicSettingsCommand basicSettingsCommandFor(
         rejection: BasicSettingsRejection.disabled,
         descriptorId: descriptor.id);
   }
-  final BasicSettingId? setting = basicSettingForDescriptor(descriptor.id);
-  if (setting == null) {
-    // allow-list 与 descriptor 表不一致（防御：真值漂移时明确报错而不是误写）。
-    return BasicSettingsUnavailableCommand(
-        action: raw,
-        rejection: BasicSettingsRejection.rejectedSetting,
-        descriptorId: descriptor.id);
-  }
-
   // 3a. 链接行：只发 open-url 命令。
   if (descriptor.kind == SettingsRowKind.link) {
     final String? url = basicSettingsProjectUrl(descriptor.id);
@@ -759,14 +756,23 @@ BasicSettingsCommand basicSettingsCommandFor(
         action: raw, descriptorId: descriptor.id, url: url);
   }
 
-  // 3b. 纯动作行（ONLY14 内只有 replay）。
+  // 3b. 纯动作行（ONLY14 的 replay 与 Linux 的 window）。
   if (descriptor.kind == SettingsRowKind.action) {
     return BasicSettingsActionRowCommand(
       action: raw,
-      setting: setting,
+      setting: basicSettingForDescriptor(descriptor.id),
       descriptorId: descriptor.id,
       dispatchAction: descriptor.action,
     );
+  }
+
+  final BasicSettingId? setting = basicSettingForDescriptor(descriptor.id);
+  if (setting == null) {
+    // allow-list 与 descriptor 表不一致（防御：真值漂移时明确报错而不是误写）。
+    return BasicSettingsUnavailableCommand(
+        action: raw,
+        rejection: BasicSettingsRejection.rejectedSetting,
+        descriptorId: descriptor.id);
   }
 
   // 3c. 取值行：当前值 -> 目标值 -> 归一化 -> Qt applySettingValue 计划。

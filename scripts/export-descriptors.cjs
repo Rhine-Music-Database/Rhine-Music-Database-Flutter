@@ -8,6 +8,7 @@ const selected = process.argv[4] ? new Set(process.argv[4].split(',').filter(Boo
 const fields = [
     'schemaVersion',
     'id',
+    'settings',
     'display',
     'variants',
     'variantPreference',

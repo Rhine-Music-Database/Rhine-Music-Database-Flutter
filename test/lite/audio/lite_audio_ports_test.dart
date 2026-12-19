@@ -83,6 +83,49 @@ void main() {
         (await uac2.route('', const LiteUac2Settings())).connected,
         isFalse,
       );
+      expect(await audio.pickIrFile(), isNull);
+    });
+
+    test('parses a picked IR file from the shared lite audio channel', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall call) async {
+        if (call.method == 'pickIrFile') {
+          return <String, Object?>{
+            'path': '/home/rhine/ir/studio.wav',
+            'name': 'studio.wav',
+          };
+        }
+        return null;
+      });
+      final MethodChannelLiteAudio audio = MethodChannelLiteAudio(
+        channel: channel,
+      );
+
+      final LiteIrFileSelection? picked = await audio.pickIrFile();
+      expect(picked?.path, '/home/rhine/ir/studio.wav');
+      expect(picked?.name, 'studio.wav');
+    });
+
+    test('handles empty IR paths and defaults a missing display name', () async {
+      Object? response;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall call) async {
+        if (call.method == 'pickIrFile') {
+          return response;
+        }
+        return null;
+      });
+      final MethodChannelLiteAudio audio = MethodChannelLiteAudio(
+        channel: channel,
+      );
+
+      response = <String, Object?>{'path': ''};
+      expect(await audio.pickIrFile(), isNull);
+
+      response = <String, Object?>{'path': '/music/room.flac'};
+      final LiteIrFileSelection? picked = await audio.pickIrFile();
+      expect(picked?.path, '/music/room.flac');
+      expect(picked?.name, '/music/room.flac');
     });
 
     test('parses engine, DSP and UAC2 responses', () async {

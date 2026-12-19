@@ -50,6 +50,7 @@ class ProviderRegistry {
     QJsonObject cachePolicy(const QString &id) const;
     QJsonObject credentialPolicy(const QString &id) const;
     QJsonObject runtimeConfig(const QString &id) const;
+    QJsonArray pluginSettings(const QString &id) const;
     QJsonObject externalPlayback(const QString &id) const;
     QJsonObject mediaPolicy(const QString &id) const;
     QString mediaUserAgent(const QString &id) const;

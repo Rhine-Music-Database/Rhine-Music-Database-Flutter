@@ -1,5 +1,6 @@
 #include "LocalMusicLibrary.h"
 #include "AppStorage.h"
+#include "PoolTaskGuard.h"
 #include <QCryptographicHash>
 #include <QBuffer>
 #include <QDateTime>
@@ -32,6 +33,19 @@ QString normalizedPath(const QString &path) {
 }
 QString string(const TagLib::String &value) {
     return QString::fromUtf8(value.toCString(true));
+}
+QString normalizedNumber(const QString &raw) {
+    auto value = raw.trimmed();
+    const auto slash = value.indexOf('/');
+    if (slash >= 0) {
+        value = value.left(slash).trimmed();
+    }
+    bool ok = false;
+    const int number = value.toInt(&ok);
+    if (!ok || number <= 0) {
+        return {};
+    }
+    return QString::number(number).rightJustified(2, QLatin1Char('0'));
 }
 struct IgnoreRule {
     QString base;
@@ -188,6 +202,20 @@ QJsonObject readTrack(const QFileInfo &file, const QString &cover, const QString
                       {"fingerprint", fingerprint(file, cover)},
                       {"date", tag && tag->year() ? QString::number(tag->year()) : QString()}};
     const auto tags = reference.properties();
+    auto genre = tags.contains("GENRE") ? string(tags.value("GENRE").toString()).trimmed() : QString();
+    if (genre.isEmpty() && tag) {
+        genre = string(tag->genre()).trimmed();
+    }
+    auto trackNumber =
+        normalizedNumber(tags.contains("TRACKNUMBER") ? string(tags.value("TRACKNUMBER").toString()) : QString());
+    if (trackNumber.isEmpty() && tag && tag->track() > 0) {
+        trackNumber = normalizedNumber(QString::number(tag->track()));
+    }
+    const auto discNumber =
+        normalizedNumber(tags.contains("DISCNUMBER") ? string(tags.value("DISCNUMBER").toString()) : QString());
+    track["genre"] = genre;
+    track["trackNumber"] = trackNumber;
+    track["discNumber"] = discNumber;
     const auto albumArtist =
         tags.contains("ALBUMARTIST") ? string(tags.value("ALBUMARTIST").toString()) : artist;
     track["albumID"] = digest((album + '\n' + albumArtist).toUtf8());
@@ -226,6 +254,7 @@ struct ScanResult {
     int reused = 0;
     int skipped = 0;
     QStringList unavailable;
+    bool failed = false;
 };
 /** 工作者只使用值快照；取消时不发布半成品，离线目录保留旧索引以便恢复。 */
 ScanResult scanRoots(const QJsonArray &roots, const QJsonArray &previous, const QString &storage,
@@ -279,7 +308,10 @@ ScanResult scanRoots(const QJsonArray &roots, const QJsonArray &previous, const 
         }
         const auto cover = folderCovers.value(directory);
         const auto cached = old.value(path);
-        if (!cached.isEmpty() && cached["fingerprint"] == fingerprint(file, cover) &&
+        // 旧版索引缺少分组字段，已解析但没有标签的曲目则保留空字符串。
+        const bool hasGroupTags = cached["genre"].isString() && cached["trackNumber"].isString() &&
+                                  cached["discNumber"].isString();
+        if (hasGroupTags && cached["fingerprint"] == fingerprint(file, cover) &&
             (cached["cover"].toString().isEmpty() ||
              QFileInfo::exists(QUrl(cached["cover"].toString()).toLocalFile()))) {
             songs.append(cached);
@@ -396,6 +428,9 @@ void LocalMusicLibrary::scan(QJsonArray entries) {
     busy = true;
     status = QStringLiteral("正在扫描文件并读取标签与封面…");
     emit changed();
+    auto fallback = ScanResult{};
+    fallback.index = m_index;
+    fallback.failed = true;
     auto watcher = new QFutureWatcher<ScanResult>(this);
     connect(watcher, &QFutureWatcher<ScanResult>::finished, this, [this, watcher, generation] {
         const auto result = watcher->result();
@@ -404,7 +439,9 @@ void LocalMusicLibrary::scan(QJsonArray entries) {
             return;
         }
         busy = false;
-        if (!save(result.index)) {
+        if (result.failed) {
+            status = QStringLiteral("本地索引扫描失败，保留原索引，请检查磁盘空间与权限");
+        } else if (!save(result.index)) {
             status = QStringLiteral("本地索引保存失败，保留原索引，请检查磁盘空间与权限");
         } else {
             m_index = result.index;
@@ -419,7 +456,12 @@ void LocalMusicLibrary::scan(QJsonArray entries) {
         }
         emit changed();
     });
-    watcher->setFuture(QtConcurrent::run(scanRoots, entries, songs(), m_storage, m_cancel));
+    watcher->setFuture(QtConcurrent::run(
+        [entries, previous = songs(), storage = m_storage, cancel = m_cancel, fallback] {
+            return Rhine::runPoolTaskValue("local-music-scan", [&] {
+                return scanRoots(entries, previous, storage, cancel);
+            }, fallback);
+        }));
 }
 void LocalMusicLibrary::removeRoot(int index) {
     if (index < 0 || index >= roots().size()) {
