@@ -72,6 +72,8 @@ set_target_properties(RhineNodeMobile PROPERTIES IMPORTED_LOCATION "${rhineNodeL
 target_sources(RhineCore PRIVATE "${CMAKE_SOURCE_DIR}/Qt/src/PlatformAndroid.cpp"
     "${CMAKE_SOURCE_DIR}/Qt/src/BridgeProcessAndroid.cpp"
     "${CMAKE_SOURCE_DIR}/Qt/src/BridgeProcess.h"
+    "${CMAKE_SOURCE_DIR}/Qt/src/AndroidLyricon.cpp"
+    "${CMAKE_SOURCE_DIR}/Qt/src/AndroidLyricon.h"
     "${CMAKE_SOURCE_DIR}/Qt/src/AndroidMediaSession.cpp"
     "${CMAKE_SOURCE_DIR}/Qt/src/AndroidMediaSession.h"
     "${CMAKE_SOURCE_DIR}/Qt/src/AndroidAssets.cpp"

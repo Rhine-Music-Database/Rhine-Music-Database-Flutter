@@ -1,6 +1,9 @@
 #include "SettingsSchema.h"
 #include "PlaybackCapabilities.h"
 #include "ArchiveKeyboard.h"
+#ifdef Q_OS_ANDROID
+#include "AndroidLyricon.h"
+#endif
 #include "GraphicsBackend.h"
 #include "Host.h"
 #include "MobileTarget.h"
@@ -1217,6 +1220,25 @@ const QVector<SettingDescriptor> &descriptors() {
              .defaultValue = On,
              .choices = onOffChoices(),
              .visible = desktopHudVisible});
+#ifdef Q_OS_ANDROID
+        add({.id = AndroidLyricon::PreferenceKey,
+             .section = SectionId::Playback,
+             .kind = SettingKind::Choice,
+             .binding = {.kind = BindingKind::Preference,
+                         .preferenceKey = AndroidLyricon::PreferenceKey,
+                         .actionPrefix = "setting:lyricon-enabled:"},
+             .storage = StorageType::OnOff,
+             .order = 94,
+             .titleEn = "LYRICON",
+             .titleZh = "Lyricon 外部歌词",
+             .description = "供 HyperLyric 显示；开启后向系统歌词模块发送在播歌曲及歌词。",
+             .showDescription = true,
+             .defaultValue = Off,
+             .choices = onOffChoices(),
+             .visible = [](const SettingsContext &context) {
+                 return !context.host || !context.host->renderOnly;
+             }});
+#endif
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
         add({.id = "cantonese-spelling",
              .section = SectionId::Playback,

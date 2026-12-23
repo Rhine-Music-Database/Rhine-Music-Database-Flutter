@@ -16,6 +16,9 @@
 #include "DesktopLyricsAppearance.h"
 #include "Host.h"
 #include "PoolTaskGuard.h"
+#ifdef Q_OS_ANDROID
+#include "AndroidLyricon.h"
+#endif
 #ifdef Q_OS_MACOS
 #include "MacMenuBarSettings.h"
 #endif
@@ -90,6 +93,11 @@ QString settingsCategory(SettingsSchema::SectionId section, const QString &id = 
     if (RHINE_DSP && (id.startsWith("dsp-") || id == "audio-exclusive")) {
         return "tuning";
     }
+#ifdef Q_OS_ANDROID
+    if (id == QLatin1String(AndroidLyricon::PreferenceKey)) {
+        return "lyrics";
+    }
+#endif
     if (id == "desktop-lyrics" || id == "menu-bar-lyrics" || id == "lyrics-blur" ||
         id == "lyrics-font-scale" || id == "cantonese-spelling") {
         return "lyrics";

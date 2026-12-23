@@ -9,6 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 import rhine.music.database.basic.BasicAudioChannel
 import rhine.music.database.porting.BasicSettingsChannel
 import rhine.music.database.lite.LiteAudioChannel
+import rhine.music.database.lyricon.LyriconChannel
 import rhine.music.database.porting.GalleryChannel
 import rhine.music.database.porting.MediaKitChannel
 import rhine.music.database.porting.MediaSessionChannel
@@ -20,6 +21,8 @@ abstract class ModeFlutterActivity : FlutterActivity() {
     protected open val installLiteAudio: Boolean get() = false
     private var messenger: BinaryMessenger? = null
     private var modeChannel: MethodChannel? = null
+    private var lyriconChannel: LyriconChannel? = null
+    private var lyriconEngine: FlutterEngine? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 进程重建或最近任务恢复时没有当次会话；先回 Flutter 入口，不能直接起业务界面。
@@ -36,6 +39,8 @@ abstract class ModeFlutterActivity : FlutterActivity() {
         val binaryMessenger = flutterEngine.dartExecutor.binaryMessenger
         messenger = binaryMessenger
         val application = applicationContext
+        lyriconChannel = LyriconChannel.install(binaryMessenger, application)
+        lyriconEngine = flutterEngine
         // 通知与媒体会话先装，BasicAudioChannel 仍拥有同一真实播放器。
         MediaSessionChannel.install(binaryMessenger, { this }, application, this)
         MediaKitChannel.install(binaryMessenger, application, this)
@@ -50,7 +55,19 @@ abstract class ModeFlutterActivity : FlutterActivity() {
         modeChannel = ModeChannel.install(binaryMessenger, application)
     }
 
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        if (lyriconEngine === flutterEngine) detachLyricon()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    private fun detachLyricon() {
+        lyriconChannel?.uninstall()
+        lyriconChannel = null
+        lyriconEngine = null
+    }
+
     override fun onDestroy() {
+        detachLyricon()
         MediaKitChannel.uninstall(this)
         MediaSessionChannel.uninstall(this)
         messenger?.let { owner ->

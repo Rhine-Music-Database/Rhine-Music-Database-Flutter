@@ -99,6 +99,7 @@ jobs:
 
       - uses: android-actions/setup-android@v3
         with:
+          cmdline-tools-version: '17093898' # 24.0; 支持 Android 37.0 的 SDK 包元数据
           packages: 'platform-tools'
 
       - name: Install Android platform, build-tools and NDK
@@ -112,6 +113,7 @@ jobs:
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager --install \
             "platforms;android-36" \
+            "platforms;android-37.0" \
             "build-tools;36.0.0" \
             "ndk;30.0.16248370" \
             "ndk;28.2.13676358"

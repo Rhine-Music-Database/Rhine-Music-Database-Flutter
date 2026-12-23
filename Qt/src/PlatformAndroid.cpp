@@ -1,3 +1,4 @@
+#include "AndroidLyricon.h"
 #include "AndroidMediaSession.h"
 #include "AppStorage.h"
 #include "Host.h"
@@ -77,6 +78,8 @@ bool writeFlutterPreference(const QString &key, const QString &value) {
         name.object<jstring>(), text.object<jstring>());
     return editor.callMethod<jboolean>("commit", "()Z");
 }
+
+const auto LyriconFlutterKey = QStringLiteral("flutter.panel/lyricon-enabled");
 
 QJsonObject flutterCookies(const QString &provider) {
     const auto raw =
@@ -158,6 +161,16 @@ bool mirrorCredentialToFlutter(const QByteArray &bytes, const QString &changedPr
     }
     return ok;
 }
+}
+
+QString AndroidLyricon::preference() {
+    return flutterPreference(LyriconFlutterKey) == QLatin1String("on") ? QStringLiteral("on")
+                                                                       : QStringLiteral("off");
+}
+
+bool AndroidLyricon::savePreference(const QString &value) {
+    return (value == QLatin1String("on") || value == QLatin1String("off")) &&
+           writeFlutterPreference(LyriconFlutterKey, value);
 }
 
 QByteArray platformCredential() {

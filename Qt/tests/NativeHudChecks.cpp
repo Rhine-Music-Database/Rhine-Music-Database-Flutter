@@ -239,6 +239,9 @@ bool checkSettingsSchema() {
         {SettingsSchema::SectionId::Playback,
          {
              "playback-preset", "lyrics-font-scale", "lyrics-blur",
+#ifdef Q_OS_ANDROID
+             "lyricon-enabled",
+#endif
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
              "cantonese-spelling",
 #endif

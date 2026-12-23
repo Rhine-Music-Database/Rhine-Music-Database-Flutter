@@ -25,6 +25,7 @@ import 'package:rhine_music_database/basic/basic_models.dart';
 import 'package:rhine_music_database/basic/platform_playback.dart';
 import 'package:rhine_music_database/basic/siren_controller.dart';
 import 'package:rhine_music_database/basic/siren_repository.dart';
+import 'package:rhine_music_database/platform/lyricon.dart';
 
 /// 让所有排队的微任务/零延迟 Future 走完（沿用 test/domain/siren_catalog_test.dart 的写法）。
 Future<void> _settle() async {
@@ -270,7 +271,63 @@ BasicController _controller(
   );
 }
 
+class _LyriconRecorder implements LyriconPort {
+  final updates = <Object?>[];
+
+  @override
+  Future<void> setEnabled(bool enabled) async => updates.add(enabled);
+
+  @override
+  Future<void> setSong(Map<String, Object?>? song) async => updates.add(song);
+
+  @override
+  Future<void> setPlayback({required bool playing, required int positionMs}) async {
+    updates.add((playing: playing, position: positionMs));
+  }
+}
+
 void main() {
+  test('Lyricon follows actual playback, offset changes and queue clear', () async {
+    final server = _Server();
+    final audio = _FakeAudio();
+    final port = _LyriconRecorder();
+    final controller = BasicController(
+      audio: audio,
+      repository: server.repository(),
+      lyriconPort: port,
+    );
+    addTearDown(controller.dispose);
+    await controller.boot();
+    await _settle();
+    await controller.openSong(controller.state.songs.first);
+    await _settle();
+    audio.emit(const BasicAudioState(
+      playing: true, durationMs: 10000, positionMs: 600, generation: 1,
+    ));
+    expect(port.updates, isEmpty);
+    controller.setLyriconEnabled(true);
+    expect(port.updates.first, true);
+    Map<String, Object?> song() =>
+        port.updates.whereType<Map<String, Object?>>().last;
+    expect(song()['title'], controller.state.playingTrack?.title);
+    final lines = (song()['lines']! as List<Map<String, Object?>>);
+    expect(lines[1]['beginMs'], 1000);
+    expect(port.updates.last, (playing: true, position: 600));
+    audio.emit(const BasicAudioState(
+      durationMs: 10000, positionMs: 4000, generation: 1,
+    ));
+    expect(port.updates.last, (playing: false, position: 4000));
+    expect(port.updates.whereType<Map<String, Object?>>().length, 1);
+    await controller.shiftLyricsOffset(300);
+    final shifted = song()['lines']! as List<Map<String, Object?>>;
+    expect(shifted[1]['beginMs'], 700);
+    expect(port.updates.last, (playing: false, position: 4000));
+    controller.clearQueue();
+    expect(port.updates.last, isNull);
+    controller.setLyriconEnabled(false);
+    expect(port.updates.last, false);
+  });
+
   group('boot / 曲库（Qt MusicSiren.cpp:36-88）', () {
     test('成功：状态文案逐字、phase=library、曲库可用', () async {
       final _Server server = _Server();

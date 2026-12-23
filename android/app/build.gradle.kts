@@ -81,11 +81,8 @@ if (releaseSigningMessage != null) {
 
 android {
     namespace = "rhine.music.database"
-    // DEDUP-43：SDK 三轴显式 pin 到 Qt 构建真值，不随 flutter.* 工具链漂移。
-    // 真值来源：output/android-build/Qt/android-build/gradle.properties
-    // （androidCompileSdkVersion / qtMinSdkVersion / qtTargetSdkVersion）。
-    // DEDUP-43：compileSdk 对齐 Qt androidCompileSdkVersion=android-36。
-    compileSdk = 36
+    // Lyricon provider 及其 AndroidX Core 依赖要求 API 37.0；不改变 Qt kit。
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -154,6 +151,7 @@ kotlin {
 
 dependencies {
     implementation(project(":media-kit-core"))
+    implementation("io.github.proify.lyricon:provider:0.1.85")
     testImplementation("junit:junit:4.13.2")
 }
 

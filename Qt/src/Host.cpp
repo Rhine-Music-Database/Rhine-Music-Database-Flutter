@@ -17,6 +17,9 @@
 #include "MusicProviders.h"
 #include "AccountService.h"
 #include "AppStorage.h"
+#ifdef Q_OS_ANDROID
+#include "AndroidLyricon.h"
+#endif
 #ifdef Q_OS_MACOS
 #include "MacMenuBarSettings.h"
 #endif
@@ -2299,6 +2302,9 @@ const QStringList &preferenceKeys() {
         "cantoneseSpelling",
         "cantonese-track-overrides",
         "lyrics-translation",
+#ifdef Q_OS_ANDROID
+        AndroidLyricon::PreferenceKey,
+#endif
         "audio-cache-limit-mib",
         "desktop-lyrics",
         "desktop-lyrics-size",
@@ -2345,6 +2351,11 @@ QString Host::preference(QString key) const {
     if (offline || !isPreferenceKey(key)) {
         return {};
     }
+#ifdef Q_OS_ANDROID
+    if (key == QLatin1String(AndroidLyricon::PreferenceKey)) {
+        return renderOnly ? QString() : AndroidLyricon::preference();
+    }
+#endif
     return AppStorage::settings().value("panel/" + key).toString();
 }
 
@@ -2403,6 +2414,14 @@ void Host::setPreference(QString key, QString value) {
                                                      : AudioOutputFormat::Policy::System);
         }
     }
+#ifdef Q_OS_ANDROID
+    if (key == QLatin1String(AndroidLyricon::PreferenceKey)) {
+        if (!offline && !renderOnly && AndroidLyricon::savePreference(value)) {
+            emit preferenceChanged(key, value);
+        }
+        return;
+    }
+#endif
     if (!offline && value.size() < 262144 && isPreferenceKey(key)) {
         AppStorage::settings().setValue("panel/" + key, value);
         // 帧生成开关是唯一"不必重启也能生效"的偏好：呈现层每帧解析 RHINE_FG，

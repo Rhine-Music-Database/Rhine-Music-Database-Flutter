@@ -1,6 +1,6 @@
 # Android（arm64-v8a）构建与平台说明
 
-Android 是当前主发布目标，只支持 `arm64-v8a`，最低 Android 9（API 28），`compileSdk` / `targetSdk` 固定为 36。
+Android 是当前主发布目标，只支持 `arm64-v8a`，最低 Android 9（API 28）。应用 `compileSdk` 为 37.0，`targetSdk` 仍为 36；Qt kit 的 Java 编译平台仍为 API 36。
 
 Flutter `EntryActivity` 是唯一 Launcher，负责模式选择与启动交接：
 
@@ -18,7 +18,7 @@ Flutter `EntryActivity` 是唯一 Launcher，负责模式选择与启动交接�
 | Flutter / Dart | Flutter 3.47.x、Dart 3.13.x；CI 固定 Flutter `3.47.8` |
 | Qt 6.12.1 Android kit | `RHINE_ANDROID_QT`，或仓库固定提交交叉编译到 `output/dependencies/qt-android` |
 | 宿主 Qt | 供 moc/rcc/qmlcachegen/androiddeployqt 使用；`QT_ROOT_DIR` / `RHINE_HOST_QT`，缺省 `/usr`，版本须与 Android kit 一致 |
-| Android SDK | `platforms;android-36`、`build-tools`；`ANDROID_SDK_ROOT` / `ANDROID_HOME` 可覆盖 |
+| Android SDK | `platforms;android-36`（Qt kit 与 media-kit-core）、`platforms;android-37.0`（应用）、`build-tools;36.0.0`；`ANDROID_SDK_ROOT` / `ANDROID_HOME` 可覆盖 |
 | Android NDK | r27 及以上；CI 用 `30.0.16248370` 编 Qt、`28.2.13676358` 给 Flutter Gradle；本地可用 `ANDROID_NDK_ROOT` 钉住 |
 | Rust | stable，Android 目标 `rustup target add aarch64-linux-android` |
 | Node.js / npm / Python / CMake / Ninja | 构建脚本、桥接 bundle、资源烘焙与 native 编译所需 |
@@ -26,8 +26,10 @@ Flutter `EntryActivity` 是唯一 Launcher，负责模式选择与启动交接�
 
 JDK 按用途区分：
 
-- Gradle / AGP：JDK 17–25，JDK 21 可同时满足 Gradle 与 Qt 交叉编译；查找顺序为 `RHINE_GRADLE_JDK` → `JAVA_HOME` → Android Studio JBR → `output/android-work/jdk` → 系统 JDK。
+- Gradle 9.3.1 / AGP 9.1.1：JDK 17–25，JDK 21 可同时满足 Gradle 与 Qt 交叉编译；查找顺序为 `RHINE_GRADLE_JDK` → `JAVA_HOME` → Android Studio JBR → `output/android-work/jdk` → 系统 JDK。
 - `patchQtAndroidJar`：需要 `javac 27.0.x`，因为本地 jar 补丁的 `EXPECTED.sha256` 按 27.0.1 录制；用 `RHINE_JAVAC_HOME` 或 `JDK27_HOME` 指定，不影响 Gradle 运行在 21 上。
+
+Lyricon `io.github.proify.lyricon:provider:0.1.85` 与其 AndroidX Core 依赖要求应用用 API 37.0 编译。已有 API 36 的环境只需用 SDK Manager 安装 `platforms;android-37.0`（例如 `sdkmanager --install "platforms;android-37.0"`），无需重编已有的 Qt kit。
 
 初始化子模块：
 
@@ -115,7 +117,7 @@ release 签名材料按以下优先级查找：
 
 `.github/workflows/flutter.yaml` 包含 Android arm64 与 Linux x64 两个 job。Android 侧：
 
-- 使用 CI 固定版本 SDK/NDK、宿主 Qt 6.12.1 与缓存 Qt kit；
+- 安装 Android SDK 平台 36 和 37.0，并继续使用宿主 Qt 6.12.1 与缓存 Qt kit；Qt kit 构建仍显式使用平台 36；
 - 只运行 `npm run build:flutter:android`，不单独覆盖优化开关；
 - 不提供发布签名材料，产物为未签名 release；
 - 以 `aapt2` 读取最终 versionCode，并上传单文件 artifact：`RMD-<versionCode>-android-arm64-v8a-unsigned`。

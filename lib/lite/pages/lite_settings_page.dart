@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../basic/basic_player_preferences.dart';
 import '../../basic/siren_controller.dart';
 import '../../data/settings/basic_settings_port.dart';
+import '../../data/settings/lyricon_settings.dart';
 import '../../domain/account/login_controller.dart';
 import '../../provider/provider_descriptor.dart';
 import '../app/lite_theme.dart';
@@ -28,9 +29,12 @@ class LiteSettingsController extends ChangeNotifier {
   BasicSettingsPackageInfo package = BasicSettingsPackageInfo.unknown;
   String quality = '';
   double uiScale = 1;
+  bool _lyriconEnabled = false;
   bool loaded = false;
   bool busy = false;
   bool _disposed = false;
+
+  bool get lyriconEnabled => _lyriconEnabled;
 
   Future<void> load() async {
     final Map<String, String> raw = await port.readAll();
@@ -50,11 +54,19 @@ class LiteSettingsController extends ChangeNotifier {
     controller.setSinglePlayAppend(
       raw['${basicSettingsPreferencePrefix}single-play-mode'] == 'append',
     );
+    if (controller.lyriconAvailable) {
+      _lyriconEnabled = raw[lyriconPanelKey] == 'on';
+      controller.setLyriconEnabled(_lyriconEnabled);
+    }
     loaded = true;
     notifyListeners();
   }
 
   Future<bool> setDark(bool dark) => _save('theme', dark ? 'dark' : 'light');
+
+  Future<bool> setLyriconEnabled(bool enabled) => controller.lyriconAvailable
+      ? _save(lyriconPreferenceKey, enabled ? 'on' : 'off')
+      : Future<bool>.value(false);
 
   Future<bool> setQuality(ProviderDescriptor descriptor, String value) {
     if (value.isEmpty ||
@@ -84,6 +96,9 @@ class LiteSettingsController extends ChangeNotifier {
         controller.setDark(value == 'dark');
       } else if (key == 'lite-ui-scale') {
         uiScale = _readUiScale(value);
+      } else if (key == lyriconPreferenceKey) {
+        _lyriconEnabled = value == 'on';
+        controller.setLyriconEnabled(_lyriconEnabled);
       } else {
         quality = value;
         controller.setRemoteQuality(value);
@@ -379,6 +394,24 @@ class LiteSettingsPage extends StatelessWidget {
             value: 'AUDIO',
             onTap: onAudioSettings,
           ),
+          if (controller.lyriconAvailable)
+            MergeSemantics(
+              child: LiteSettingRow(
+                key: const ValueKey<String>('lite-setting-lyricon'),
+                title: lyriconSettingsTitle,
+                subtitle: lyriconSettingsDescription,
+                value: '',
+                onTap: canEdit
+                    ? () => _setLyricon(context, !settings.lyriconEnabled)
+                    : null,
+                control: Switch(
+                  value: settings.lyriconEnabled,
+                  onChanged: canEdit
+                      ? (enabled) => _setLyricon(context, enabled)
+                      : null,
+                ),
+              ),
+            ),
           ?modeControl,
           const SizedBox(height: 28),
         ],
@@ -450,5 +483,11 @@ class LiteSettingsPage extends StatelessWidget {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(const SnackBar(content: Text('设置未保存，请重试')));
+  }
+
+  Future<void> _setLyricon(BuildContext context, bool enabled) async {
+    if (settings.busy) return;
+    final bool ok = await settings.setLyriconEnabled(enabled);
+    if (context.mounted && !ok) _failure(context);
   }
 }

@@ -253,6 +253,19 @@ MusicPlayer::MusicPlayer(Host *host, MusicApi *api, QObject *parent)
         }
     }
     connect(&lyrics, &LyricsController::changed, this, &MusicPlayer::changed);
+#ifdef Q_OS_ANDROID
+    if (!host->offline && !host->renderOnly) {
+        m_lyricon.setEnabled(host->preference(QLatin1String(AndroidLyricon::PreferenceKey)) == "on");
+        connect(m_host, &Host::preferenceChanged, this, [this](const QString &key, const QString &value) {
+            if (key == QLatin1String(AndroidLyricon::PreferenceKey)) {
+                m_lyricon.setEnabled(value == "on");
+                syncLyricon();
+            }
+        });
+        // Also refresh a paused track when its lyrics arrive or the user adjusts their offset.
+        connect(&lyrics, &LyricsController::changed, this, &MusicPlayer::syncLyricon, Qt::QueuedConnection);
+    }
+#endif
     connect(m_host, &Host::pluginsReloaded, this, [this] {
         // 桌面 GUI 只显示服务快照；播放服务内的歌词控制器负责重新读取当前曲目。
         if (m_host->playbackConnection() || current.isEmpty()) {
@@ -415,6 +428,9 @@ void MusicPlayer::play(QJsonObject track, std::optional<QJsonArray> source, std:
     actualQuality.clear();
     lyrics.clear();
     coverImage.clear();
+#ifdef Q_OS_ANDROID
+    m_lyriconTrackEnded = false;
+#endif
     setLoading(true);
     failed = false;
     trial = false;
@@ -879,6 +895,9 @@ void MusicPlayer::fail(QString error, FailureReason reason, const QJsonObject &d
     actualQuality.clear();
     status = error;
     setLoading(false);
+#ifdef Q_OS_ANDROID
+    m_lyricon.clearSong();
+#endif
     emit changed();
 }
 
@@ -1237,6 +1256,10 @@ void MusicPlayer::tick(double time, bool force) {
     // 播放结束或错误状态只在播放中或加载完成后触发
     if (trackEnded) {
         m_endSerial = state["ended"].toInteger();
+#ifdef Q_OS_ANDROID
+        m_lyriconTrackEnded = true;
+        m_lyricon.clearSong();
+#endif
         m_reporter.onTrackFinished(QStringLiteral("ended"), state["duration"].toDouble());
         if (pauseAfterCurrentTrack) {
             pauseAfterCurrentTrack = false;
@@ -1266,7 +1289,33 @@ void MusicPlayer::tick(double time, bool force) {
     } else if (state != previous) {
         emit changed();
     }
+#ifdef Q_OS_ANDROID
+    m_lyriconSampleReady = !loading;
+    syncLyricon();
+#endif
 }
+
+#ifdef Q_OS_ANDROID
+void MusicPlayer::syncLyricon() {
+    if (!m_lyricon.enabled()) {
+        return;
+    }
+    const qint64 durationMs = state.value("duration").toInteger();
+    const bool playing = state.value("playing").toBool() && !state.value("buffering").toBool();
+    if (!m_lyriconSampleReady || loading || failed || durationMs <= 0 || current["id"].toString().isEmpty() ||
+        (m_lyriconTrackEnded && !playing)) {
+        m_lyricon.clearSong();
+        return;
+    }
+    m_lyriconTrackEnded = false;
+    const auto id = LyricsController::trackKey(current);
+    // Preview/detail data is not a source; only the currently loaded player track can publish.
+    const auto document = lyrics.currentKey == id ? lyrics.document() : QJsonObject{};
+    m_lyricon.update(id, current["title"].toString(), current["artist"].toString(), durationMs,
+                     document, document.isEmpty() ? 0. : lyrics.offsetMs, playing,
+                     state.value("position").toInteger());
+}
+#endif
 
 void MusicPlayer::toggle() {
     if (remoteCommand("toggle", {})) {
@@ -1468,6 +1517,9 @@ void MusicPlayer::stop() {
     state["playing"] = false;
     state["position"] = 0;
     state["duration"] = 0;
+#ifdef Q_OS_ANDROID
+    m_lyricon.clearSong();
+#endif
     emit changed();
 }
 
@@ -1497,6 +1549,12 @@ bool MusicPlayer::remoteCommand(const QString &method, QJsonObject arguments) {
 void MusicPlayer::setLoading(bool value) {
     if (loading != value) {
         loading = value;
+#ifdef Q_OS_ANDROID
+        if (loading) {
+            m_lyriconSampleReady = false;
+            m_lyricon.clearSong();
+        }
+#endif
         emit loadingChanged();
     }
 }
