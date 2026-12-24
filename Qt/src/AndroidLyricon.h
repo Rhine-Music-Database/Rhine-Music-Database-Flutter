@@ -8,6 +8,7 @@
 class AndroidLyricon {
   public:
     static constexpr auto PreferenceKey = "lyricon-enabled";
+    static bool isSupported();
     static QString preference();
     static bool savePreference(const QString &value);
 
@@ -22,6 +23,8 @@ class AndroidLyricon {
                 const QJsonObject &document, double offsetMs, bool playing, qint64 positionMs);
 
   private:
+    void resetSong();
+    bool m_songUncertain = false;
     qint64 m_owner = 0;
     bool m_enabled = false;
     QString m_id, m_title, m_artist;

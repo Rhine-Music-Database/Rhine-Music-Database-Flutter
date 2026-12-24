@@ -1,10 +1,11 @@
-// 两个 Android 脚本（构建 kit、打包 APK）共用的工具链定位。
+// Android 构建脚本（构建 kit、准备资源、打包 APK）共用的工具链定位。
 //
-// 这里集中三条约定，避免两边各写一份后走偏：
+// 这里集中环境约定，避免各写一份后走偏：
 //   1. SDK 优先取 ANDROID_SDK_ROOT / ANDROID_HOME，否则 ~/Android/Sdk；
 //   2. NDK 必须在 SDK 的 ndk/ 目录下——AGP 是按版本号去那里找的，
 //      指向 /opt 之类的外部路径会在 Gradle 阶段报 "NDK not configured"；
-//   3. build-tools 取版本号最大的一套。
+//   3. build-tools 取版本号最大的一套；
+//   4. APK 需要的编译平台按模块区分，不能只检查最新一套。
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -12,6 +13,31 @@ const { spawnSync } = require('node:child_process');
 
 function sdkRoot() {
     return process.env.ANDROID_SDK_ROOT || process.env.ANDROID_HOME || path.join(os.homedir(), 'Android/Sdk');
+}
+
+/** 仅用于 APK 构建；单独编 Qt kit 时仍只需要 API 36。 */
+function checkApkPlatforms(sdk) {
+    const required = [
+        ['android-36', 'Qt kit / media-kit-core'],
+        ['android-37.0', '应用 / Lyricon'],
+    ];
+    const platforms = required.map(([name, target]) => {
+        const jar = path.join(sdk, 'platforms', name, 'android.jar');
+        const ok = fs.statSync(jar, { throwIfNoEntry: false })?.isFile() ?? false;
+        return { name, target, jar, ok };
+    });
+    const missing = platforms.filter((platform) => !platform.ok);
+    const packages = missing.map(({ name }) => `"platforms;${name}"`);
+    const installCommand = missing.length ? `sdkmanager --install ${packages.join(' ')}` : '';
+    return { platforms, missing, installCommand };
+}
+
+function assertApkPlatforms(sdk) {
+    const { missing, installCommand } = checkApkPlatforms(sdk);
+    if (missing.length) {
+        const files = missing.map(({ target, jar }) => `  ${target}：${jar}`).join('\n');
+        throw new Error(`缺少 Android SDK 编译平台：\n${files}\n请运行：${installCommand}`);
+    }
 }
 
 /** 返回 SDK 内可用的最高版本 NDK；一个都没有时退回 $ANDROID_NDK_ROOT（可能为空串）。 */
@@ -123,4 +149,13 @@ function jdkHome(workDirectory, { minMajor = 17, maxMajor = 25, systemHomes } = 
     );
 }
 
-module.exports = { sdkRoot, ndkRoot, buildToolsRoot, javaMajor, systemJdkHomes, jdkHome };
+module.exports = {
+    sdkRoot,
+    checkApkPlatforms,
+    assertApkPlatforms,
+    ndkRoot,
+    buildToolsRoot,
+    javaMajor,
+    systemJdkHomes,
+    jdkHome,
+};

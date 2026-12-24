@@ -1,12 +1,33 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'lyricon_platform_stub.dart'
     if (dart.library.io) 'dart:io'
     show Platform;
+import 'media_session.dart' show mediaSessionMethodChannel;
 
-bool get supportsLyriconPlatform => Platform.isAndroid;
+const _receiptTimeout = Duration(seconds: 3);
+
+// Never log exception messages or arguments: either can include song data.
+void _warn(String operation, Object error) {
+  debugPrint('RhineLyricon: $operation failed (${error.runtimeType})');
+}
+
+Future<bool> supportsLyriconPlatform() async {
+  if (!Platform.isAndroid) return false;
+  try {
+    return await mediaSessionMethodChannel
+            .invokeMethod<bool>('lyricon.isSupported')
+            .timeout(_receiptTimeout) ??
+        false;
+  } on Object catch (error) {
+    _warn('isSupported', error);
+    return false;
+  }
+}
 
 abstract interface class LyriconPort {
   Future<void> setEnabled(bool enabled);
@@ -15,53 +36,71 @@ abstract interface class LyriconPort {
 }
 
 class MethodChannelLyricon implements LyriconPort {
-  const MethodChannelLyricon([
-    this._channel = const MethodChannel('rhine.music.database/lyricon'),
-  ]);
+  const MethodChannelLyricon([this._channel = mediaSessionMethodChannel]);
 
   final MethodChannel _channel;
 
-  @override
-  Future<void> setEnabled(bool enabled) =>
-      _channel.invokeMethod<void>('setEnabled', enabled);
+  // The host returns true only for an accepted operation. A null/false or
+  // malformed reply must not let us suppress the next valid snapshot.
+  Future<void> _send(String method, Object? arguments) async {
+    final ack = await _channel.invokeMethod<Object?>(
+      'lyricon.$method',
+      arguments,
+    );
+    if (ack is! bool || !ack) {
+      throw PlatformException(code: 'lyricon_unavailable');
+    }
+  }
 
   @override
-  Future<void> setSong(Map<String, Object?>? song) =>
-      _channel.invokeMethod<void>('setSong', song);
+  Future<void> setEnabled(bool enabled) => _send('setEnabled', enabled);
+
+  @override
+  Future<void> setSong(Map<String, Object?>? song) => _send('setSong', song);
 
   @override
   Future<void> setPlayback({required bool playing, required int positionMs}) =>
-      _channel.invokeMethod<void>('setPlayback', <String, Object?>{
+      _send('setPlayback', <String, Object?>{
         'playing': playing,
         'positionMs': positionMs,
       });
 }
 
 typedef LyriconTrack = ({String id, String title, String artist});
+typedef _Song = ({
+  LyriconTrack track,
+  int duration,
+  Map<String, Object?>? document,
+  double offset,
+});
+typedef _Playback = ({bool playing, int position});
 
-/// One-way sidecar. Lyrics are mapped only when their document/offset changes;
-/// normal position samples never resend the timeline or affect audio.
+/// Only one channel call in flight. Keep the latest desired state, not a queue
+/// of samples. A receipt means Android accepted the update, not that the
+/// remote subscriber has rendered it. Binder retries belong to the native side.
 class LyriconPublisher {
   LyriconPublisher(this._port);
 
   final LyriconPort _port;
   bool _enabled = false;
   bool get enabled => _enabled;
-  ({
-    LyriconTrack track,
-    int duration,
-    Map<String, Object?>? document,
-    double offset,
-  })?
-  _lastSong;
-  ({bool playing, int position})? _lastPlayback;
+  _Song? _song;
+  _Playback? _playback;
+
+  bool? _lastEnabled = false;
+  _Song? _lastSong;
+  bool _songUncertain = false;
+  _Playback? _lastPlayback;
+  bool _sending = false;
+  Timer? _retry;
+  int _failures = 0;
 
   void setEnabled(bool enabled) {
     if (_enabled == enabled) return;
     _enabled = enabled;
-    _lastSong = null;
-    _lastPlayback = null;
-    _send(() => _port.setEnabled(enabled));
+    _song = null;
+    _playback = null;
+    _wake();
   }
 
   void sync({
@@ -73,160 +112,193 @@ class LyriconPublisher {
     bool playing = false,
   }) {
     if (!_enabled) return;
-    if (track == null) {
-      if (_lastSong != null) {
-        _lastSong = null;
-        _lastPlayback = null;
-        _send(() => _port.setSong(null));
-      }
-      return;
-    }
     final duration = _ms(durationMs);
-    final song = (
-      track: track,
-      duration: duration,
-      document: document,
-      offset: offsetMs,
-    );
-    if (song != _lastSong) {
-      _lastSong = song;
-      _lastPlayback = null;
-      final payload = <String, Object?>{
-        'id': track.id,
-        'title': track.title,
-        'artist': track.artist,
-        'durationMs': duration,
-        'lines': lyriconLines(
-          document,
-          durationMs: duration,
-          offsetMs: offsetMs,
-        ),
-      };
-      _send(() => _port.setSong(payload));
-    }
-    final playback = (playing: playing, position: _ms(positionMs, duration));
-    if (playback != _lastPlayback) {
-      _lastPlayback = playback;
-      _send(
-        () =>
-            _port.setPlayback(playing: playing, positionMs: playback.position),
-      );
+    final song = track == null
+        ? null
+        : (
+            track: track,
+            duration: duration,
+            document: document,
+            offset: offsetMs.isFinite ? offsetMs : 0.0,
+          );
+    final changed = _song != song;
+    _song = song;
+    _playback = song == null
+        ? null
+        : (playing: playing, position: _ms(positionMs, duration));
+    if (changed) {
+      _wake();
+    } else if (_lastPlayback != _playback) {
+      _schedule();
     }
   }
 
-  // Built-in MethodChannel delivers FIFO. Do not await IPC from the audio path.
-  void _send(Future<void> Function() send) {
-    unawaited(Future<void>.sync(send).catchError((Object _) {}));
+  void _wake() {
+    _retry?.cancel();
+    _retry = null;
+    _failures = 0;
+    _schedule();
+  }
+
+  void _schedule() {
+    if (_sending || _retry != null) return;
+    _sending = true;
+    unawaited(_drain());
+  }
+
+  Future<void> _drain() async {
+    try {
+      while (true) {
+        final enabled = _enabled;
+        final song = _song;
+        final playback = _playback;
+        var operation = 'setEnabled';
+        try {
+          if (_lastEnabled != enabled) {
+            await _port.setEnabled(enabled).timeout(_receiptTimeout);
+            _lastEnabled = enabled;
+            _lastSong = null;
+            if (!enabled) _songUncertain = false;
+            _lastPlayback = null;
+          } else if (!enabled) {
+            return;
+          } else if (_songUncertain || song != _lastSong) {
+            operation = 'setSong';
+            await _port
+                .setSong(song == null ? null : _payload(song))
+                .timeout(_receiptTimeout);
+            _lastSong = song;
+            _songUncertain = false;
+            _lastPlayback = null;
+          } else if (playback != null && playback != _lastPlayback) {
+            operation = 'setPlayback';
+            await _port
+                .setPlayback(
+                  playing: playback.playing,
+                  positionMs: playback.position,
+                )
+                .timeout(_receiptTimeout);
+            _lastPlayback = playback;
+            _failures = 0;
+          } else {
+            return;
+          }
+        } on Object catch (error) {
+          if (_failures == 0) _warn(operation, error);
+          // A lost receipt may hide a successful call. Force reconciliation
+          // even when the user switched back to the previously accepted song.
+          if (operation == 'setEnabled' ||
+              (error is PlatformException &&
+                  error.code == 'lyricon_unavailable')) {
+            _lastEnabled = null;
+          }
+          if (operation == 'setSong') _songUncertain = true;
+          _lastPlayback = null;
+          if (enabled != _enabled || song != _song) continue;
+          _failures++;
+          if (_enabled || _failures == 1) {
+            _retry = Timer(
+              Duration(seconds: 1 << (_failures - 1).clamp(0, 5)),
+              () {
+                _retry = null;
+                _schedule();
+              },
+            );
+          }
+          return;
+        }
+      }
+    } finally {
+      _sending = false;
+    }
   }
 }
 
-// Bound collection and string size before crossing the platform channel.
-const _lineLimit = 5000;
-const _wordLimit = 256;
-const _textLimit = 2048;
-const _textBudget = 65536;
-const _wordBudget = 4000;
 const _maxMs = 0x7fffffff;
 
 int _ms(double value, [int max = 0]) =>
     value.isFinite ? value.clamp(0, max > 0 ? max : _maxMs).round() : 0;
 
-double? _number(Object? value) =>
-    value is num && value.isFinite ? value.toDouble() : null;
-
-typedef _TimedText = ({
-  double start,
-  double? end,
-  String text,
-  Map<Object?, Object?> row,
-});
-
-List<_TimedText> _timedRows(Object? raw, int limit) {
-  if (raw is! List<Object?>) return const [];
-  final rows = <_TimedText>[];
-  for (final row in raw.take(limit)) {
-    if (row is! Map<Object?, Object?>) continue;
-    final start = _number(row['startMs']);
-    final text = row['text'];
-    if (start == null || text is! String || text.length > _textLimit) continue;
-    final end = _number(row['endMs']);
-    rows.add((
-      start: start,
-      end: end != null && end > start ? end : null,
-      text: text,
-      row: row,
-    ));
-  }
-  // On equal stamps Rhine highlights the last source line.
-  final byStart = {for (final row in rows) row.start: row};
-  return byStart.values.toList()..sort((a, b) => a.start.compareTo(b.start));
+// Bound before platform encoding as well as on the native side. Never
+// slice between a UTF-16 surrogate pair.
+String _metadata(String text) {
+  if (text.length <= 512) return text;
+  final last = text.codeUnitAt(511);
+  return text.substring(0, last >= 0xd800 && last <= 0xdbff ? 511 : 512);
 }
 
-/// Project a v1 timeline onto the unshifted playback clock. Plain text is
-/// intentionally not assigned invented timestamps. For the last synced line,
-/// use the song's end or a short hold when the duration is not yet known.
-List<Map<String, Object?>> lyriconLines(
-  Map<String, Object?>? document, {
-  required int durationMs,
-  required double offsetMs,
-}) {
-  if (document == null ||
-      document['version'] != 1 ||
-      (document['timing'] != 'line' && document['timing'] != 'word')) {
-    return const [];
+Map<String, Object?> _payload(_Song song) => {
+  'id': _metadata(song.track.id),
+  'title': _metadata(song.track.title),
+  'artist': _metadata(song.track.artist),
+  'durationMs': song.duration,
+  'document': _documentJson(song.document, song.offset),
+};
+
+Map<String, Object?>? _timedText(Object? value, int maxChars) {
+  if (value is! Map) return null;
+  final text = value['text'];
+  final start = value['startMs'];
+  final end = value['endMs'];
+  if (start is! num ||
+      !start.isFinite ||
+      start < 0 ||
+      start > _maxMs ||
+      (end != null &&
+          (end is! num || !end.isFinite || end <= start || end > _maxMs)) ||
+      text is! String ||
+      text.length > maxChars) {
+    return null;
   }
-  final documentOffset = _number(document['offsetMs']) ?? 0;
-  final offset = documentOffset + (offsetMs.isFinite ? offsetMs : 0);
-  if (!offset.isFinite) return const [];
-  final rows = _timedRows(document['lines'], _lineLimit);
-  final lines = <Map<String, Object?>>[];
-  var remainingText = _textBudget;
-  var remainingWords = _wordBudget;
-  for (var i = 0; i < rows.length; i++) {
-    final line = rows[i];
-    final next = i + 1 < rows.length ? rows[i + 1].start : null;
-    final boundary =
-        next ?? (durationMs > 0 ? durationMs + offset : line.start + 4000);
-    final begin = _ms(line.start - offset, durationMs);
-    if (boundary <= line.start) continue;
-    final rawEnd = line.end?.clamp(line.start, boundary).toDouble() ?? boundary;
-    final end = _ms(rawEnd - offset, durationMs);
-    if (end <= begin) continue;
-    final translation = line.row['translation'];
-    final translated = translation is String && translation.length <= _textLimit
-        ? translation
-        : '';
-    remainingText -= line.text.length + translated.length;
-    if (remainingText < 0) break;
-    final words = <Map<String, Object?>>[];
-    if (document['timing'] == 'word' && remainingWords > 0) {
-      final tokens = _timedRows(line.row['words'], _wordLimit);
-      for (var j = 0; j < tokens.length; j++) {
-        final word = tokens[j];
-        final wordBegin = _ms(word.start - offset).clamp(begin, end).toInt();
-        final nextWord = j + 1 < tokens.length
-            ? tokens[j + 1].start - offset
-            : end.toDouble();
-        final wordEnd = _ms(word.end != null ? word.end! - offset : nextWord)
-            .clamp(begin, end)
-            .toInt();
-        if (wordEnd <= wordBegin || word.text.isEmpty) continue;
-        if (remainingWords == 0 || word.text.length > remainingText) {
-          words.clear();
-          break;
-        }
-        remainingWords--;
-        remainingText -= word.text.length;
-        words.add({'beginMs': wordBegin, 'endMs': wordEnd, 'text': word.text});
-      }
+  return {
+    'startMs': start,
+    if (end is num && end.isFinite) 'endMs': end,
+    'text': text,
+  };
+}
+
+// Match AndroidLyricon.cpp: send complete source rows up to the same UTF-16
+// budget. Omit plainText and unrelated fields. Kotlin owns all timeline,
+// translation, word and Binder limits for both modes.
+String? _documentJson(Map<String, Object?>? document, double offsetMs) {
+  if (document == null || document['version'] != 1) return null;
+  final timing = document['timing'];
+  final lines = document['lines'];
+  if (timing is! String ||
+      (timing != 'line' && timing != 'word') ||
+      lines is! List) {
+    return null;
+  }
+  final base = document['offsetMs'];
+  final offset = (base is num ? base.toDouble() : 0.0) + offsetMs;
+  if (!offset.isFinite) return null;
+  final json = StringBuffer(
+    '{"version":1,"timing":"$timing","offsetMs":$offset,"lines":[',
+  );
+  var first = true;
+  for (final source in lines.take(5000)) {
+    if (source is! Map) continue;
+    final row = _timedText(source, 512);
+    if (row == null) continue;
+    final translation = source['translation'];
+    if (translation is String &&
+        translation.isNotEmpty &&
+        translation.length <= 512) {
+      row['translation'] = translation;
     }
-    lines.add({
-      'beginMs': begin,
-      'endMs': end,
-      'text': line.text,
-      if (translated.isNotEmpty) 'translation': translated,
-      if (words.isNotEmpty) 'words': words,
-    });
+    final tokens = source['words'];
+    if (timing == 'word' &&
+        tokens is List &&
+        tokens.isNotEmpty &&
+        tokens.length <= 96) {
+      final words = [for (final token in tokens) ?_timedText(token, 128)];
+      if (words.length == tokens.length) row['words'] = words;
+    }
+    final encoded = jsonEncode(row);
+    if (json.length + (first ? 0 : 1) + encoded.length + 2 > 512 * 1024) break;
+    if (!first) json.write(',');
+    json.write(encoded);
+    first = false;
   }
-  return lines;
+  return (json..write(']}')).toString();
 }

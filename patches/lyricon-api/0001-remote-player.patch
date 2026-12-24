@@ -1,0 +1,161 @@
+diff --git a/provider/src/main/kotlin/io/github/proify/lyricon/provider/internal/player/AidlRemotePlayer.kt b/provider/src/main/kotlin/io/github/proify/lyricon/provider/internal/player/AidlRemotePlayer.kt
+--- a/provider/src/main/kotlin/io/github/proify/lyricon/provider/internal/player/AidlRemotePlayer.kt
++++ b/provider/src/main/kotlin/io/github/proify/lyricon/provider/internal/player/AidlRemotePlayer.kt
+@@ -9,6 +9,5 @@
+ import android.media.session.PlaybackState
+ import android.os.Build
+ import android.os.SharedMemory
+-import android.util.Log
+ import androidx.annotation.RequiresApi
+ import io.github.proify.lyricon.core.wire.deflate
+@@ -25,21 +24,26 @@
+  */
+ @RequiresApi(Build.VERSION_CODES.O_MR1)
+-internal class AidlRemotePlayer : RemotePlayer {
+-
++internal class AidlRemotePlayer(
++    // A mapping stays valid after closing the fd. Release the mapping explicitly at detach.
++    private val mapPosition: (IRemotePlayer) -> ByteBuffer? = { player ->
++        player.positionMemory?.use { it.mapReadWrite() }
++    },
++    private val unmapPosition: (ByteBuffer) -> Unit = { SharedMemory.unmap(it) },
++) : RemotePlayer {
++
+     /** 当前连接状态是否允许发送播放器命令（由连接端点随状态转移更新）。 */
+     @Volatile
+     var isSendingEnabled: Boolean = false
+
+-    /** 远端播放器 AIDL 代理，null 表示未连接。 */
+-    private var remotePlayer: IRemotePlayer? = null
+-
+-    /** 中心服务返回的共享内存句柄。 */
+-    private var positionSharedMemory: SharedMemory? = null
+-
+-    /** [positionSharedMemory] 的读写映射缓冲。 */
+-    private var positionBuffer: ByteBuffer? = null
+-
+-    override val isActive: Boolean
+-        get() = remotePlayer?.asBinder()?.isBinderAlive == true
++    // Distinct identity even if a reconnect supplies the same Binder.
++    private class Connection(val player: IRemotePlayer) {
++        var positionBuffer: ByteBuffer? = null
++    }
++
++    @Volatile
++    private var connection: Connection? = null
++
++    override val isActive: Boolean
++        get() = connection?.player?.asBinder()?.isBinderAlive == true
+
+     /**
+@@ -51,18 +55,32 @@
+      */
+     fun attachPlayer(player: IRemotePlayer?) {
+-        detachPositionMemory()
+-        remotePlayer = player
+-        positionSharedMemory = runCatching { player?.positionMemory }
+-            .onFailure { Log.e(TAG, "Failed to get position memory", it) }
+-            .getOrNull()
+-        positionBuffer = try {
+-            positionSharedMemory?.mapReadWrite()
+-        } catch (e: Exception) {
+-            Log.e(TAG, "Failed to map position memory", e)
+-            positionSharedMemory?.close()
+-            positionSharedMemory = null
+-            null
+-        }
++        val next = player?.let(::Connection)
++        synchronized(this) {
++            val previous = connection
++            connection = next
++            previous?.positionBuffer?.let(unmapPosition)
++        }
++        if (next != null) ensureMapping(next)
++    }
++
++    private fun ensureMapping(target: Connection) {
++        synchronized(this) {
++            if (connection !== target || target.positionBuffer != null) return
++        }
++        // Never hold the write/unmap lock across Binder. A failed mapping can be
++        // reacquired by the next backed-off sample, without registering again.
++        val buffer = try {
++            mapPosition(target.player)
++        } catch (_: Exception) {
++            null
++        } ?: return
++        synchronized(this) {
++            if (connection === target && target.positionBuffer == null) {
++                target.positionBuffer = buffer
++            } else {
++                unmapPosition(buffer)
++            }
++        }
+     }
+
+     override fun setSong(song: Song?): Boolean = send {
+@@ -77,14 +95,22 @@
+         seekTo(position.coerceAtLeast(0L))
+     }
+
+-    override fun setPosition(position: Long): Boolean {
+-        return isSendingEnabled && try {
+-            positionBuffer?.putLong(0, position.coerceAtLeast(0L))
+-            true
+-        } catch (e: Exception) {
+-            Log.e(TAG, "Failed to write position", e)
+-            false
++    override fun setPosition(position: Long): Boolean {
++        if (!isSendingEnabled) return false
++        val target = connection ?: return false
++        ensureMapping(target)
++        synchronized(this) {
++            if (!isSendingEnabled || connection !== target) return false
++            val buffer = target.positionBuffer ?: return false
++            return try {
++                buffer.putLong(0, position.coerceAtLeast(0L))
++                true
++            } catch (_: Exception) {
++                target.positionBuffer = null
++                unmapPosition(buffer)
++                false
++            }
+         }
+     }
+
+     override fun setPositionUpdateInterval(interval: Int): Boolean = send {
+@@ -113,24 +139,14 @@
+      * @return 命令是否成功发出。
+      */
+     private inline fun send(block: IRemotePlayer.() -> Unit): Boolean {
+-        val player = remotePlayer
+-        return !(!isSendingEnabled || player == null) && try {
+-            block(player)
+-            true
+-        } catch (it: Exception) {
+-            Log.e(TAG, "Failed to send player command", it)
+-            false
+-        }
+-    }
+-
+-    /** 关闭位置共享内存映射并释放句柄。 */
+-    private fun detachPositionMemory() {
+-        positionBuffer = null
+-        positionSharedMemory?.close()
+-        positionSharedMemory = null
+-    }
+-
+-    private companion object {
+-        private const val TAG = "AidlRemotePlayer"
+-    }
++        val target = connection ?: return false
++        if (!isSendingEnabled) return false
++        return try {
++            block(target.player)
++            connection === target && isSendingEnabled
++        } catch (_: Exception) {
++            // The caller reports rejection with backoff; exceptions may contain lyric text.
++            false
++        }
++    }
+ }

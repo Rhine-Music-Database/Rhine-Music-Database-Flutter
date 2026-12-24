@@ -151,7 +151,7 @@ kotlin {
 
 dependencies {
     implementation(project(":media-kit-core"))
-    implementation("io.github.proify.lyricon:provider:0.1.85")
+    implementation(project(":lyricon-api"))
     testImplementation("junit:junit:4.13.2")
 }
 

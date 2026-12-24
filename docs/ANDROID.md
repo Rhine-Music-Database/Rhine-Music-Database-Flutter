@@ -18,18 +18,22 @@ Flutter `EntryActivity` 是唯一 Launcher，负责模式选择与启动交接�
 | Flutter / Dart | Flutter 3.47.x、Dart 3.13.x；CI 固定 Flutter `3.47.8` |
 | Qt 6.12.1 Android kit | `RHINE_ANDROID_QT`，或仓库固定提交交叉编译到 `output/dependencies/qt-android` |
 | 宿主 Qt | 供 moc/rcc/qmlcachegen/androiddeployqt 使用；`QT_ROOT_DIR` / `RHINE_HOST_QT`，缺省 `/usr`，版本须与 Android kit 一致 |
-| Android SDK | `platforms;android-36`（Qt kit 与 media-kit-core）、`platforms;android-37.0`（应用）、`build-tools;36.0.0`；`ANDROID_SDK_ROOT` / `ANDROID_HOME` 可覆盖 |
+| Android SDK | `platforms;android-36`（Qt kit 与 media-kit-core）、`platforms;android-37.0`（应用与 Lyricon）、`build-tools;36.0.0`；`ANDROID_SDK_ROOT` / `ANDROID_HOME` 可覆盖 |
 | Android NDK | r27 及以上；CI 用 `30.0.16248370` 编 Qt、`28.2.13676358` 给 Flutter Gradle；本地可用 `ANDROID_NDK_ROOT` 钉住 |
 | Rust | stable，Android 目标 `rustup target add aarch64-linux-android` |
 | Node.js / npm / Python / CMake / Ninja | 构建脚本、桥接 bundle、资源烘焙与 native 编译所需 |
-| 子模块 | `third_party/qt`、`third_party/Flick`、`third_party/media-kit` |
+| 子模块 | `third_party/qt`、`third_party/Flick`、`third_party/media-kit`、`third_party/lyricon-api` |
 
 JDK 按用途区分：
 
 - Gradle 9.3.1 / AGP 9.1.1：JDK 17–25，JDK 21 可同时满足 Gradle 与 Qt 交叉编译；查找顺序为 `RHINE_GRADLE_JDK` → `JAVA_HOME` → Android Studio JBR → `output/android-work/jdk` → 系统 JDK。
 - `patchQtAndroidJar`：需要 `javac 27.0.x`，因为本地 jar 补丁的 `EXPECTED.sha256` 按 27.0.1 录制；用 `RHINE_JAVAC_HOME` 或 `JDK27_HOME` 指定，不影响 Gradle 运行在 21 上。
 
-Lyricon `io.github.proify.lyricon:provider:0.1.85` 与其 AndroidX Core 依赖要求应用用 API 37.0 编译。已有 API 36 的环境只需用 SDK Manager 安装 `platforms;android-37.0`（例如 `sdkmanager --install "platforms;android-37.0"`），无需重编已有的 Qt kit。
+Lyricon SDK 0.1.85 与其 AndroidX Core 依赖要求应用用 Android API 37.0 编译。已有 API 36 的环境只需用 SDK Manager 安装 `platforms;android-37.0`，无需重编已有的 Qt kit。运行 `node scripts/build-android.cjs --prepare-only --check` 可分别检查两个平台的 `android.jar`，并查看缺失平台的安装命令。
+
+`android/lyricon-api` 只编译 `third_party/lyricon-api` 锁定版本的 `model`、`contract`（含 AIDL）和 `provider`。Gradle `preBuild` 调用 `scripts/lyricon-patches.cjs`，核对 gitlink、SDK HEAD 和源码状态，在 `build/` 下从固定提交导出 Provider 并应用 `patches/lyricon-api/0001-remote-player.patch`。补丁修复共享内存写入的错误回执和重连时映射的释放，失败即中止；不改子模块工作树，也不执行 SDK 的示例、发布或签名任务。更新 SDK 时同步更新 gitlink、`.gitmodules`、脚本中的版本锁及补丁；执行 `node --test scripts/test-lyricon-patches.cjs` 和 `:lyricon-api:testDebugUnitTest` 再验证。
+
+Lyricon 默认关闭。行动模式复用 `rhine.music.database/media_session` 的 `lyricon.*` 方法；驻派模式通过 JNI 调用同一 `LyriconHost`，由一个串行发布器持有当前 Provider。两端只发送已解析的时间轴，行内 JSON/LRC 不二次解析。通道成功只表示本地接收，不代表系统已经渲染。断连后重放最新状态，不缓存旧歌词队列。混合编码不能可靠还原：塞壬接口按严格 UTF-8 读取，本地文件由 MusicBridge 先解码；不完整响应、可识别的混合编码及无效文档不作为有效时间轴发送。
 
 初始化子模块：
 
@@ -37,7 +41,8 @@ Lyricon `io.github.proify.lyricon:provider:0.1.85` 与其 AndroidX Core 依赖�
 git submodule update --init --depth 1 \
   third_party/qt \
   third_party/Flick \
-  third_party/media-kit
+  third_party/media-kit \
+  third_party/lyricon-api
 npm ci
 ```
 

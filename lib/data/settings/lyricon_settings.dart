@@ -6,4 +6,4 @@ const String lyriconPanelKey =
     '$basicSettingsPreferencePrefix$lyriconPreferenceKey';
 const String lyriconSettingsTitle = 'Lyricon 外部歌词';
 const String lyriconSettingsDescription =
-    '供 HyperLyric 显示；开后向系统歌词模块发送在播歌曲及歌词';
+    '供 HyperLyric 显示；开启后向系统歌词模块发送在播歌曲及歌词。';

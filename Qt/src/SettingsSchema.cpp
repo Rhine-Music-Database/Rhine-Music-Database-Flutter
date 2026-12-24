@@ -1236,7 +1236,7 @@ const QVector<SettingDescriptor> &descriptors() {
              .defaultValue = Off,
              .choices = onOffChoices(),
              .visible = [](const SettingsContext &context) {
-                 return !context.host || !context.host->renderOnly;
+                 return (!context.host || !context.host->renderOnly) && AndroidLyricon::isSupported();
              }});
 #endif
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)

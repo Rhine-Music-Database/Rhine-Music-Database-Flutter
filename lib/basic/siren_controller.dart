@@ -165,10 +165,15 @@ class BasicController extends ChangeNotifier
   /// 系统媒体控件适配器；未注入 [MediaSessionPort] 时为 null。
   BasicMediaSessionAdapter? _mediaSession;
 
-  final LyriconPublisher? _lyricon;
+  LyriconPublisher? _lyricon;
   Map<String, Object?>? _richPlaybackLyrics;
 
   bool get lyriconAvailable => _lyricon != null;
+
+  /// Lite resolves the native device capability before loading preferences.
+  void attachLyricon(LyriconPort port) {
+    if (!_disposed) _lyricon ??= LyriconPublisher(port);
+  }
 
   void setLyriconEnabled(bool enabled) {
     final publisher = _lyricon;
@@ -5139,6 +5144,12 @@ class BasicController extends ChangeNotifier
           }
           _rememberDetail(detail);
           sourceUrl = detail.sourceUrl;
+          lyricUrl = detail.lyricUrl;
+        }
+      } else if (gateway == null) {
+        // 详情重播沿用直链，但 toTrack() 不带 lyricUrl。只用同曲、同直链的配套地址。
+        final SirenSong? detail = _songById[id];
+        if (detail != null && detail.sourceUrl == sourceUrl) {
           lyricUrl = detail.lyricUrl;
         }
       }

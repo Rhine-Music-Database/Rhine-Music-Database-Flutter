@@ -17,20 +17,38 @@ internal object LyriconPayload {
     private const val MAX_LINE_CHARS = 512
     private const val MAX_WORD_CHARS = 128
 
-    fun song(args: Any?): Song? {
+    // Match the maximum playback clock used by Lite. Keep all arithmetic in Long.
+    internal const val MAX_MILLIS = 2_147_483_647L
+
+    // A platform payload may be a raw map with incompatible keys, or a collection
+    // that changes during validation. Never pass a partially-built result to the SDK.
+    inline fun <T> readPayload(read: () -> T?): T? = try {
+        read()
+    } catch (_: RuntimeException) {
+        null
+    }
+
+    fun song(args: Any?): Song? = readPayload {
         val input = args as? Map<*, *> ?: return null
         val id = input["id"] as? String ?: return null
         val title = input["title"] as? String ?: return null
         val artist = input["artist"] as? String ?: return null
         val duration = millis(input["durationMs"]) ?: return null
         val source = input["lines"] as? List<*> ?: return null
-        val lines = ArrayList<RichLyricLine>(minOf(source.size, MAX_LINES))
+        buildSong(id, title, artist, duration, source)
+    }
+
+    fun buildSong(id: String, title: String, artist: String, durationMs: Long, source: List<*>): Song {
+        val duration = durationMs.coerceIn(0L, MAX_MILLIS)
+        val limit = if (duration > 0) duration else MAX_MILLIS
+        val count = source.size.coerceIn(0, MAX_LINES)
+        val lines = ArrayList<RichLyricLine>(count)
         var remainingChars = MAX_LYRIC_CHARS
         var remainingWords = MAX_WORDS
-        for (i in 0 until minOf(source.size, MAX_LINES)) {
+        for (i in 0 until count) {
             val line = source[i] as? Map<*, *> ?: continue
             val begin = millis(line["beginMs"]) ?: continue
-            val end = millis(line["endMs"]) ?: continue
+            val end = millis(line["endMs"])?.coerceAtMost(limit) ?: continue
             if (begin < 0 || end <= begin) continue
             val text = boundedText(line["text"], minOf(MAX_LINE_CHARS, remainingChars)) ?: continue
             if (text.isBlank()) continue
@@ -52,34 +70,69 @@ internal object LyriconPayload {
         }
         lines.sortBy { it.begin }
         return Song(
-            id = safePrefix(id, MAX_METADATA_CHARS),
-            name = safePrefix(title, MAX_METADATA_CHARS),
-            artist = safePrefix(artist, MAX_METADATA_CHARS),
-            duration = duration.coerceAtLeast(0L),
+            id = metadata(id),
+            name = metadata(title),
+            artist = metadata(artist),
+            duration = duration,
             lyrics = lines.takeIf { it.isNotEmpty() },
         )
     }
 
-    fun playback(args: Any?): LyriconPlayback? {
+    fun playback(args: Any?): LyriconPlayback? = readPayload {
         val input = args as? Map<*, *> ?: return null
         val playing = input["playing"] as? Boolean ?: return null
         val position = millis(input["positionMs"]) ?: return null
-        return LyriconPlayback(playing, position.coerceAtLeast(0L))
+        LyriconPlayback(playing, position.coerceIn(0L, MAX_MILLIS))
     }
 
-    private fun millis(value: Any?): Long? = when (value) {
+    fun millis(value: Any?): Long? = when (value) {
         is Int -> value.toLong()
         is Long -> value
         else -> null
     }
 
     private fun boundedText(value: Any?, max: Int): String? =
-        (value as? String)?.takeIf { it.length <= max && it.isNotEmpty() }
+        (value as? String)?.takeIf { it.length in 1..max }?.let { clean(it) }?.takeIf { it.isNotEmpty() }
 
-    private fun safePrefix(text: String, max: Int): String = when {
-        text.length <= max -> text
-        text[max - 1].isHighSurrogate() -> text.substring(0, max - 1)
-        else -> text.substring(0, max)
+    // The caller has already decoded the bytes. Don't guess an encoding, trim word
+    // separators, normalize combining marks, or parse LRC/JSON embedded in the text.
+    private fun clean(text: String, metadata: Boolean = false): String = buildString(text.length) {
+        var i = 0
+        while (i < text.length) {
+            val c = text[i++]
+            when {
+                c == '\r' || c == '\n' || c == '\u0085' || c == '\u2028' || c == '\u2029' -> {
+                    if (c == '\r' && text.getOrNull(i) == '\n') i++
+                    append(if (metadata) ' ' else '\n')
+                }
+                c == '\t' -> append(' ')
+                c == '\uFEFF' || c.isISOControl() -> Unit
+                c.isHighSurrogate() && text.getOrNull(i)?.isLowSurrogate() == true -> append(c).append(text[i++])
+                c.isSurrogate() || c == '\uFFFE' || c == '\uFFFF' -> append('\uFFFD')
+                else -> append(c)
+            }
+        }
+    }
+
+    // Bound the work even for huge strings. Avoid cutting through a surrogate pair,
+    // a combining sequence or a ZWJ emoji at the metadata boundary.
+    private fun metadata(text: String): String {
+        var end = minOf(text.length, MAX_METADATA_CHARS)
+        if (end < text.length) {
+            if (text[end - 1].isHighSurrogate() && text[end].isLowSurrogate()) end--
+            while (end > 0) {
+                val next = text.codePointAt(end)
+                val previous = text.codePointBefore(end)
+                val mark = when (Character.getType(next)) {
+                    Character.NON_SPACING_MARK.toInt(), Character.COMBINING_SPACING_MARK.toInt(),
+                    Character.ENCLOSING_MARK.toInt() -> true
+                    else -> false
+                }
+                if (!mark && next !in 0x1F3FB..0x1F3FF && next != 0x200D && previous != 0x200D) break
+                end -= Character.charCount(previous)
+            }
+        }
+        return clean(text.substring(0, end), metadata = true)
     }
 
     private fun words(
@@ -90,14 +143,15 @@ internal object LyriconPayload {
         remainingChars: Int,
     ): List<LyricWord>? {
         val source = value as? List<*> ?: return null
-        if (source.isEmpty() || source.size > minOf(MAX_WORDS_PER_LINE, remainingWords)) return null
+        val count = source.size
+        if (count !in 1..minOf(MAX_WORDS_PER_LINE, remainingWords)) return null
         var chars = remainingChars
         var lastBegin = lineBegin
-        val words = ArrayList<LyricWord>(source.size)
-        for (entry in source) {
+        val words = ArrayList<LyricWord>(count)
+        for (i in 0 until count) {
             // Partial word lists cause the SDK to rebuild and lose the line text.
             // Keep the whole timed line, without words, if any word cannot be sent.
-            val word = entry as? Map<*, *> ?: return null
+            val word = source[i] as? Map<*, *> ?: return null
             val begin = millis(word["beginMs"]) ?: return null
             val end = millis(word["endMs"]) ?: return null
             if (begin < lastBegin || end <= begin || end > lineEnd) return null

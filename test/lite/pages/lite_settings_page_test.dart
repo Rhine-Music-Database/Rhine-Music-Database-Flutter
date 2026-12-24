@@ -94,9 +94,11 @@ void main() {
     final _RecordingLyriconPort relaunchedLyricon = _RecordingLyriconPort();
     final BasicController relaunchedController = BasicController(
       audio: SilentLiteTestAudio(),
-      lyriconPort: relaunchedLyricon,
     );
     addTearDown(relaunchedController.dispose);
+    expect(relaunchedController.lyriconAvailable, isFalse);
+    relaunchedController.attachLyricon(relaunchedLyricon);
+    expect(relaunchedController.lyriconAvailable, isTrue);
     final LiteSettingsController relaunched = LiteSettingsController(
       port: port,
       controller: relaunchedController,
@@ -135,6 +137,7 @@ void main() {
     addTearDown(settings.dispose);
     await settings.load();
     expect(settings.lyriconEnabled, isFalse);
+    expect(await settings.setLyriconEnabled(true), isFalse);
     expect(await settings.setLyriconEnabled(false), isFalse);
     expect(port.values[key], 'on');
   });
@@ -181,7 +184,7 @@ void main() {
     final Finder toggle = find.byType(Switch);
     expect(find.text('Lyricon 外部歌词'), findsOneWidget);
     expect(
-      find.text('供 HyperLyric 显示；开后向系统歌词模块发送在播歌曲及歌词'),
+      find.text('供 HyperLyric 显示；开启后向系统歌词模块发送在播歌曲及歌词。'),
       findsOneWidget,
     );
     expect(tester.widget<Switch>(toggle).value, isFalse);
@@ -204,6 +207,7 @@ void main() {
         '${basicSettingsPreferencePrefix}theme': 'dark',
         '${basicSettingsPreferencePrefix}quality': 'lossless',
         '${basicSettingsPreferencePrefix}lite-ui-scale': '100',
+        'panel/lyricon-enabled': 'on',
       },
       package: const BasicSettingsPackageInfo(
         packageName: 'rhine.music.database',

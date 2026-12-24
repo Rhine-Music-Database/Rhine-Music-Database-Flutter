@@ -19,6 +19,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show SocketException;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rhine_music_database/basic/basic_models.dart';
@@ -26,6 +27,7 @@ import 'package:rhine_music_database/basic/platform_playback.dart';
 import 'package:rhine_music_database/basic/siren_controller.dart';
 import 'package:rhine_music_database/basic/siren_repository.dart';
 import 'package:rhine_music_database/platform/lyricon.dart';
+import 'package:rhine_music_database/provider/provider_gateway.dart';
 
 /// 让所有排队的微任务/零延迟 Future 走完（沿用 test/domain/siren_catalog_test.dart 的写法）。
 Future<void> _settle() async {
@@ -118,6 +120,7 @@ class _Server {
   String albumName = 'Album One';
   String Function(String id) sourceFor = _defaultSource;
   String Function(String id) lyricFor = _defaultLyric;
+  SirenHttpGet? lyricsGet;
 
   static String _defaultSource(String id) => 'https://file.test/$id.flac';
   static String _defaultLyric(String id) => 'https://file.test/$id.lrc';
@@ -241,6 +244,8 @@ class _Server {
       });
     }
     if (uri.path.endsWith('.lrc')) {
+      final get = lyricsGet;
+      if (get != null) return get(uri);
       if (lyricStatus != 200) {
         return const SirenHttpResult(statusCode: 500, bytes: <int>[]);
       }
@@ -273,6 +278,10 @@ BasicController _controller(
 
 class _LyriconRecorder implements LyriconPort {
   final updates = <Object?>[];
+  Iterable<Map<String, Object?>> get songs =>
+      updates.whereType<Map<String, Object?>>();
+  Map<String, dynamic> get document =>
+      jsonDecode(songs.last['document']! as String) as Map<String, dynamic>;
 
   @override
   Future<void> setEnabled(bool enabled) async => updates.add(enabled);
@@ -283,6 +292,34 @@ class _LyriconRecorder implements LyriconPort {
   @override
   Future<void> setPlayback({required bool playing, required int positionMs}) async {
     updates.add((playing: playing, position: positionMs));
+  }
+}
+
+class _LyricsGateway extends Fake implements ProviderGateway {
+  final requests = <Completer<Map<String, Object?>>>[];
+
+  @override
+  String get providerId => 'test';
+
+  @override
+  bool operation(String key, {bool fallback = false}) =>
+      key == 'lyrics' || key == 'playback';
+
+  @override
+  Future<String> playback({
+    required String trackId,
+    String quality = '',
+    bool alternative = false,
+  }) async => 'https://file.test/$trackId.flac';
+
+  @override
+  Future<Map<String, Object?>> wiki({required String trackId}) async => {};
+
+  @override
+  Future<Map<String, Object?>> lyricsByTrack(Map<String, Object?> track) {
+    final request = Completer<Map<String, Object?>>();
+    requests.add(request);
+    return request.future;
   }
 }
 
@@ -306,26 +343,223 @@ void main() {
     ));
     expect(port.updates, isEmpty);
     controller.setLyriconEnabled(true);
+    await _settle();
     expect(port.updates.first, true);
     Map<String, Object?> song() =>
         port.updates.whereType<Map<String, Object?>>().last;
     expect(song()['title'], controller.state.playingTrack?.title);
-    final lines = (song()['lines']! as List<Map<String, Object?>>);
-    expect(lines[1]['beginMs'], 1000);
+    Map document() => jsonDecode(song()['document']! as String) as Map;
+    expect(document()['lines'][1]['startMs'], 1000);
+    expect(document()['offsetMs'], 0);
     expect(port.updates.last, (playing: true, position: 600));
     audio.emit(const BasicAudioState(
       durationMs: 10000, positionMs: 4000, generation: 1,
     ));
+    await _settle();
     expect(port.updates.last, (playing: false, position: 4000));
     expect(port.updates.whereType<Map<String, Object?>>().length, 1);
     await controller.shiftLyricsOffset(300);
-    final shifted = song()['lines']! as List<Map<String, Object?>>;
-    expect(shifted[1]['beginMs'], 700);
+    await _settle();
+    expect(document()['offsetMs'], 300);
+    expect(document()['lines'][1]['startMs'], 1000);
     expect(port.updates.last, (playing: false, position: 4000));
     controller.clearQueue();
+    await _settle();
     expect(port.updates.last, isNull);
     controller.setLyriconEnabled(false);
+    await _settle();
     expect(port.updates.last, false);
+  });
+
+  group('Lyricon / 上游歌词', () {
+    late _Server server;
+    late _FakeAudio audio;
+    late _LyriconRecorder port;
+    late BasicController controller;
+
+    setUp(() async {
+      server = _Server();
+      audio = _FakeAudio();
+      port = _LyriconRecorder();
+      controller = BasicController(
+        audio: audio,
+        repository: server.repository(),
+        lyriconPort: port,
+      );
+      addTearDown(controller.dispose);
+      await controller.boot();
+      controller.setLyriconEnabled(true);
+      await _settle();
+    });
+
+    Future<void> reportPlaying(double positionMs) async {
+      audio.emit(
+        audio.state.copyWith(
+          playing: true,
+          buffering: false,
+          durationMs: 10000,
+          positionMs: positionMs,
+        ),
+      );
+      await _settle();
+    }
+
+    test('旧请求尚未结束即可切歌；新词到达后不接受迟到的旧词', () async {
+      final old = Completer<SirenHttpResult>();
+      final current = Completer<SirenHttpResult>();
+      server.lyricsGet = (uri) =>
+          uri.path == '/s1.lrc' ? old.future : current.future;
+      await controller.openSong(controller.state.songs.first);
+      await _settle();
+      await reportPlaying(300);
+      expect(port.songs.last['id'], 'siren:s1');
+      expect(port.songs.last['document'], isNull);
+      expect(port.updates.last, (playing: true, position: 300));
+
+      await controller.openSong(controller.state.songs[1]);
+      await _settle();
+      await reportPlaying(1200);
+      expect(
+        server.calls
+            .where((uri) => uri.path.endsWith('.lrc'))
+            .map((uri) => uri.path),
+        ['/s1.lrc', '/s2.lrc'],
+      );
+      expect(port.songs.last['id'], 'siren:s2');
+      expect(port.songs.last['document'], isNull);
+      expect(port.updates.last, (playing: true, position: 1200));
+
+      current.complete(_text('\uFEFF[00:01.00]新曲🎧 &amp; e\u0301【译文】'));
+      await _settle();
+      expect(port.document['lines'].single['text'], '新曲🎧 & e\u0301');
+      expect(port.document['lines'].single['translation'], '译文');
+      expect(port.updates.last, (playing: true, position: 1200));
+      final count = port.updates.length;
+      old.complete(_text('[00:00.00]过期'));
+      await _settle();
+      expect(port.updates, hasLength(count));
+      expect(controller.state.lyrics.single.text, '新曲🎧 & e\u0301');
+    });
+
+    final failures = <String, SirenHttpGet>{
+      '断网': (_) async => throw const SirenException(
+        '塞壬唱片请求失败：offline',
+        SocketException('offline'),
+      ),
+      '超时': (_) async => throw TimeoutException('offline'),
+      'HTTP 503': (_) async => _text('', statusCode: 503),
+      '空白': (_) async => _text(' \r\n'),
+      'UTF-8 混入无 BOM 的 UTF-32LE': (_) async => SirenHttpResult(
+        statusCode: 200,
+        bytes: [...utf8.encode('[00:01.00]不可发送'), 65, 0, 0, 0],
+      ),
+      'UTF-32BE 片段拼在 UTF-8 前': (_) async => SirenHttpResult(
+        statusCode: 200,
+        bytes: [0, 0, 0, 65, ...utf8.encode('[00:01.00]不可发送')],
+      ),
+      '歌词部分响应': (_) async => _text('[00:01.00]未完成', statusCode: 206),
+      'UTF-8 截断': (_) async =>
+          const SirenHttpResult(statusCode: 200, bytes: [0xf0, 0x9f]),
+    };
+    for (final failure in failures.entries) {
+      test('${failure.key} 不沿用上首歌词、不阻止音频，显式重试可恢复', () async {
+        await controller.openSong(controller.state.songs.first);
+        await _settle();
+        expect(port.document['lines'][0]['text'], 'line0');
+
+        server.lyricsGet = failure.value;
+        await controller.openSong(controller.state.songs[1]);
+        await _settle();
+        await reportPlaying(600);
+        expect(controller.state.lyricStatus, 'empty');
+        expect(controller.state.playbackError, isEmpty);
+        expect(audio.calls, contains('play:2'));
+        expect(port.songs.last['id'], 'siren:s2');
+        expect(
+          port.songs.where((song) => song['id'] == 'siren:s2'),
+          everyElement(containsPair('document', null)),
+        );
+        expect(port.updates.last, (playing: true, position: 600));
+
+        server.lyricsGet = (_) async => _text('[00:00.00]已恢复');
+        await controller.retry();
+        await _settle();
+        await reportPlaying(850);
+        expect(server.calls.where((u) => u.path == '/s2.lrc'), hasLength(2));
+        expect(port.songs.last['id'], 'siren:s2');
+        expect(port.document['lines'].single['text'], '已恢复');
+        expect(port.updates.last, (playing: true, position: 850));
+      });
+    }
+
+    test('同一 ID 换了播放直链，不重新请求旧直链配套的歌词', () async {
+      await controller.openSong(controller.state.songs.first);
+      await _settle();
+      expect(port.document['lines'][0]['text'], 'line0');
+      final replaced = controller.state.song!.copyWith(
+        sourceUrl: 'https://file.test/alternate.flac',
+        lyricUrl: '',
+      );
+      await controller.openSong(replaced);
+      await _settle();
+      await reportPlaying(400);
+      expect(server.calls.where((u) => u.path == '/s1.lrc'), hasLength(1));
+      expect(port.songs.last['id'], 'siren:s1');
+      expect(port.songs.last['document'], isNull);
+      expect(port.updates.last, (playing: true, position: 400));
+    });
+
+    test('插件断流后重新播放同一 ID，首代迟到的逐词文档不能覆盖新代', () async {
+      final gateway = _LyricsGateway();
+      controller.attachRemoteSearch(
+        gateway,
+        providerId: gateway.providerId,
+        providerName: 'Test',
+      );
+      Future<void> play(String id) async {
+        await controller.openRemoteTrack({'id': id, 'title': id});
+        await _settle();
+      }
+
+      Map<String, Object?> words(String text) => {
+        'version': 1,
+        'timing': 'word',
+        'offsetMs': 0,
+        'plainText': '',
+        'lines': [
+          {
+            'startMs': 0,
+            'text': text,
+            'words': [
+              {'startMs': 0, 'endMs': 800, 'text': text},
+            ],
+          },
+        ],
+      };
+
+      await play('A');
+      await play('B');
+      gateway.requests[1].completeError(const SocketException('stream closed'));
+      await _settle();
+      await reportPlaying(450);
+      expect(controller.state.lyricStatus, 'empty');
+      expect(port.songs.last['title'], 'B');
+      expect(port.songs.last['document'], isNull);
+      expect(port.updates.last, (playing: true, position: 450));
+
+      await play('A');
+      await reportPlaying(500);
+      gateway.requests[2].complete(words('新'));
+      await _settle();
+      expect(port.songs.last['title'], 'A');
+      expect(port.document['lines'].single['words'].single['text'], '新');
+      expect(port.updates.last, (playing: true, position: 500));
+      final count = port.updates.length;
+      gateway.requests.first.complete(words('旧'));
+      await _settle();
+      expect(port.updates, hasLength(count));
+      expect(controller.state.lyrics.single.text, '新');
+    });
   });
 
   group('boot / 曲库（Qt MusicSiren.cpp:36-88）', () {

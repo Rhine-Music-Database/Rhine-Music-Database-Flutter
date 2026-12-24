@@ -44,9 +44,9 @@ jobs:
             third_party/qt/qtsvg \
             third_party/qt/qtshadertools
 
-      - name: Check out Android media-kit submodule
+      - name: Check out Android media-kit and Lyricon SDK sources
         shell: bash
-        run: git submodule update --init --depth 1 third_party/media-kit
+        run: git submodule update --init --depth 1 third_party/media-kit third_party/lyricon-api
 
       - name: Check out Flick audio engine submodule
         shell: bash
@@ -58,6 +58,9 @@ jobs:
           node-version: '26.11.1'
           cache: npm
           cache-dependency-path: package-lock.json
+
+      - name: Verify pinned Lyricon SDK and provider patch
+        run: node --test scripts/test-lyricon-patches.cjs
 
       - uses: actions/setup-python@v5
         with:
@@ -99,7 +102,7 @@ jobs:
 
       - uses: android-actions/setup-android@v3
         with:
-          cmdline-tools-version: '17093898' # 24.0; 支持 Android 37.0 的 SDK 包元数据
+          cmdline-tools-version: '17093898' # 24.0; 支持 Android API 37.0 的 SDK 包元数据
           packages: 'platform-tools'
 
       - name: Install Android platform, build-tools and NDK

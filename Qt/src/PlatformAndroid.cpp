@@ -164,12 +164,13 @@ bool mirrorCredentialToFlutter(const QByteArray &bytes, const QString &changedPr
 }
 
 QString AndroidLyricon::preference() {
-    return flutterPreference(LyriconFlutterKey) == QLatin1String("on") ? QStringLiteral("on")
-                                                                       : QStringLiteral("off");
+    return isSupported() && flutterPreference(LyriconFlutterKey) == QLatin1String("on")
+               ? QStringLiteral("on")
+               : QStringLiteral("off");
 }
 
 bool AndroidLyricon::savePreference(const QString &value) {
-    return (value == QLatin1String("on") || value == QLatin1String("off")) &&
+    return isSupported() && (value == QLatin1String("on") || value == QLatin1String("off")) &&
            writeFlutterPreference(LyriconFlutterKey, value);
 }
 
