@@ -24,6 +24,9 @@ import 'package:flutter/services.dart';
 const String mediaSessionMethodChannelName =
     'rhine.music.database/media_session';
 
+/// Shared by media controls and opt-in Lyricon methods on the same engine.
+const mediaSessionMethodChannel = MethodChannel(mediaSessionMethodChannelName);
+
 /// Kotlin 侧 MediaSessionChannel.EVENT_CHANNEL 的逐字对应。
 const String mediaSessionEventChannelName =
     'rhine.music.database/media_session/events';
@@ -150,7 +153,7 @@ class MethodChannelMediaSession implements MediaSessionPort {
     MethodChannel? methodChannel,
     EventChannel? eventChannel,
   })  : _methodChannel =
-            methodChannel ?? const MethodChannel(mediaSessionMethodChannelName),
+            methodChannel ?? mediaSessionMethodChannel,
         _eventChannel =
             eventChannel ?? const EventChannel(mediaSessionEventChannelName);
 

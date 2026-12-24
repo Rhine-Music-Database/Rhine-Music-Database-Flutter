@@ -67,7 +67,33 @@ async function getText(url, valid) {
         if (!response.ok) {
             throw new Error(`塞壬唱片资源请求失败（HTTP ${response.status}）`);
         }
-        return await response.text();
+        // Do not publish a successful-looking prefix after a partial response,
+        // a broken UTF-8 sequence, or a switch to padded UTF-32 bytes.
+        if (response.status !== 200 || !response.body) {
+            return '';
+        }
+        // Android’s no-ICU fallback checks fatal UTF-8 only for a whole buffer.
+        // Cap before allocating, including the optional leading BOM.
+        const maxBytes = MAX_LYRIC_LENGTH * 3 + 3;
+        let bytes = Buffer.alloc(4096);
+        let size = 0;
+        for await (const chunk of response.body) {
+            if (!valid()) {
+                throw new Error('Stale operation');
+            }
+            const next = size + chunk.length;
+            if (next > maxBytes || chunk.includes(0)) {
+                return '';
+            }
+            if (next > bytes.length) {
+                const grown = Buffer.alloc(Math.min(maxBytes, Math.max(next, bytes.length * 2)));
+                bytes.copy(grown, 0, 0, size);
+                bytes = grown;
+            }
+            bytes.set(chunk, size);
+            size = next;
+        }
+        return valid() ? new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size)) : '';
     } finally {
         clearTimeout(timer);
     }

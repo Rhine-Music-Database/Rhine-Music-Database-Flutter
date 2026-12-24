@@ -225,6 +225,16 @@ https://github.com/Moriafly/media-kit 。仅 Android 包用它承担前台服务
 Flutter 兼容 DTO 位于 `lib/platform/media_kit.dart`。构建和分发 Android 包时须同步
 保留该组件源码、许可证和构建所需材料。
 
+## Lyricon provider
+
+Android 包使用 `third_party/lyricon-api` 子模块的 Lyricon SDK 0.1.85，
+固定提交 `7b0dfd938abe7b33763276d289361f590fba2c7e`。contract 和 model 原样编译；
+provider 在构建副本中应用 `patches/lyricon-api/0001-remote-player.patch`，
+修改 `AidlRemotePlayer.kt` 的共享内存管理、连接切换与发送结果处理。
+三个组件均来自
+https://github.com/tomakino/lyricon-api ，采用 Apache License 2.0；
+完整上游许可证位于 `android/app/src/main/assets/licenses/Lyricon-LICENSE.txt`，并收入 Android APK。
+
 ## Flick
 
 Flick Player Contributors，MIT，固定提交

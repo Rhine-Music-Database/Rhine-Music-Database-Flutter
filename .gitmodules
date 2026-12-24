@@ -93,6 +93,16 @@
 	pinned-commit = bcdcd1452cc1662ee57ff385fced21a2fb9c4ece
 	shallow = true
 	ignore = untracked
+
+# Lyricon SDK 0.1.85 (v1.1.0)；只编译 model、contract 和 provider。
+[submodule "third_party/lyricon-api"]
+	path = third_party/lyricon-api
+	url = https://github.com/tomakino/lyricon-api.git
+	branch = main
+	pinned-commit = 7b0dfd938abe7b33763276d289361f590fba2c7e
+	shallow = true
+	ignore = untracked
+
 [submodule "third_party/Flick"]
 	path = third_party/Flick
 	url = https://github.com/moss-apps/Flick.git

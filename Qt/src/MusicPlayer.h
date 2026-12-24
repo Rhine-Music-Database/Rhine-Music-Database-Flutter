@@ -2,6 +2,9 @@
 #include "LyricsController.h"
 #include "PlaybackQueue.h"
 #include "PlaybackReporter.h"
+#ifdef Q_OS_ANDROID
+#include "AndroidLyricon.h"
+#endif
 #include <QElapsedTimer>
 #include <QString>
 #include <memory>
@@ -125,6 +128,12 @@ class MusicPlayer : public QObject {
 
   private:
     PlaybackReporter m_reporter;
+#ifdef Q_OS_ANDROID
+    AndroidLyricon m_lyricon;
+    bool m_lyriconSampleReady = false;
+    bool m_lyriconTrackEnded = false;
+    void syncLyricon();
+#endif
     Host *m_host;
     MusicApi *m_api;
     quint64 m_generation = 0;

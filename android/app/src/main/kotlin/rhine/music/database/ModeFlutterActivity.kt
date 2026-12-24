@@ -50,6 +50,13 @@ abstract class ModeFlutterActivity : FlutterActivity() {
         modeChannel = ModeChannel.install(binaryMessenger, application)
     }
 
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        if (messenger === flutterEngine.dartExecutor.binaryMessenger) {
+            MediaSessionChannel.uninstall(this)
+        }
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun onDestroy() {
         MediaKitChannel.uninstall(this)
         MediaSessionChannel.uninstall(this)

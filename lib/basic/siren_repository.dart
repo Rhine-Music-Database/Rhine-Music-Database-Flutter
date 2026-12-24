@@ -30,6 +30,9 @@ const String sirenOrigin = 'https://monster-siren.hypergryph.com';
 /// 上游要求的 User-Agent（MusicBridge/client/siren.mjs:90）。
 const String sirenUserAgent = 'RhineMusicDatabase/1.0';
 
+// 每个 UTF-16 码元最多占 3 个 UTF-8 字节，另留开头 BOM。
+const int _maxLyricBytes = 3 * sirenMaxLyricLength + 3;
+
 // [siren-http-result] SirenHttpResult
 /// 一次 HTTP 取回的原始结果；[get] 注入点用它承接网络层，便于测试只写不跑。
 class SirenHttpResult {
@@ -246,10 +249,15 @@ class SirenRepository {
     if (uri == null || !uri.hasScheme || trimmed.isEmpty) {
       throw SirenException('塞壬唱片响应格式无效：歌词地址无效（$lyricUrl）');
     }
-    final SirenHttpResult result = await _fetch(uri);
+    final SirenHttpResult result = await _fetch(uri, maxBytes: _maxLyricBytes);
     if (result.statusCode != 200) {
       // siren.mjs:66-69 的 getText 分支，文案与 request() 分支不同（"资源请求失败"）。
       throw SirenException('塞壬唱片资源请求失败（HTTP ${result.statusCode}）');
+    }
+    // 歌词接口约定为完整 UTF-8。UTF-32 的 ASCII 区字节也能通过 UTF-8 解码，
+    // 但会混入 NUL；不要清掉这些字节后把损坏的时间标签当作有效歌词。
+    if (result.bytes.length > _maxLyricBytes || result.bytes.contains(0)) {
+      throw const SirenException('塞壬唱片响应解码失败：歌词内容无效或过大');
     }
     try {
       return utf8.decode(result.bytes);
@@ -340,7 +348,7 @@ class SirenRepository {
 
   // 传输
 
-  Future<SirenHttpResult> _fetch(Uri uri) async {
+  Future<SirenHttpResult> _fetch(Uri uri, {int? maxBytes}) async {
     if (_closed) {
       throw const SirenException('塞壬唱片请求已关闭');
     }
@@ -358,7 +366,7 @@ class SirenRepository {
       request.headers.set(HttpHeaders.userAgentHeader, sirenUserAgent);
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');
       final HttpClientResponse response = await request.close().timeout(timeout);
-      final Uint8List bytes = await _readBytes(response).timeout(timeout);
+      final Uint8List bytes = await _readBytes(response, maxBytes).timeout(timeout);
       return SirenHttpResult(statusCode: response.statusCode, bytes: bytes);
     } on TimeoutException {
       throw SirenException('塞壬唱片请求超时（${timeout.inSeconds} 秒）');
@@ -385,9 +393,12 @@ class SirenRepository {
     return created;
   }
 
-  Future<Uint8List> _readBytes(HttpClientResponse response) async {
+  Future<Uint8List> _readBytes(HttpClientResponse response, int? maxBytes) async {
     final BytesBuilder builder = BytesBuilder(copy: false);
     await for (final List<int> chunk in response) {
+      if (maxBytes != null && builder.length + chunk.length > maxBytes) {
+        throw const SirenException('塞壬唱片响应解码失败：歌词内容过大');
+      }
       builder.add(chunk);
     }
     return builder.takeBytes();

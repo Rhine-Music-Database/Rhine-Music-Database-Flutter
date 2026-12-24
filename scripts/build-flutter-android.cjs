@@ -52,6 +52,8 @@ const flutterVerbose = process.argv.includes('--silent')
 const JAVAC_MAJOR = 27;
 
 const sdk = toolchain.sdkRoot();
+// --flutter-only 不走资源准备，但同样要编译应用和 media-kit-core。
+toolchain.assertApkPlatforms(sdk);
 // CI 用 ANDROID_NDK_ROOT 钉住 30.0.16248370；本地若也显式设置，就以它为准，
 // 避免机器上装了更新 NDK 时悄悄换版本、与 CI 产物不一致。
 const ndk = process.env.ANDROID_NDK_ROOT || toolchain.ndkRoot(sdk);

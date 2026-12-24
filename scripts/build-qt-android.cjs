@@ -41,6 +41,8 @@ const qtVersion = '6.12.1';
 // （NDK 头里带 __INTRODUCED_IN(28)），Qt 源码里没有条件编译，所以在 API 26 下必然编不过。
 // 因此 kit 按 28 编，应用侧的 minSdk 也一并提到 28（Android 9）。
 const androidPlatform = '28';
+// APK 的 API 37.0 不改变 Qt kit 的 Java 编译平台。
+const qtJavaCompileSdk = 'android-36';
 
 // 依赖顺序即构建顺序：qtdeclarative 的 qmlcachegen 需要 qtshadertools，qtmultimedia
 // 的 QML 插件需要 qtdeclarative，qtsvg 只提供图片插件但一同进 kit。
@@ -414,6 +416,7 @@ function buildQtBase() {
             `-DCMAKE_TOOLCHAIN_FILE=${toolchainFile}`,
             // QtPlatformAndroid.cmake 直接读缓存变量，环境变量满足不了它。
             `-DANDROID_SDK_ROOT=${sdk}`,
+            `-DQT_ANDROID_API_USED_FOR_JAVA=${qtJavaCompileSdk}`,
             // Qt 的 Android 库只支持 c++_shared，静态 STL 会在这里被直接判错。
             '-DANDROID_STL=c++_shared',
             // qtbase 要编 src/android/jar，它用 Gradle 拉 AGP 与 androidx；Qt 默认在
@@ -452,6 +455,7 @@ function buildModule(name) {
             'Ninja',
             `-DCMAKE_TOOLCHAIN_FILE=${path.join(kit, 'lib', 'cmake', 'Qt6', 'qt.toolchain.cmake')}`,
             `-DANDROID_SDK_ROOT=${sdk}`,
+            `-DQT_ANDROID_API_USED_FOR_JAVA=${qtJavaCompileSdk}`,
             '-DANDROID_STL=c++_shared',
             // qtmultimedia 的 AAudio 后端要用 API 28 的符号；其余模块照常。
             `-DANDROID_PLATFORM=${androidPlatform}`,

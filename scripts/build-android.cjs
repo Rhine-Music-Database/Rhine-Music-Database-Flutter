@@ -40,6 +40,8 @@ if (!process.argv.includes('--prepare-only')) {
             '',
             '只准备 Flutter 构建所需的 Node 运行时与资源（不打包）：',
             '    node scripts/build-android.cjs --prepare-only',
+            '只检查 Flutter Android 构建前置条件（不下载资源）：',
+            '    node scripts/build-android.cjs --prepare-only --check',
         ].join('\n'),
     );
     process.exit(1);
@@ -49,7 +51,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { buildVersion, packageIdentity } = require('./release-version.cjs');
 const toolchain = require('./android-toolchain.cjs');
 
 const root = path.resolve(__dirname, '..');
@@ -81,8 +82,6 @@ const keystore = path.join(work, 'debug.keystore');
 const releaseKeystore = path.resolve('Rhine-Music-Database.key');
 const releasePasswordFile = path.resolve('Rhine-Music-Database.key.password.key');
 const useReleaseKey = fs.existsSync(releaseKeystore) && fs.existsSync(releasePasswordFile);
-const nodeMobile = require('../vendor/nodejs-mobile/android-source.json');
-const version = buildVersion();
 
 // NDK 必须落在 SDK 的 ndk/ 目录下，AGP 才按版本号找得到。
 const ndk = toolchain.ndkRoot(sdk);
@@ -117,6 +116,7 @@ function toolEnvironment(extra = {}) {
 
 /** nodejs-mobile 的 Android 预编译包：libnode.so 按 ABI 分目录，sha256 与 iOS 一样钉死。 */
 function prepareNodeMobile() {
+    const nodeMobile = require('../vendor/nodejs-mobile/android-source.json');
     const archive = path.join(dependencies, 'nodejs-mobile-android.zip');
     fs.mkdirSync(dependencies, { recursive: true });
     if (fs.existsSync(archive) && createHash(archive) !== nodeMobile.sha256) {
@@ -326,17 +326,16 @@ function findApk(directory) {
     return found.sort((a, b) => rank(a) - rank(b) || fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
 }
 
-/** `--check`：只体检不出包。缺 Qt Android kit 时这是唯一能在几秒内跑完的入口。 */
+/** `--prepare-only --check`：只体检，不下载资源或出包。 */
 function reportPrerequisites() {
     const rows = [];
     const add = (label, value, ok) => rows.push({ label, value, ok });
     add('Qt Android kit', kit, fs.existsSync(path.join(kit, 'bin', 'qt-cmake')));
     add('Android SDK', sdk, fs.existsSync(sdk));
-    add(
-        'platform android-36',
-        path.join(sdk, 'platforms', 'android-36'),
-        fs.existsSync(path.join(sdk, 'platforms', 'android-36')),
-    );
+    const { platforms, installCommand } = toolchain.checkApkPlatforms(sdk);
+    for (const { name, target, jar, ok } of platforms) {
+        add(`platform ${name}（${target}）`, jar, ok);
+    }
     let buildToolsPath = '';
     try {
         buildToolsPath = findBuildTools();
@@ -359,6 +358,9 @@ function reportPrerequisites() {
     for (const row of rows) {
         console.log(`  ${row.ok ? ' ok ' : 'MISS'}  ${row.label}: ${row.value}`);
     }
+    if (installCommand) {
+        console.log(`安装缺失的 Android SDK 编译平台：${installCommand}`);
+    }
     const missing = rows.filter((row) => !row.ok && row.label !== 'libnode.so');
     if (missing.length > 0) {
         console.log(`\n还缺 ${missing.length} 项依赖；完整说明见 docs/ANDROID.md。`);
@@ -370,7 +372,8 @@ if (process.argv.includes('--check')) {
     process.exit(0);
 }
 
-// 前置检查先做：缺 Qt kit 时不该先把几十 MB 资源重新打一遍再失败。
+// 缺编译平台或 Qt kit 时不该先把几十 MB 资源重新打一遍再失败。
+toolchain.assertApkPlatforms(sdk);
 const qtCmake = path.join(kit, 'bin', 'qt-cmake');
 if (!fs.existsSync(qtCmake)) {
     throw new Error(
@@ -412,6 +415,8 @@ if (prepareOnly) {
     process.exit(0);
 }
 
+const { buildVersion, packageIdentity } = require('./release-version.cjs');
+const version = buildVersion();
 // 用发布密钥时不必再生成调试密钥；--unsigned 本来也不签名。
 if (!useReleaseKey && !unsigned) {
     ensureKeystore();

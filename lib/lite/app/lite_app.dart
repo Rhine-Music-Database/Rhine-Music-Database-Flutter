@@ -17,6 +17,7 @@ import '../../domain/account/login_controller.dart';
 import '../../domain/collection/local_collection_store.dart';
 import '../../domain/mv/mv_controller.dart';
 import '../../domain/search/catalog_search.dart';
+import '../../platform/lyricon.dart';
 import '../../platform/media_session.dart';
 import '../../platform/gallery.dart';
 import '../../cli/cli_bridge.dart';
@@ -69,6 +70,7 @@ class LiteApp extends StatefulWidget {
     this.modeStore,
     this.settingsPort,
     this.mediaSessionPort,
+    this.lyriconPort,
     this.pluginBridge,
     this.gallery,
   });
@@ -77,6 +79,10 @@ class LiteApp extends StatefulWidget {
   final ModeStore? modeStore;
   final BasicSettingsPort? settingsPort;
   final MediaSessionPort? mediaSessionPort;
+
+  /// Tests can inject a port without probing the Android host.
+  final LyriconPort? lyriconPort;
+
   final PluginBridgeClient? pluginBridge;
   final GalleryPort? gallery;
 
@@ -123,6 +129,7 @@ class _LiteAppState extends State<LiteApp> {
     collections: _collections,
     preferences: _preferences,
     mediaSessionPort: widget.mediaSessionPort ?? MethodChannelMediaSession(),
+    lyriconPort: widget.lyriconPort,
     indexPool: BasicLibraryIndexPool(),
     // [perf] 播放 tick 的 10Hz 进度只走窄通道（playbackPosition/lyricLineIndex），
     // 不再 notifyListeners 全树重建；列表滚动不再被播放进度拍打断。
@@ -198,6 +205,12 @@ class _LiteAppState extends State<LiteApp> {
   Future<void> _start() async {
     if (kDebugMode) LitePerfMonitor.count('lite_app_start');
     try {
+      // Resolve device eligibility before restoring any saved opt-in.
+      if (!_controller.lyriconAvailable) {
+        final bool supported = await supportsLyriconPlatform();
+        if (!mounted || _closing) return;
+        if (supported) _controller.attachLyricon(const MethodChannelLyricon());
+      }
       await _settings.load();
       if (kDebugMode) LitePerfMonitor.event('settings_loaded');
       if (!mounted) return;
