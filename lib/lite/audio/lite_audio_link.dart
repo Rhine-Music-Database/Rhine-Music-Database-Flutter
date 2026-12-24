@@ -30,6 +30,7 @@ class LiteAudioLink extends ChangeNotifier {
     this.storageKey = '${basicSettingsPreferencePrefix}lite-audio-config',
     this.fadeDurationMs,
     this.streamInfoPollingEnabled = true,
+    this.restorationModelAvailable = kLiteAudioRestorationModelAvailable,
   });
 
   final BasicAudioPort audio;
@@ -39,6 +40,7 @@ class LiteAudioLink extends ChangeNotifier {
   final String storageKey;
   final int? fadeDurationMs;
   final bool streamInfoPollingEnabled;
+  final bool restorationModelAvailable;
 
   LiteAudioConfig _config = const LiteAudioConfig();
   LiteAudioConfig _lastStableConfig = const LiteAudioConfig();
@@ -120,6 +122,12 @@ class LiteAudioLink extends ChangeNotifier {
       _config = const LiteAudioConfig();
       repaired = true;
     }
+    if (!restorationModelAvailable && _config.audioRestoration.enabled) {
+      _config = _config.copyWith(
+        audioRestoration: const LiteAudioRestorationConfig(),
+      );
+      repaired = true;
+    }
     _lastStableConfig = _config;
     if (raw != null && (repaired || version < LiteAudioConfig.schemaVersion)) {
       await storage.write(storageKey, jsonEncode(_config.toJson()));
@@ -164,7 +172,9 @@ class LiteAudioLink extends ChangeNotifier {
 
   Future<bool> update(LiteAudioConfig value) {
     if (_disposed || !_loaded) return Future<bool>.value(false);
-    _config = value;
+    _config = !restorationModelAvailable && value.audioRestoration.enabled
+        ? value.copyWith(audioRestoration: const LiteAudioRestorationConfig())
+        : value;
     _configRevision += 1;
     notifyListeners();
     final Completer<bool> completer = _commitCompleter ??= Completer<bool>();
@@ -403,8 +413,7 @@ class LiteAudioLink extends ChangeNotifier {
     }
     try {
       await applyDsp();
-      if (_dspStatus.message.isNotEmpty &&
-          _dspStatus.message != '等待音频会话') {
+      if (_dspStatus.message.isNotEmpty && _dspStatus.message != '等待音频会话') {
         throw StateError(_dspStatus.message);
       }
     } on Object catch (error) {
@@ -624,9 +633,11 @@ class LiteAudioLink extends ChangeNotifier {
     } else if (!_config.uac2.autoReconnect) {
       _reconnectDevice = null;
     }
-    final LiteUac2Device? autoEngageTarget = devices
-        .where((LiteUac2Device device) => device.hasPermission)
-        .firstOrNull ?? devices.firstOrNull;
+    final LiteUac2Device? autoEngageTarget =
+        devices
+            .where((LiteUac2Device device) => device.hasPermission)
+            .firstOrNull ??
+        devices.firstOrNull;
     if (_config.uac2.autoEngageUsbDac &&
         !_uac2RouteHeld &&
         autoEngageTarget != null &&
@@ -771,10 +782,7 @@ class LiteAudioLink extends ChangeNotifier {
               await (uac2 as LiteUac2ControlPort).setPlaybackActive(false);
             }
             await configureEngine();
-            if (await _reloadOutputAndApply(
-              _config,
-              resumePlayback: false,
-            )) {
+            if (await _reloadOutputAndApply(_config, resumePlayback: false)) {
               await applyDsp();
             }
           }

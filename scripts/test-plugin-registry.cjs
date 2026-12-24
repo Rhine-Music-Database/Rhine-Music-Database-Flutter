@@ -365,6 +365,47 @@ test('pauses a plugin after create fails and keeps request errors local to a hea
     assert.ok(await registry.load('healthy', {}));
 });
 
+test('retries transient entry read failures without poisoning the registry', async (t) => {
+    const first = createRegistry(t, { plugin: { manifest: manifest('plugin') } });
+    const second = createRegistry(t, { plugin: { manifest: manifest('plugin') } });
+    const entries = new Set([
+        path.join(first.catalog()[0].directory, 'entry.cjs'),
+        path.join(second.catalog()[0].directory, 'entry.cjs'),
+    ]);
+    const originalRead = fs.readFileSync;
+    let failuresRemaining = 0;
+    fs.readFileSync = function guardedRead(file, ...args) {
+        if (entries.has(path.resolve(String(file))) && failuresRemaining > 0) {
+            failuresRemaining -= 1;
+            throw Object.assign(new Error('temporary external-storage read failure'), {
+                code: 'EACCES',
+            });
+        }
+        return originalRead.call(this, file, ...args);
+    };
+    try {
+        // 单次瞬时失败在一次重试内恢复，首个请求无须把错误抛给用户。
+        failuresRemaining = 1;
+        const recovered = await first.load('plugin', {});
+        assert.equal(failuresRemaining, 0);
+        assert.equal(typeof recovered.dispatchNative, 'function');
+
+        // 超过重试预算仍保留可识别原因，但不写 loadFailures；
+        // 外部存储恢复后，下一次请求可直接重试成功。
+        failuresRemaining = 2;
+        await assert.rejects(
+            () => second.load('plugin', {}),
+            (error) => error?.errorKey === 'plugin.load-failed' && error.message === '插件加载失败（EACCES）',
+        );
+        assert.equal(second.loadFailure('plugin'), undefined);
+        failuresRemaining = 0;
+        const afterRecovery = await second.load('plugin', {});
+        assert.equal(typeof afterRecovery.dispatchNative, 'function');
+    } finally {
+        fs.readFileSync = originalRead;
+    }
+});
+
 test('compares strict SemVer including pre-releases, large numeric components and build metadata', () => {
     assert.equal(compareVersions('1.10.0', '1.9.0'), 1);
     assert.equal(compareVersions('1.0.1-rc.10', '1.0.1-rc.9'), 1);

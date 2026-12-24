@@ -2,6 +2,10 @@
 library;
 
 const Object _unset = Object();
+const bool kLiteAudioRestorationModelAvailable = bool.fromEnvironment(
+  'RHINE_SOUNDEX_MODEL_AVAILABLE',
+  defaultValue: false,
+);
 
 // [lite-audio-engine] LiteAudioEngine
 enum LiteAudioEngine { androidManaged, lowLatency, usbDac }
@@ -650,6 +654,27 @@ class LiteFadeConfig {
   int get hashCode => durationMs.hashCode;
 }
 
+class LiteAudioRestorationConfig {
+  const LiteAudioRestorationConfig({this.enabled = false});
+
+  final bool enabled;
+
+  LiteAudioRestorationConfig copyWith({bool? enabled}) =>
+      LiteAudioRestorationConfig(enabled: enabled ?? this.enabled);
+
+  Map<String, Object?> toJson() => <String, Object?>{'enabled': enabled};
+
+  factory LiteAudioRestorationConfig.fromJson(Object? value) =>
+      LiteAudioRestorationConfig(enabled: _map(value)['enabled'] == true);
+
+  @override
+  bool operator ==(Object other) =>
+      other is LiteAudioRestorationConfig && other.enabled == enabled;
+
+  @override
+  int get hashCode => enabled.hashCode;
+}
+
 enum LiteUac2FormatPreference { highestQuality, compatibility, custom }
 
 enum LiteDsdOutputMode { auto, forcePcm, forceDop, native }
@@ -1051,6 +1076,7 @@ class LiteAudioConfig {
     this.extendedVolume = 1,
     this.antlClip = false,
     this.fade = const LiteFadeConfig(),
+    this.audioRestoration = const LiteAudioRestorationConfig(),
     this.uac2 = const LiteUac2Settings(),
   });
 
@@ -1064,13 +1090,13 @@ class LiteAudioConfig {
   final double extendedVolume;
   final bool antlClip;
   final LiteFadeConfig fade;
+  final LiteAudioRestorationConfig audioRestoration;
   final LiteUac2Settings uac2;
 
   /// Engine API choice and DAC stream geometry require a native output rebuild.
   /// EQ, dynamics, FX, passthrough and tuning remain real-time setters.
   bool requiresOutputReloadFrom(LiteAudioConfig previous) =>
-      engine != previous.engine ||
-      uac2.requiresOutputReloadFrom(previous.uac2);
+      engine != previous.engine || uac2.requiresOutputReloadFrom(previous.uac2);
 
   LiteAudioConfig copyWith({
     LiteAudioEngine? engine,
@@ -1083,6 +1109,7 @@ class LiteAudioConfig {
     double? extendedVolume,
     bool? antlClip,
     LiteFadeConfig? fade,
+    LiteAudioRestorationConfig? audioRestoration,
     LiteUac2Settings? uac2,
   }) => LiteAudioConfig(
     engine: engine ?? this.engine,
@@ -1144,6 +1171,7 @@ class LiteAudioConfig {
     fade: fade == null
         ? this.fade
         : LiteFadeConfig(durationMs: fade.durationMs.clamp(0, 1000)),
+    audioRestoration: audioRestoration ?? this.audioRestoration,
     uac2: LiteUac2Settings.fromJson((uac2 ?? this.uac2).toJson()),
   );
 
@@ -1159,6 +1187,7 @@ class LiteAudioConfig {
     'extendedVolume': extendedVolume,
     'antiClip': antlClip,
     'fade': fade.toJson(),
+    'audioRestoration': audioRestoration.toJson(),
     'uac2': uac2.toJson(),
   };
 
@@ -1204,6 +1233,9 @@ class LiteAudioConfig {
       extendedVolume: _clamp(_db(map['extendedVolume']), 1, 2),
       antlClip: map['antiClip'] == true,
       fade: LiteFadeConfig.fromJson(map['fade']),
+      audioRestoration: LiteAudioRestorationConfig.fromJson(
+        map['audioRestoration'],
+      ),
       uac2: LiteUac2Settings.fromJson(map['uac2']),
     );
   }
@@ -1221,6 +1253,7 @@ class LiteAudioConfig {
       other.extendedVolume == extendedVolume &&
       other.antlClip == antlClip &&
       other.fade == fade &&
+      other.audioRestoration == audioRestoration &&
       other.uac2 == uac2 &&
       other.graphicEq.asMap().entries.every(
         (MapEntry<int, double> entry) => entry.value == graphicEq[entry.key],
@@ -1238,6 +1271,7 @@ class LiteAudioConfig {
     extendedVolume,
     antlClip,
     fade,
+    audioRestoration,
     uac2,
   );
 }

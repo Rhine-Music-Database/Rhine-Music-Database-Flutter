@@ -178,6 +178,50 @@ const deployDirectory = path.resolve(
     process.env.RHINE_QT_ANDROID_DEPLOY_DIR || path.join(buildDirectory, 'Qt/android-build'),
 );
 const jobs = process.env.RHINE_BUILD_JOBS || String(Math.max(4, Math.min(8, os.cpus().length)));
+const soundExModelPath = path.resolve('third_party/soundex/soundex-live.bin');
+const soundExAssetDirectory = path.resolve('output/android-resources/SoundEx');
+
+function validSoundExModel(file) {
+    try {
+        const stat = fs.statSync(file);
+        if (!stat.isFile() || stat.size < 24) {
+            return false;
+        }
+        const header = Buffer.alloc(24);
+        const fd = fs.openSync(file, 'r');
+        try {
+            fs.readSync(fd, header, 0, 24, 0);
+        } finally {
+            fs.closeSync(fd);
+        }
+        if (header.subarray(0, 8).toString('latin1') !== 'SDEXLIVE') {
+            return false;
+        }
+        const version = header.readUInt32LE(8);
+        const width = header.readUInt32LE(12);
+        const history = header.readUInt32LE(16);
+        const floats = header.readUInt32LE(20);
+        return (
+            version === 1 &&
+            width === 96 &&
+            history === 256 &&
+            floats === 1950420 &&
+            stat.size === 24 + floats * 4
+        );
+    } catch {
+        return false;
+    }
+}
+
+const soundExModelAvailable = validSoundExModel(soundExModelPath);
+
+function stageSoundExModel() {
+    fs.rmSync(soundExAssetDirectory, { recursive: true, force: true });
+    fs.mkdirSync(soundExAssetDirectory, { recursive: true });
+    if (soundExModelAvailable) {
+        fs.copyFileSync(soundExModelPath, path.join(soundExAssetDirectory, 'soundex-live.bin'));
+    }
+}
 
 function run(command, args, options = {}) {
     console.log(`\n$ ${[command, ...args].join(' ')}`);
@@ -484,6 +528,7 @@ if (flutterOnly) {
 //    补丁到全部收尾校验都包在 try 里，任何一步失败都不会把补丁留在树上。
 try {
     applyFlickPatches(root);
+    stageSoundExModel();
 
     run(
         flutter,
@@ -500,6 +545,7 @@ try {
             `rhineJavacHome=${javacHome}`,
             '--android-project-arg',
             'force-version-code-ignoring-abi=true',
+            `--dart-define=RHINE_SOUNDEX_MODEL_AVAILABLE=${soundExModelAvailable ? 'true' : 'false'}`,
             ...(flutterVerbose ? ['--verbose'] : []),
         ],
         { env: environment },
@@ -580,5 +626,10 @@ try {
     const reverted = restoreFlickPatches(root);
     if (reverted.length > 0) {
         console.log(`Flick patches reverted: ${reverted.join(', ')}`);
+    }
+    if (!soundExModelAvailable) {
+        console.warn(
+            '\n警告：未在 third_party/soundex/soundex-live.bin 检测到有效音频重构模型，LiteMode 音频重构开关已关闭并置灰。',
+        );
     }
 }

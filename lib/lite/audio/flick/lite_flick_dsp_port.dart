@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../../debug/lite_perf.dart';
 import '../../flick_bridge/api/audio_api.dart' as rust_audio;
@@ -65,6 +66,8 @@ abstract interface class LiteFlickDspBackend {
   Future<void> clearIr();
 
   Future<void> setExtendedGain(double gainDb);
+
+  Future<bool> setAudioRestoration({required bool enabled});
 
   Future<void> applyOptions(LiteUac2Settings settings);
 
@@ -216,6 +219,21 @@ class FlickNativeDspBackend implements LiteFlickDspBackend {
       rust_audio.audioSetReplaygain(gainDb: gainDb);
 
   @override
+  Future<bool> setAudioRestoration({required bool enabled}) async {
+    try {
+      final Object? value = await const MethodChannel(liteAudioChannelName)
+          .invokeMethod<Object?>('audioRestorationSet', <String, Object?>{
+            'enabled': enabled,
+          });
+      return value == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
   Future<void> applyOptions(LiteUac2Settings settings) async {
     final LiteUac2Settings effective = settings.effectiveDspSettings;
     final FlickOutputConfiguration output = flickOutputConfigurationFor(
@@ -319,6 +337,7 @@ class FlickNativeDspBackend implements LiteFlickDspBackend {
       width: 1,
     );
     await setExtendedGain(0);
+    await setAudioRestoration(enabled: false);
     await clearIr();
   }
 
@@ -408,9 +427,15 @@ class LiteFlickDspPort implements LiteAudioPort, LiteAudioOptionsPort {
         skipped: const <String>['等待 Flick 引擎启动后应用'],
       );
     }
-    return _runExclusive(
-      () => _applyPayload(payload, preserveUnverifiedDsp: true),
-    );
+    return _runExclusive(() async {
+      // 首个播放会话开始时引擎可能刚由 prepareEngine 重建；在该引擎上先
+      // 重放一次选项（bit-perfect / 原始流 / DSD），再下发完整 DSP 链。
+      if (!(_options.bitPerfect || _options.rawStream) ||
+          await _backend.passthroughAllowed() == true) {
+        await _backend.applyOptions(_options);
+      }
+      return _applyPayload(payload, preserveUnverifiedDsp: true);
+    });
   }
 
   Future<LiteDspStatus> applyStaged() async {
@@ -418,14 +443,21 @@ class LiteFlickDspPort implements LiteAudioPort, LiteAudioOptionsPort {
       return const LiteDspStatus(message: 'DSP 已释放');
     }
     final LiteAudioPayload? payload = _stagedPayload;
-    if (payload == null) {
-      return const LiteDspStatus(skipped: <String>['等待音频设置加载']);
-    }
     if (!_backend.audioInitialized) {
       return const LiteDspStatus(skipped: <String>['等待 Flick 引擎启动后应用']);
     }
     final LiteUac2Settings options = _options;
     return _runExclusive(() async {
+      if (payload == null) {
+        if (!(options.bitPerfect || options.rawStream) ||
+            await _backend.passthroughAllowed() == true) {
+          await _backend.applyOptions(options);
+          if (options.bitPerfect || options.rawStream) {
+            await _backend.setAudioRestoration(enabled: false);
+          }
+        }
+        return const LiteDspStatus(skipped: <String>['等待音频设置加载']);
+      }
       await _backend.applyOptions(options);
       return _applyPayload(payload, preserveUnverifiedDsp: true);
     });
@@ -461,9 +493,12 @@ class LiteFlickDspPort implements LiteAudioPort, LiteAudioOptionsPort {
   Future<void> applyOptions(LiteUac2Settings settings) async {
     if (_disposed) return;
     _options = settings.effectiveDspSettings;
-    if (!_backend.audioInitialized) return;
     final LiteUac2Settings options = _options;
-    await _runExclusive(() => _backend.applyOptions(options));
+    await _runExclusive(() async {
+      // bit-perfect 必须在下一台 Rust 引擎创建前写入 EngineManager；
+      // 不能因引擎尚未播放就提前返回，否则首次播放仍会落回 DSP 模式。
+      await _backend.applyOptions(options);
+    });
   }
 
   Future<LiteDspStatus> _applyPayload(
@@ -521,6 +556,7 @@ class LiteFlickDspPort implements LiteAudioPort, LiteAudioOptionsPort {
           );
           await _backend.setConvolver(enabled: false, mix: 1);
           await _backend.setExtendedGain(0);
+          await _backend.setAudioRestoration(enabled: false);
           return LiteDspStatus(
             sessionId: payload.audioSessionId,
             skipped: const <String>['Bit-perfect/原始流模式会旁路软件 DSP，以保证数据逐位输出'],
@@ -610,6 +646,17 @@ class LiteFlickDspPort implements LiteAudioPort, LiteAudioOptionsPort {
 
       await _backend.setExtendedGain(payload.extendedVolumeMb / 100.0);
       if (payload.extendedVolumeMb > 0) applied.add('扩展音量');
+
+      final bool restorationActive = await _backend.setAudioRestoration(
+        enabled: payload.audioRestorationEnabled,
+      );
+      if (payload.audioRestorationEnabled) {
+        if (restorationActive) {
+          applied.add('音频重构');
+        } else {
+          skipped.add('音频重构仅在 DAC 独占且输出不低于 48 kHz/24-bit 时生效');
+        }
+      }
 
       _activeEngine = _backend.activeEngine;
       watch.stop();

@@ -130,13 +130,18 @@ class _Uac2 implements LiteUac2Port {
   }
 }
 
-LiteAudioLink _link({_Dsp? dsp, _Uac2? uac2}) {
+LiteAudioLink _link({
+  _Dsp? dsp,
+  _Uac2? uac2,
+  bool restorationModelAvailable = false,
+}) {
   return LiteAudioLink(
     audio: _Audio(),
     storage: MemoryBasicSettingsPort(),
     dsp: dsp ?? _Dsp(),
     uac2: uac2 ?? _Uac2(),
     streamInfoPollingEnabled: false,
+    restorationModelAvailable: restorationModelAvailable,
   );
 }
 
@@ -197,6 +202,55 @@ void main() {
       find.byKey(const ValueKey<String>('lite-uac2-entry')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('audio restoration toggle is off and disabled without model', (
+    WidgetTester tester,
+  ) async {
+    final LiteAudioLink link = _link(restorationModelAvailable: false);
+    addTearDown(link.dispose);
+    await link.load();
+    await tester.pumpWidget(
+      MaterialApp(home: LiteAudioSettingsPage(link: link)),
+    );
+    await tester.pumpAndSettle();
+    final Finder toggle = find.byKey(
+      const ValueKey<String>('lite-audio-restoration-toggle'),
+    );
+    await _scrollTo(tester, toggle);
+    final LiteAudioToggleRow row = tester.widget<LiteAudioToggleRow>(toggle);
+    expect(row.enabled, isFalse);
+    expect(row.value, isFalse);
+    expect(find.text('音频重构'), findsOneWidget);
+    expect(find.text('高频重构'), findsOneWidget);
+    expect(find.text('当前构建未包含音频重构模型，开关已锁定为关闭'), findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(link.config.audioRestoration.enabled, isFalse);
+  });
+
+  testWidgets('audio restoration toggle updates config when model exists', (
+    WidgetTester tester,
+  ) async {
+    final LiteAudioLink link = _link(restorationModelAvailable: true);
+    addTearDown(link.dispose);
+    await link.load();
+    await tester.pumpWidget(
+      MaterialApp(home: LiteAudioSettingsPage(link: link)),
+    );
+    await tester.pumpAndSettle();
+    final Finder toggle = find.byKey(
+      const ValueKey<String>('lite-audio-restoration-toggle'),
+    );
+    await _scrollTo(tester, toggle);
+    final LiteAudioToggleRow initial = tester.widget<LiteAudioToggleRow>(
+      toggle,
+    );
+    expect(initial.enabled, isTrue);
+    expect(initial.value, isFalse);
+    await tester.tap(toggle);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(link.config.audioRestoration.enabled, isTrue);
   });
 
   testWidgets('failed USB warning stays on the USB engine row', (

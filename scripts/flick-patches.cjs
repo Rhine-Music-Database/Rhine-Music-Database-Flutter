@@ -79,6 +79,63 @@ function assertFlickBaseline(submodule, expectedBaseline) {
     }
 }
 
+function worktreeFileState(submodule, file) {
+    const fullPath = path.join(submodule, file);
+    let stat;
+    try {
+        stat = fs.lstatSync(fullPath);
+    } catch (error) {
+        if (error && error.code === 'ENOENT') {
+            return null;
+        }
+        throw error;
+    }
+    if (!stat.isFile()) {
+        return `special:${stat.mode}`;
+    }
+    const hash = git(submodule, ['hash-object', '--', file]);
+    if (hash.status !== 0) {
+        throw new Error(`读取 Flick 工作树文件 ${file} 失败：${hash.stderr}`);
+    }
+    const mode = (stat.mode & 0o111) !== 0 ? '100755' : '100644';
+    return `${mode}:${(hash.stdout || '').trim()}`;
+}
+
+function worktreeStates(submodule, files) {
+    return Object.fromEntries(
+        files.map((file) => [file, worktreeFileState(submodule, file)]),
+    );
+}
+
+function indexStates(submodule, files, env) {
+    const result = git(submodule, ['ls-files', '--stage', '-z', '--', ...files], {
+        env,
+    });
+    if (result.status !== 0) {
+        throw new Error(`读取 Flick 临时索引失败：${result.stderr}`);
+    }
+    const states = Object.fromEntries(files.map((file) => [file, null]));
+    for (const record of (result.stdout || '').split('\0')) {
+        if (!record) {
+            continue;
+        }
+        const tab = record.indexOf('\t');
+        if (tab < 0) {
+            continue;
+        }
+        const [mode, hash, stage] = record.slice(0, tab).split(' ');
+        const file = record.slice(tab + 1);
+        if (stage === '0' && Object.hasOwn(states, file)) {
+            states[file] = `${mode}:${hash}`;
+        }
+    }
+    return states;
+}
+
+function sameStates(left, right, files) {
+    return files.every((file) => left[file] === right[file]);
+}
+
 /**
  * Prove the dirty worktree is exactly an empty state, a patch prefix, or the
  * complete stack before any restore is allowed. The current user diff is
@@ -86,14 +143,7 @@ function assertFlickBaseline(submodule, expectedBaseline) {
  * so locally edited managed files are rejected without being overwritten.
  */
 function worktreeIsOwnedPatchState(root, submodule, files, patches) {
-    const diffArgs = ['diff', 'HEAD', '--binary', '--', ...files];
-    const current = git(submodule, diffArgs);
-    if (current.status !== 0) {
-        throw new Error(`读取 Flick 工作树 diff 失败：${current.stderr}`);
-    }
-    if ((current.stdout || '').length === 0) {
-        return true;
-    }
+    const current = worktreeStates(submodule, files);
 
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rhine-flick-index-'));
     const indexFile = path.join(tempDir, 'index');
@@ -103,21 +153,16 @@ function worktreeIsOwnedPatchState(root, submodule, files, patches) {
         if (readTree.status !== 0) {
             throw new Error(`初始化 Flick 临时索引失败：${readTree.stderr}`);
         }
+        if (sameStates(current, indexStates(submodule, files, env), files)) {
+            return true;
+        }
         for (const patch of patches) {
             const file = path.join(patchDir(root), patch);
             const apply = git(submodule, ['apply', '--cached', file], { env });
             if (apply.status !== 0) {
                 throw new Error(`临时索引无法应用补丁 ${patch}：${apply.stderr}`);
             }
-            const expected = git(
-                submodule,
-                ['diff', '--cached', '--binary', 'HEAD', '--', ...files],
-                { env },
-            );
-            if (expected.status !== 0) {
-                throw new Error(`读取 Flick 补丁前缀 diff 失败：${expected.stderr}`);
-            }
-            if ((expected.stdout || '') === (current.stdout || '')) {
+            if (sameStates(current, indexStates(submodule, files, env), files)) {
                 return true;
             }
         }
@@ -211,18 +256,42 @@ function restoreFlickPatches(
             'Flick 补丁触及的文件包含非补丁栈本地修改；拒绝 git restore，先保存或移走这些修改。',
         );
     }
-    const result = git(submodule, [
-        'restore',
-        '--source=HEAD',
-        '--staged',
-        '--worktree',
-        '--',
-        ...files,
-    ]);
-    if (result.status !== 0) {
-        throw new Error(
-            `git restore 还原 Flick 补丁文件失败：${(result.stderr || result.stdout || '').trim()}`,
-        );
+    const headFiles = files.filter(
+        (file) => git(submodule, ['cat-file', '-e', `HEAD:${file}`]).status === 0,
+    );
+    const addedFiles = files.filter((file) => !headFiles.includes(file));
+    if (headFiles.length > 0) {
+        const result = git(submodule, [
+            'restore',
+            '--source=HEAD',
+            '--staged',
+            '--worktree',
+            '--',
+            ...headFiles,
+        ]);
+        if (result.status !== 0) {
+            throw new Error(
+                `git restore 还原 Flick 补丁文件失败：${(result.stderr || result.stdout || '').trim()}`,
+            );
+        }
+    }
+    if (addedFiles.length > 0) {
+        const unstage = git(submodule, [
+            'rm',
+            '--cached',
+            '--ignore-unmatch',
+            '-f',
+            '--',
+            ...addedFiles,
+        ]);
+        if (unstage.status !== 0) {
+            throw new Error(
+                `移除 Flick 补丁新增文件索引失败：${(unstage.stderr || unstage.stdout || '').trim()}`,
+            );
+        }
+        for (const file of addedFiles) {
+            fs.rmSync(path.join(submodule, file), { force: true });
+        }
     }
     const dirty = git(submodule, ['status', '--porcelain', '--', ...files]);
     if ((dirty.stdout || '').trim().length > 0) {

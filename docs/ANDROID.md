@@ -239,6 +239,7 @@ Android 不允许从应用私有目录执行独立 Node。运行时以 `libnode.
 
 - Qt FullMode 由 `Qt/src/BridgeProcessAndroid.cpp` 启动进程内 Node 运行时和 Worker，通过带随机令牌的 `127.0.0.1` 连接通信。
 - LiteMode 由 Flutter 侧 `PluginBridge` / `NodeRuntimeHost` 与 `android/app/src/main/cpp` 的 JNI 宿主启动同一套 `ios-runtime.cjs` 协议。
+- `PluginBridge.ensureStarted` 只在业务 Worker 回报 `started` 后把运行时标记为可用；TCP 握手完成但 Worker 尚未上线时，首轮请求会等待，不会把未初始化状态误判为可服务。
 - 业务 Worker 与控制 Worker 分离；业务 Worker 通过 `plugins.configure` 接收客户端版本、平台、用户根目录与禁用状态。协议与插件事务见 [插件系统](插件系统.md)。
 - LiteMode 没有 Qt qrc 解包器，因此 `syncMusicBridgeAssets` 把 `output/android-resources/MusicBridge` 镜像进 APK；缺失或指纹不符时 `PluginBridge.ensureBundledBridge` 会从 assets 重建到私有目录。
 

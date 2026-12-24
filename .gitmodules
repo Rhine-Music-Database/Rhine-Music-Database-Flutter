@@ -118,3 +118,12 @@
 	url = https://github.com/KhronosGroup/Vulkan-Headers.git
 	branch = vulkan-sdk-1.4.341.0
 	pinned-commit = b5c8f996196ba4aa6d8f97e52b5d3b6e70f7e4e2
+[submodule "third_party/soundex"]
+	path = third_party/soundex
+	url = https://huggingface.co/Aibeto/soundex
+	branch = main
+	shallow = true
+	ignore = untracked
+	pinned-commit = 4700b077291bd488cac1f9bfb8c6553906870854
+[submodule "third_party.soundex"]
+	pinned-commit = ef8026b0958841471f6a348cdc3730ec9a2ef359

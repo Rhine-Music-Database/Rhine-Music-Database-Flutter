@@ -18,6 +18,7 @@ class LiteAudioPayload {
     required this.fx,
     required this.convolver,
     required this.extendedVolumeMb,
+    required this.audioRestorationEnabled,
   });
 
   final bool enabled;
@@ -30,9 +31,13 @@ class LiteAudioPayload {
   final Map<String, Object?> fx;
   final Map<String, Object?> convolver;
   final int extendedVolumeMb;
+  final bool audioRestorationEnabled;
 
   bool get requiresSession =>
-      enabled || extendedVolumeMb > 0 || convolver['enabled'] == true;
+      enabled ||
+      extendedVolumeMb > 0 ||
+      audioRestorationEnabled ||
+      convolver['enabled'] == true;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'enabled': enabled,
@@ -45,6 +50,7 @@ class LiteAudioPayload {
     'fx': fx,
     'convolver': convolver,
     'extendedVolumeMb': extendedVolumeMb,
+    'audioRestorationEnabled': audioRestorationEnabled,
   };
 }
 
@@ -80,7 +86,8 @@ LiteAudioPayload buildLiteAudioPayload(
       fxEnabled ||
       config.convolver.enabled ||
       config.antlClip ||
-      config.extendedVolume > 1;
+      config.extendedVolume > 1 ||
+      config.audioRestoration.enabled;
   final LiteLimiterConfig limiter = config.antlClip
       ? config.limiter.copyWith(enabled: true)
       : config.limiter;
@@ -101,6 +108,7 @@ LiteAudioPayload buildLiteAudioPayload(
     fx: config.fx.toJson(),
     convolver: config.convolver.toJson(),
     extendedVolumeMb: volumeBoostMb(config.extendedVolume),
+    audioRestorationEnabled: config.audioRestoration.enabled,
   );
 }
 

@@ -314,6 +314,25 @@ void main() {
       expect(pluginBridge, contains('File(File(it, "file"), "plugin")'));
     });
 
+    test('Android plugin bridge waits for the business worker before serving', () {
+      final String pluginBridge = _source(
+        'android/app/src/main/kotlin/rhine/music/database/porting/PluginBridge.kt',
+      );
+      expect(pluginBridge, contains('private var workerOnline = false'));
+      expect(
+        pluginBridge,
+        contains('"running" to (writer != null && workerOnline && !starting)'),
+      );
+      expect(pluginBridge, contains('frameSession == session'));
+      expect(pluginBridge, contains('workerOnline = true'));
+      expect(pluginBridge, contains(r'"插件 Worker 已退出（$exitCode）"'));
+      // TCP 握手只建立传输，不得在这里提前释放等待者。
+      expect(
+        pluginBridge,
+        isNot(contains('synchronized(startLock) { writer = out; starting = false }')),
+      );
+    });
+
     test('Android permission-dialog resume restores the Qt window', () {
       final String androidWindow = _source('Qt/src/AndroidWindow.cpp');
       expect(full, contains('RhineWindowBridge.resume()'));

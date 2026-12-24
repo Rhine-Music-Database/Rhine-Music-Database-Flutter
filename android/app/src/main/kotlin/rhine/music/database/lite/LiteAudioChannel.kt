@@ -42,6 +42,7 @@ class LiteAudioChannel(
     private var lifecycleEpoch = 0
     private var detached = false
     private val handler = Handler(Looper.getMainLooper())
+    private var soundExModelPrepared = false
 
     fun attach() {
         lifecycleEpoch += 1
@@ -56,7 +57,12 @@ class LiteAudioChannel(
                     } else {
                         runCatching {
                             System.loadLibrary("rust_lib_flick_player")
-                            FlickEngine().initialize(context)
+                            val engine = FlickEngine()
+                            val ready = engine.initialize(context)
+                            if (ready) {
+                                prepareSoundExModel(engine, context)
+                            }
+                            ready
                         }.getOrDefault(false)
                     }
                     if (initialized) uac2.markNativeReady()
@@ -65,6 +71,30 @@ class LiteAudioChannel(
                     )
                 }
                 "audioSessionId" -> result.success(audioSessionId())
+                "audioRestorationSet" -> {
+                    val enabled =
+                        (call.arguments as? Map<*, *>)?.get("enabled") == true
+                    val context = contextProvider()
+                    val active = if (context == null) {
+                        false
+                    } else {
+                        runCatching {
+                            val engine = FlickEngine()
+                            val prepared = soundExModelPrepared ||
+                                prepareSoundExModel(engine, context)
+                            val enabledOk = if (enabled) {
+                                prepared && engine.nativeSetSoundExEnabled(true)
+                            } else {
+                                engine.nativeSetSoundExEnabled(false)
+                                false
+                            }
+                            val dacExclusive = uac2.isDacExclusiveActive()
+                            engine.nativeSetSoundExDacExclusive(dacExclusive)
+                            enabledOk && dacExclusive
+                        }.getOrDefault(false)
+                    }
+                    result.success(active)
+                }
                 "configureEngine" -> {
                     val arguments = call.arguments as? Map<*, *>
                     val engine = arguments?.get("engine") as? String ?: "androidManaged"
@@ -174,6 +204,28 @@ class LiteAudioChannel(
         val staged = stagedAudioResults.toList()
         stagedAudioResults.clear()
         staged.forEach { it.error("DETACHED", "界面已关闭，音频暂存已取消", null) }
+    }
+
+    private fun prepareSoundExModel(engine: FlickEngine, context: Context): Boolean {
+        if (soundExModelPrepared) return true
+        val assetName = "soundex-live.bin"
+        val hasAsset = runCatching {
+            context.assets.list("SoundEx")?.contains(assetName) == true
+        }.getOrDefault(false)
+        if (!hasAsset) {
+            soundExModelPrepared = false
+            return false
+        }
+        val dir = File(context.filesDir, "SoundEx").apply { mkdirs() }
+        val target = File(dir, assetName)
+        val loaded = runCatching {
+            context.assets.open("SoundEx/$assetName").use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+            engine.nativeSetSoundExModelPath(target.absolutePath)
+        }.getOrDefault(false)
+        soundExModelPrepared = loaded
+        return loaded
     }
 
     private fun pickIrFile(result: MethodChannel.Result) {

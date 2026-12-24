@@ -451,6 +451,24 @@ val syncMusicBridgeAssets = tasks.register<org.gradle.api.tasks.Sync>("syncMusic
     into(musicBridgeAssetsRoot)
 }
 
+val soundExSourceDir: File = File(repoRootDir, "output/android-resources/SoundEx")
+val soundExAssetsRoot: File =
+    layout.buildDirectory.dir("generated/soundex-assets").get().asFile
+val syncSoundExAssets = tasks.register<org.gradle.api.tasks.Sync>("syncSoundExAssets") {
+    description = "把可选的 SoundEx 模型镜像进 APK assets"
+    group = "qt"
+    from(soundExSourceDir) {
+        into("SoundEx")
+    }
+    into(soundExAssetsRoot)
+    doFirst {
+        soundExAssetsRoot.mkdirs()
+    }
+    doLast {
+        soundExAssetsRoot.mkdirs()
+    }
+}
+
 // FullMode only consumes the Qt-owned MediaSession Java class. Copying the
 // whole Qt/android/src tree would also pull consent/GeoIP classes and their SDK
 // dependencies into a Flutter build that no longer uses them.
@@ -485,6 +503,7 @@ android {
         assets.srcDir(File(qtAndroidDeployDir, "assets"))
         // MusicBridge/ 运行时脚本：行动模式插件桥的兜底，见上方 syncMusicBridgeAssets。
         assets.srcDir(musicBridgeAssetsRoot)
+        assets.srcDir(soundExAssetsRoot)
         // 只有 values/libs.xml 这一份 Qt 资源，见上面的取名理由。
         res.srcDir(qtRuntimeResDir)
     }
@@ -514,6 +533,7 @@ tasks.named("preBuild") {
     dependsOn(syncQtFullJava)
     // mergeAssets 经由 preBuild 间接依赖本任务；assets srcDir 的内容先镜像后打包。
     dependsOn(syncMusicBridgeAssets)
+    dependsOn(syncSoundExAssets)
 }
 
 dependencies {

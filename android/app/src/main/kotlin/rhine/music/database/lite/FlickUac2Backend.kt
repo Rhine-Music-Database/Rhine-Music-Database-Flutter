@@ -29,6 +29,19 @@ import kotlin.math.roundToInt
 internal fun uac2NativeDsdCarrierRate(wireFrameRate: Int, subslotSize: Int): Int =
     wireFrameRate * subslotSize.coerceIn(1, 4)
 
+internal fun soundExDacOutputSupported(
+    sampleRate: Int,
+    bitDepth: Int,
+    channels: Int,
+    isDop: Boolean = false,
+    isNativeDsd: Boolean = false,
+): Boolean =
+    !isDop &&
+        !isNativeDsd &&
+        channels == 2 &&
+        sampleRate >= 48_000 &&
+        bitDepth >= 24
+
 internal fun uac2PermissionCallbackTarget(
     callbackRequestId: Int,
     pendingRequestId: Int?,
@@ -730,6 +743,20 @@ internal class FlickUac2Backend(
         return activeStatus(
             active,
             state = if (playbackActive) "streaming" else "connected",
+        )
+    }
+
+    fun isDacExclusiveActive(): Boolean {
+        val active = connection ?: return false
+        if (stoppingConnection === active) return false
+        if (nativeDirectRegistered() == false) return false
+        val format = nativeCurrentFormat() ?: selectedFormat ?: return false
+        return soundExDacOutputSupported(
+            format.sampleRate,
+            format.bitDepth,
+            format.channels,
+            format.isDop,
+            format.isNativeDsd,
         )
     }
 

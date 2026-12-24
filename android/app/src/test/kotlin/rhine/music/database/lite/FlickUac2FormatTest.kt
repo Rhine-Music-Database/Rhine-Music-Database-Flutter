@@ -15,4 +15,16 @@ class FlickUac2FormatTest {
         assertEquals(352_800, uac2NativeDsdCarrierRate(352_800, 0))
         assertEquals(1_411_200, uac2NativeDsdCarrierRate(352_800, 8))
     }
+
+    @Test
+    fun soundExRequiresAtLeast48Khz24BitStereoPcmDacOutput() {
+        assertEquals(true, soundExDacOutputSupported(48_000, 24, 2))
+        assertEquals(true, soundExDacOutputSupported(96_000, 24, 2))
+        assertEquals(true, soundExDacOutputSupported(192_000, 32, 2))
+        assertEquals(false, soundExDacOutputSupported(44_100, 32, 2))
+        assertEquals(false, soundExDacOutputSupported(96_000, 16, 2))
+        assertEquals(false, soundExDacOutputSupported(96_000, 24, 6))
+        assertEquals(false, soundExDacOutputSupported(96_000, 24, 2, isDop = true))
+        assertEquals(false, soundExDacOutputSupported(96_000, 24, 2, isNativeDsd = true))
+    }
 }

@@ -14,7 +14,11 @@ class _Audio
         BasicAudioVolumePort,
         LiteDspStatusPort,
         LiteAudioOutputReloadPort {
-  BasicAudioState _state = const BasicAudioState(playing: true, generation: 1);
+  BasicAudioState _state = const BasicAudioState(
+    playing: true,
+    generation: 1,
+    audioSessionId: 7,
+  );
   final List<String> calls = <String>[];
   int reloadCalls = 0;
   int? lastReloadPreferredSampleRate;
@@ -114,6 +118,7 @@ class _Audio
       BasicAudioState(
         playing: resumePlayback && _state.playing,
         generation: _state.generation,
+        audioSessionId: _state.audioSessionId,
         volume: _state.volume,
         positionMs: _state.positionMs,
       ),
@@ -783,6 +788,68 @@ void main() {
     expect(link.loaded, isTrue);
     expect(link.config.graphicEq, List<double>.filled(10, 0));
     expect(storage.values['lite-audio-config'], contains('"schemaVersion":4'));
+  });
+
+  test('forced restoration off when the build has no model', () async {
+    final MemoryBasicSettingsPort storage = MemoryBasicSettingsPort(
+      values: <String, String>{
+        'lite-audio-config':
+            '{"schemaVersion":4,"audioRestoration":{"enabled":true}}',
+      },
+    );
+    final _Dsp dsp = _Dsp();
+    final LiteAudioLink link = LiteAudioLink(
+      audio: _Audio(),
+      storage: storage,
+      dsp: dsp,
+      uac2: _Uac2(),
+      storageKey: 'lite-audio-config',
+      streamInfoPollingEnabled: false,
+      restorationModelAvailable: false,
+    );
+    addTearDown(link.dispose);
+
+    await link.load();
+    expect(link.restorationModelAvailable, isFalse);
+    expect(link.config.audioRestoration.enabled, isFalse);
+    expect(
+      storage.values['lite-audio-config'],
+      contains('"audioRestoration":{"enabled":false}'),
+    );
+
+    await link.update(
+      link.config.copyWith(
+        audioRestoration: const LiteAudioRestorationConfig(enabled: true),
+      ),
+    );
+    expect(link.config.audioRestoration.enabled, isFalse);
+    expect(dsp.payload?.audioRestorationEnabled, isFalse);
+  });
+
+  test('toggling audio restoration does not rebuild output geometry', () async {
+    final _Audio audio = _Audio();
+    final _Dsp dsp = _Dsp();
+    final LiteAudioLink link = LiteAudioLink(
+      audio: audio,
+      storage: MemoryBasicSettingsPort(),
+      dsp: dsp,
+      uac2: _Uac2(),
+      storageKey: 'lite-audio-config',
+      streamInfoPollingEnabled: false,
+      restorationModelAvailable: true,
+    );
+    addTearDown(link.dispose);
+    await link.load();
+
+    final bool ok = await link.update(
+      link.config.copyWith(
+        audioRestoration: const LiteAudioRestorationConfig(enabled: true),
+      ),
+    );
+    expect(ok, isTrue);
+    expect(link.config.audioRestoration.enabled, isTrue);
+    expect(audio.reloadCalls, 0);
+    expect(dsp.payload?.audioRestorationEnabled, isTrue);
   });
 
   test('continuous slider updates coalesce into one final commit', () async {

@@ -50,6 +50,7 @@ object PluginBridge {
     /** 启动互斥：同一时刻只有一次 `node::Start`，其余调用等它握手完成。 */
     private val startLock = Any()
     @Volatile private var starting = false
+    @Volatile private var workerOnline = false
     @Volatile private var ready = java.util.concurrent.CountDownLatch(1)
 
     /** 资源根：Qt 侧 `AndroidAssets` 解包出来的 `MusicBridge/` 就在这下面。 */
@@ -69,7 +70,9 @@ object PluginBridge {
     fun status(context: Context): Map<String, Any?> {
         val root = resourcesRoot(context)
         return mapOf(
-            "running" to (writer != null),
+            // TCP 握手只说明 ios-runtime 已连上；必须等它拉起业务 Worker 并回报
+            // started，才把桥视为可用，避免首轮账号/搜索请求撞上未初始化的 stdin。
+            "running" to (writer != null && workerOnline && !starting),
             "session" to session,
             "error" to lastError,
             "resources" to root.absolutePath,
@@ -80,25 +83,33 @@ object PluginBridge {
 
     /**
      * 首次调用才真正起 Node，之后只回报状态。
-     * 第一次调用阻塞到握手完成，否则并发请求会误判运行时不可用。
+     * 第一次调用阻塞到业务 Worker online，否则并发请求会误判运行时不可用。
      */
     fun ensureStarted(context: Context): Map<String, Any?> {
-        if (writer != null) {
+        if (writer != null && workerOnline && !starting) {
             return status(context)
         }
         val latch: java.util.concurrent.CountDownLatch
         synchronized(startLock) {
-            if (writer != null) {
+            if (writer != null && workerOnline && !starting) {
                 return status(context)
             }
             if (!starting) {
+                if (writer != null) {
+                    // ios-runtime 仍活着但业务 Worker 已退出：node::Start 只能起一次，
+                    // 如实回报失败，不能再叠一套监听 socket。
+                    return status(context)
+                }
                 starting = true
+                workerOnline = false
                 ready = java.util.concurrent.CountDownLatch(1)
                 spawnLocked(context)
             }
             latch = ready
         }
-        latch.await(handshakeTimeoutMs + 10_000L, TimeUnit.MILLISECONDS)
+        if (!latch.await(handshakeTimeoutMs, TimeUnit.MILLISECONDS)) {
+            lastError = "插件运行时启动超时"
+        }
         return status(context)
     }
 
@@ -224,8 +235,7 @@ object PluginBridge {
                     return@execute
                 }
                 val out = BufferedWriter(OutputStreamWriter(client.getOutputStream(), Charsets.UTF_8))
-                synchronized(startLock) { writer = out; starting = false }
-                ready.countDown()
+                synchronized(startLock) { writer = out }
                 Log.i(tag, "handshake ok, port=${socket.localPort}")
                 out.write(JSONObject(
                     mapOf(
@@ -303,11 +313,49 @@ object PluginBridge {
                             workerLine.write(bytes, start, bytes.size - start)
                         }
                         "error" -> {
-                            lastError = json.optString("detail").take(200)
-                            Log.w(tag, "runtime error: ${json.optString("detail").take(400)}")
+                            val detail = json.optString("detail")
+                            val frameSession = json.optString("session")
+                            Log.w(tag, "runtime error: ${detail.take(400)}")
+                            synchronized(startLock) {
+                                if (frameSession == session) {
+                                    lastError = detail.take(200)
+                                    if (!workerOnline) {
+                                        starting = false
+                                        ready.countDown()
+                                    }
+                                }
+                            }
                         }
-                        "finished" -> Log.w(tag, "worker exited: ${json.optInt("exitCode")}")
-                        "started" -> Log.i(tag, "worker online")
+                        "finished" -> {
+                            val exitCode = json.optInt("exitCode")
+                            Log.w(tag, "worker exited: $exitCode")
+                            val frameSession = json.optString("session")
+                            synchronized(startLock) {
+                                if (frameSession == session) {
+                                    lastError = "插件 Worker 已退出（$exitCode）"
+                                    workerOnline = false
+                                    starting = false
+                                    ready.countDown()
+                                }
+                            }
+                        }
+                        "started" -> {
+                            val frameSession = json.optString("session")
+                            val accepted = synchronized(startLock) {
+                                if (frameSession == session) {
+                                    workerOnline = true
+                                    starting = false
+                                    lastError = ""
+                                    ready.countDown()
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                            if (accepted) {
+                                Log.i(tag, "worker online")
+                            }
+                        }
                         "stderr" -> {
                             val text = runCatching {
                                 String(Base64.decode(json.optString("data"), Base64.NO_WRAP), Charsets.UTF_8)
@@ -321,8 +369,12 @@ object PluginBridge {
                 lastError = "传输中断：${error.message}"
                 Log.w(tag, "bridge loop ended", error)
             } finally {
-                synchronized(startLock) { writer = null; starting = false }
-                ready.countDown()
+                synchronized(startLock) {
+                    writer = null
+                    workerOnline = false
+                    starting = false
+                    ready.countDown()
+                }
                 pending.values.forEach { it.completeExceptionally(IllegalStateException(lastError)) }
                 pending.clear()
             }
@@ -331,8 +383,10 @@ object PluginBridge {
 
     /** 启动失败/中断时收尾：放开互斥并唤醒等待者。 */
     private fun finishStart() {
-        synchronized(startLock) { starting = false }
-        ready.countDown()
+        synchronized(startLock) {
+            starting = false
+            ready.countDown()
+        }
     }
 
     /**
@@ -353,25 +407,41 @@ object PluginBridge {
         val plugins = pluginRoot(context)
         val disabled = readDisabledPlugins(plugins)
         val newSession = UUID.randomUUID().toString()
-        // 与 writer 线程互斥：同一 BufferedWriter 的两次 write 绝不能交错出半行。
-        synchronized(out) {
+        synchronized(startLock) {
             session = newSession
-            out.write(JSONObject(
-                mapOf(
-                    "type" to "start",
-                    "session" to newSession,
-                    "script" to File(resourcesRoot(context), "MusicBridge/worker.cjs").absolutePath,
-                    "stderrLog" to true,
-                    "env" to mapOf(
-                        "RHINE_USER_PLUGINS" to plugins.absolutePath,
-                        "RHINE_DISABLED_PLUGINS" to disabled,
-                        "RHINE_CLI_HOME" to cliHome(context).absolutePath,
-                        "TMPDIR" to File(context.cacheDir, "rhine-node").apply { mkdirs() }.absolutePath,
-                    ),
-                )
-            ).toString())
-            out.write("\n")
-            out.flush()
+            workerOnline = false
+            starting = true
+            ready = java.util.concurrent.CountDownLatch(1)
+        }
+        // 与 writer 线程互斥：同一 BufferedWriter 的两次 write 绝不能交错出半行。
+        try {
+            synchronized(out) {
+                out.write(JSONObject(
+                    mapOf(
+                        "type" to "start",
+                        "session" to newSession,
+                        "script" to File(resourcesRoot(context), "MusicBridge/worker.cjs").absolutePath,
+                        "stderrLog" to true,
+                        "env" to mapOf(
+                            "RHINE_USER_PLUGINS" to plugins.absolutePath,
+                            "RHINE_DISABLED_PLUGINS" to disabled,
+                            "RHINE_CLI_HOME" to cliHome(context).absolutePath,
+                            "TMPDIR" to File(context.cacheDir, "rhine-node").apply { mkdirs() }.absolutePath,
+                        ),
+                    )
+                ).toString())
+                out.write("\n")
+                out.flush()
+            }
+        } catch (error: Throwable) {
+            lastError = "插件运行时重载失败：${error.message}"
+            synchronized(startLock) {
+                if (session == newSession) {
+                    starting = false
+                    ready.countDown()
+                }
+            }
+            return
         }
         // 旧会话的在途请求立刻失败，不逼用户等 60s 超时；新请求走新 worker。
         pending.values.forEach { it.completeExceptionally(IllegalStateException("插件运行时已重载")) }

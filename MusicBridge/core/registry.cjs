@@ -14,9 +14,31 @@ const LOAD_ERROR_REASONS = new Set([
     'ERR_MODULE_NOT_FOUND',
     'ERR_REQUIRE_ESM',
     'ERR_DLOPEN_FAILED',
+    'ERR_NO_ICU',
+    'EACCES',
+    'EAGAIN',
+    'EBUSY',
+    'EIO',
+    'EMFILE',
+    'ENFILE',
+    'ENOENT',
+    'ESTALE',
+    'EvalError',
+    'RangeError',
     'SyntaxError',
     'ReferenceError',
     'TypeError',
+]);
+
+const RETRYABLE_IMPORT_ERROR_CODES = new Set([
+    'EACCES',
+    'EAGAIN',
+    'EBUSY',
+    'EIO',
+    'EMFILE',
+    'ENFILE',
+    'ENOENT',
+    'ESTALE',
 ]);
 
 function overlappingPrefix(values) {
@@ -289,6 +311,11 @@ class PluginRegistry {
                 error instanceof PluginError
                     ? error
                     : new PluginError(503, 'plugin.load-failed', '插件初始化失败');
+            // 移动端外部存储可能瞬时拒绝或中断读取；这类入口加载失败
+            // 不写进程级失败缓存，下一次请求仍可重试恢复。
+            if (failure.retryable === true) {
+                throw failure;
+            }
             const firstFailure = this.loadFailures.get(id) || failure;
             this.loadFailures.set(id, firstFailure);
             throw firstFailure;
@@ -308,7 +335,9 @@ class PluginRegistry {
         }
         const entryFile = entryPath(directory, manifest.entry.file);
         if (!entryFile) {
-            throw new PluginError(503, 'plugin.load-failed', '插件入口缺失或路径无效');
+            const failure = new PluginError(503, 'plugin.load-failed', '插件入口缺失或路径无效');
+            failure.retryable = true;
+            throw failure;
         }
         const id = manifest.id;
         let module = this.modules.get(id);
@@ -338,16 +367,31 @@ class PluginRegistry {
 
     async importModule(entryFile, directory) {
         let imported;
-        try {
-            imported = await loadPluginModule(entryFile, directory);
-        } catch (error) {
+        let loadError;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            try {
+                imported = await loadPluginModule(entryFile, directory);
+                loadError = undefined;
+                break;
+            } catch (error) {
+                loadError = error;
+                if (attempt === 0 && RETRYABLE_IMPORT_ERROR_CODES.has(error?.code)) {
+                    await new Promise((resolve) => setTimeout(resolve, 25));
+                    continue;
+                }
+                break;
+            }
+        }
+        if (loadError) {
             // 设备上没有控制台：附上安全的错误类型，便于区分缺依赖、语法不受支持和权限问题。
-            const reason = [error?.code, error?.name].find((value) => LOAD_ERROR_REASONS.has(value));
-            throw new PluginError(
+            const reason = [loadError?.code, loadError?.name].find((value) => LOAD_ERROR_REASONS.has(value));
+            const failure = new PluginError(
                 503,
                 'plugin.load-failed',
                 reason ? '插件加载失败（' + reason + '）' : '插件加载失败',
             );
+            failure.retryable = RETRYABLE_IMPORT_ERROR_CODES.has(loadError?.code);
+            throw failure;
         }
         const create = imported.create || imported.default?.create;
         if (typeof create !== 'function') {

@@ -25,6 +25,7 @@ void main() {
       expect(config.fx.width, 1);
       expect(config.convolver.mix, 1);
       expect(config.fade.durationMs, 240);
+      expect(config.audioRestoration.enabled, isFalse);
       expect(config.uac2.customSampleRate, 48000);
       expect(config.uac2.customBitDepth, 24);
       expect(config.uac2.customChannels, 2);
@@ -164,6 +165,7 @@ void main() {
         extendedVolume: 1.4,
         antlClip: true,
         fade: LiteFadeConfig(durationMs: 320),
+        audioRestoration: LiteAudioRestorationConfig(enabled: true),
         uac2: LiteUac2Settings(
           formatPreference: LiteUac2FormatPreference.custom,
           customSampleRate: 96000,

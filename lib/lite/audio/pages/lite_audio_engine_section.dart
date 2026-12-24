@@ -95,6 +95,43 @@ class LiteEngineSection extends StatelessWidget {
             ),
           ),
         ),
+        const LiteSectionHeading(
+          index: 'AR',
+          title: '音频重构',
+          caption: 'SOUNDEX / HIGH-BAND',
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: LiteSurfaceCard(
+            child: LiteAudioToggleRow(
+              key: const ValueKey<String>('lite-audio-restoration-toggle'),
+              title: '高频重构',
+              subtitle: 'SOUNDEX RECONSTRUCTION',
+              description: !link.restorationModelAvailable
+                  ? '当前构建未包含音频重构模型，开关已锁定为关闭'
+                  : (config.uac2.bitPerfect || config.uac2.rawStream)
+                  ? '重建有损音频缺失的 16–24 kHz 频段；Bit-perfect/原始流会旁路软件 DSP'
+                  : '重建有损音频缺失的 16–24 kHz 频段；仅在使用 DAC 独占直传且输出不低于 48 kHz/24-bit 时生效',
+              value:
+                  config.audioRestoration.enabled &&
+                  link.restorationModelAvailable,
+              enabled: link.restorationModelAvailable,
+              last: true,
+              onChanged: (bool enabled) {
+                if (!link.restorationModelAvailable) return;
+                unawaited(
+                  link.update(
+                    config.copyWith(
+                      audioRestoration: config.audioRestoration.copyWith(
+                        enabled: enabled,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
         const LiteAudioGuide(
           title: 'NOTICE',
           body: '切换输出引擎会立即重建音频链路，并保留当前曲目、播放位置和暂停状态。',

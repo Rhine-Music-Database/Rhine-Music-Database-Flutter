@@ -135,4 +135,17 @@ void main() {
     expect(payload.convolver['path'], '/tmp/room.wav');
     expect(payload.convolver['enabled'], isTrue);
   });
+
+  test('audio restoration alone activates the payload and requires a session', () {
+    final LiteAudioPayload payload = buildLiteAudioPayload(
+      const LiteAudioConfig(
+        audioRestoration: LiteAudioRestorationConfig(enabled: true),
+      ),
+      audioSessionId: null,
+    );
+    expect(payload.enabled, isTrue);
+    expect(payload.requiresSession, isTrue);
+    expect(payload.audioRestorationEnabled, isTrue);
+    expect(payload.toJson()['audioRestorationEnabled'], isTrue);
+  });
 }

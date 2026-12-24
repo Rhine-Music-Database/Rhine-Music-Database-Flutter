@@ -637,7 +637,7 @@ printf '%s\n' '{"id":"1","route":"/plugin/example/search","params":{"args":["hel
 
 ## 12. 当前已知边界
 
-- 插件通过受控 `require` 加载器（`MusicBridge/core/plugin-loader.cjs`）在 worker 内运行：允许常规 Node 内置模块和插件目录内本地模块，拦截高危模块（`child_process`/`worker_threads` 调用桩、`cluster`/`inspector`/`puppeteer` 等）、`.node` 原生扩展及目录外路径；尚无操作系统进程级隔离，卡死或 OOM 仍可能影响所在 worker。
+- 插件通过受控 `require` 加载器（`MusicBridge/core/plugin-loader.cjs`）在 worker 内运行：允许常规 Node 内置模块和插件目录内本地模块，拦截高危模块（`child_process`/`worker_threads` 调用桩、`cluster`/`inspector`/`puppeteer` 等）、`.node` 原生扩展及目录外路径；入口读取遇到移动端存储的瞬时 I/O 错误会重试一次且不缓存为永久失败；尚无操作系统进程级隔离，卡死或 OOM 仍可能影响所在 worker。
 - worker 的 stdout 是 JSON-line 协议；core 会禁用插件 `console.*`，插件也不得直接写 stdout/stderr，否则会破坏 IPC。
 - 安装确认分别展示内容校验与来源，当前没有可信发布者签名。用户可以明确确认安装较早的兼容版本。
 - `manifest.routes.rawRoutes` 尚未成为 worker 的放行表。

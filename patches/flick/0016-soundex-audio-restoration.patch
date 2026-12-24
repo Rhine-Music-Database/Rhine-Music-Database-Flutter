@@ -1,0 +1,1811 @@
+diff --git a/rust/Cargo.toml b/rust/Cargo.toml
+index 709ef59..fd62650 100644
+--- a/rust/Cargo.toml
++++ b/rust/Cargo.toml
+@@ -90,3 +90,9 @@ notify = "8.2"
+
+ [dev-dependencies]
+ hound = "3.5"
++
++# SoundEx runs a neural model inside the real-time audio path. Debug APK
++# builds must keep this crate optimized or the model is slower than realtime
++# on phones and the UAC2 buffer underruns into clicks/dropouts.
++[profile.dev]
++opt-level = 2
+diff --git a/rust/src/audio/engine.rs b/rust/src/audio/engine.rs
+index a7ee9bf..cbce5fa 100644
+--- a/rust/src/audio/engine.rs
++++ b/rust/src/audio/engine.rs
+@@ -177,6 +177,7 @@ pub(crate) struct PcmCallbackStats {
+     pub skipped_fx: u64,
+     pub skipped_convolver: u64,
+     pub skipped_dynamics: u64,
++    pub skipped_soundex: u64,
+     pub peak: f32,
+     pub clipped_samples: u64,
+     pub non_finite_samples: u64,
+@@ -226,6 +227,7 @@ pub struct AudioCallbackData {
+     base_pipeline_mode: AtomicU8,
+     /// Output channel count
+     channels: usize,
++    sample_rate: AtomicU32,
+     /// Crossfader state
+     crossfader: Mutex<Crossfader>,
+     /// Source provider (provides samples from current/next track)
+@@ -254,6 +256,7 @@ pub struct AudioCallbackData {
+     convolver: Mutex<Convolver>,
+     /// Lightweight compressor + limiter chain.
+     dynamics: Mutex<DynamicsChain>,
++    soundex: Mutex<Option<crate::audio::soundex::SoundExProcessor>>,
+     /// Pitch shifter (semitone offset, tempo preserved). Runs at the head of
+     /// the DSP chain. try_lock in callback to avoid blocking.
+     pitch_shifter: Mutex<PitchShifter>,
+@@ -369,6 +372,7 @@ pub struct AudioCallbackData {
+     dsp_skipped_fx: AtomicU64,
+     dsp_skipped_convolver: AtomicU64,
+     dsp_skipped_dynamics: AtomicU64,
++    dsp_skipped_soundex: AtomicU64,
+     /// Telemetry: highest absolute output sample after the final volume stage
+     /// (f32 bits), and the number of samples outside [-1, 1] or non-finite.
+     output_peak_bits: AtomicU32,
+@@ -459,6 +463,7 @@ impl AudioCallbackData {
+             passthrough_allowed: AtomicBool::new(false),
+             base_pipeline_mode: AtomicU8::new(pipeline_mode as u8),
+             channels,
++            sample_rate: AtomicU32::new(sample_rate),
+             crossfader: Mutex::new(Crossfader::disabled(sample_rate)),
+             sources: Mutex::new(SourceProvider::new(sample_rate, channels)),
+             mix_buffer_a: Mutex::new(vec![0.0; buffer_size]),
+@@ -472,6 +477,9 @@ impl AudioCallbackData {
+             crossfeed: Mutex::new(Crossfeed::new(sample_rate)),
+             convolver: Mutex::new(Convolver::new(sample_rate)),
+             dynamics: Mutex::new(DynamicsChain::new(sample_rate)),
++            soundex: Mutex::new(
++                crate::audio::soundex::create_processor_for_output(sample_rate, channels),
++            ),
+             pitch_shifter: Mutex::new(PitchShifter::new(sample_rate, channels)),
+             pitch_shift_forces_dsp: AtomicBool::new(false),
+             eq_forces_dsp: AtomicBool::new(false),
+@@ -512,6 +520,7 @@ impl AudioCallbackData {
+             dsp_skipped_fx: AtomicU64::new(0),
+             dsp_skipped_convolver: AtomicU64::new(0),
+             dsp_skipped_dynamics: AtomicU64::new(0),
++            dsp_skipped_soundex: AtomicU64::new(0),
+             output_peak_bits: AtomicU32::new(0.0f32.to_bits()),
+             output_clipped_samples: AtomicU64::new(0),
+             output_nonfinite_samples: AtomicU64::new(0),
+@@ -737,6 +746,7 @@ impl AudioCallbackData {
+             skipped_fx: self.dsp_skipped_fx.load(Ordering::Relaxed),
+             skipped_convolver: self.dsp_skipped_convolver.load(Ordering::Relaxed),
+             skipped_dynamics: self.dsp_skipped_dynamics.load(Ordering::Relaxed),
++            skipped_soundex: self.dsp_skipped_soundex.load(Ordering::Relaxed),
+             peak: f32::from_bits(self.output_peak_bits.load(Ordering::Relaxed)),
+             clipped_samples: self.output_clipped_samples.load(Ordering::Relaxed),
+             non_finite_samples: self.output_nonfinite_samples.load(Ordering::Relaxed),
+@@ -917,6 +927,12 @@ impl AudioCallbackData {
+         self.dsp_burst_frames_cap.load(Ordering::Relaxed)
+     }
+
++    pub(crate) fn reset_soundex(&self) {
++        if let Some(processor) = self.soundex.lock().as_mut() {
++            processor.reset();
++        }
++    }
++
+     /// Publish already prepared coefficients without touching the live EQ.
+     /// Replacing an unconsumed update is intentional: the latest slider value wins.
+     fn queue_equalizer_params(&self, params: EqParams) {
+@@ -1174,6 +1190,7 @@ impl AudioCallbackData {
+         } else {
+             scratch_buffer_size(sample_rate, self.channels, self.engine_dsd_mode())
+         };
++        self.sample_rate.store(sample_rate, Ordering::Relaxed);
+         let speed_buffer_size = buffer_size * 3;
+
+         self.dsp_burst_frames_cap
+@@ -1193,6 +1210,8 @@ impl AudioCallbackData {
+         self.crossfeed.lock().rebind_sample_rate(sample_rate);
+         self.convolver.lock().reconfigure_sample_rate(sample_rate);
+         *self.dynamics.lock() = DynamicsChain::new(sample_rate);
++        *self.soundex.lock() =
++            crate::audio::soundex::create_processor_for_output(sample_rate, self.channels);
+         self.compressor_enabled.store(false, Ordering::Relaxed);
+         self.limiter_enabled.store(false, Ordering::Relaxed);
+         let semitones = self.pitch_shifter.lock().semitones();
+@@ -4371,6 +4390,37 @@ fn volume_to_gain(volume: f32) -> f32 {
+ /// is busy is counted as skipped instead of being silently bypassed.
+ #[inline]
+ fn process_dsp_effects(data: &AudioCallbackData, output: &mut [f32], channels: usize) {
++    let output_rate = data.sample_rate.load(Ordering::Relaxed);
++    if crate::audio::soundex::is_active()
++        && output_rate >= crate::audio::soundex::SAMPLE_RATE
++        && channels == 2
++    {
++        match data.soundex.try_lock() {
++            Some(mut processor) => {
++                let needs_rebuild = processor
++                    .as_ref()
++                    .map_or(true, |processor| processor.sample_rate() != output_rate);
++                if needs_rebuild
++                    && crate::audio::soundex::model_available()
++                {
++                    *processor = crate::audio::soundex::create_processor_for_output(
++                        output_rate,
++                        channels,
++                    );
++                }
++                if let Some(processor) = processor.as_mut() {
++                    if processor.process(output).is_err() {
++                        data.dsp_skipped_soundex.fetch_add(1, Ordering::Relaxed);
++                    }
++                } else {
++                    data.dsp_skipped_soundex.fetch_add(1, Ordering::Relaxed);
++                }
++            }
++            None => {
++                data.dsp_skipped_soundex.fetch_add(1, Ordering::Relaxed);
++            }
++        }
++    }
+     if data.pitch_shift_forces_dsp.load(Ordering::Relaxed) {
+         match data.pitch_shifter.try_lock() {
+             Some(mut pitch) => pitch.process(output, channels),
+@@ -4815,7 +4865,8 @@ impl CallbackHealthSnapshot {
+                 + pcm.skipped_crossfeed
+                 + pcm.skipped_fx
+                 + pcm.skipped_convolver
+-                + pcm.skipped_dynamics,
++                + pcm.skipped_dynamics
++                + pcm.skipped_soundex,
+             callback_overruns: managed.callback_overruns,
+             xrun_count: managed.xrun_count,
+         }
+@@ -4942,6 +4993,7 @@ fn command_processing_loop(
+                             &event_tx,
+                             sample_rate,
+                         );
++                        callback_data.reset_soundex();
+                     }
+                     AudioCommand::PlayPrepared {
+                         source,
+@@ -4957,6 +5009,7 @@ fn command_processing_loop(
+                             &event_tx,
+                             sample_rate,
+                         );
++                        callback_data.reset_soundex();
+                         let _ = completed.try_send(());
+                     }
+                     AudioCommand::QueueNext { path } => {
+@@ -4986,6 +5039,7 @@ fn command_processing_loop(
+                             if has_source {
+                                 callback_data.set_paused(true);
+                                 state.store(PlaybackState::Paused as u8, Ordering::Relaxed);
++                                callback_data.reset_soundex();
+                             }
+                             has_source
+                         };
+@@ -4999,6 +5053,7 @@ fn command_processing_loop(
+                     AudioCommand::Resume { completed } => {
+                         let has_source = callback_data.sources.lock().current().is_some();
+                         if has_source {
++                            callback_data.reset_soundex();
+                             callback_data.set_paused(false);
+                             state.store(PlaybackState::Playing as u8, Ordering::Relaxed);
+                             update_managed_output(&mut supervisor, &callback_data, &shutdown);
+@@ -5016,6 +5071,7 @@ fn command_processing_loop(
+                         }
+                         callback_data.crossfader.lock().reset();
+                         callback_data.pitch_shifter.lock().reset();
++                        callback_data.reset_soundex();
+                         callback_data.crossfade_active.store(false, Ordering::Relaxed);
+                         state.store(PlaybackState::Stopped as u8, Ordering::Relaxed);
+                         update_managed_output(&mut supervisor, &callback_data, &shutdown);
+@@ -5031,6 +5087,7 @@ fn command_processing_loop(
+                             &event_tx,
+                             sample_rate,
+                         );
++                        callback_data.reset_soundex();
+                     }
+                     AudioCommand::SetVolume { volume } => {
+                         callback_data.set_volume(volume.clamp(0.0, MAX_VOLUME));
+diff --git a/rust/src/audio/mod.rs b/rust/src/audio/mod.rs
+index 0f068d2..ab7341f 100644
+--- a/rust/src/audio/mod.rs
++++ b/rust/src/audio/mod.rs
+@@ -41,6 +41,7 @@ pub mod audiotrack_direct;
+ pub mod pitch_shifter;
+ pub mod resampler;
+ pub mod source;
++pub mod soundex;
+ pub mod strategy;
+ pub mod thread_priority;
+ pub mod verifier;
+diff --git a/rust/src/audio/soundex.rs b/rust/src/audio/soundex.rs
+new file mode 100644
+index 0000000..78718e1
+--- /dev/null
++++ b/rust/src/audio/soundex.rs
+@@ -0,0 +1,1365 @@
++use realfft::num_complex::Complex;
++use realfft::{ComplexToReal, RealFftPlanner, RealToComplex};
++use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
++use std::sync::{Arc, OnceLock};
++
++pub const SAMPLE_RATE: u32 = 48_000;
++pub const HOP: usize = 128;
++pub const FFT_SIZE: usize = 256;
++pub const FREQ_BINS: usize = 129;
++pub const NUM_BANDS: usize = 16;
++pub const MAX_BAND_BINS: usize = 12;
++pub const BAND_DIM: usize = 32;
++pub const BACKBONE_WIDTH: usize = 240;
++pub const BAND_ENCODER_IN: usize = 74;
++pub const BAND_ENCODER_HIDDEN: usize = 64;
++pub const SPLIT_TOTAL: usize = 512;
++pub const HEAD_IN: usize = 752;
++pub const DILATIONS: [usize; 5] = [1, 2, 4, 8, 16];
++pub const BAND_EDGES: [usize; 17] = [
++    0, 4, 8, 13, 18, 24, 31, 39, 48, 58, 69, 80, 92, 104, 116, 123, 129,
++];
++pub const PREV_FRAME_STATE: usize = 3 * FREQ_BINS;
++pub const CONV_STATE_FLOATS: usize = 31 * BACKBONE_WIDTH;
++pub const GRU_STATE_FLOATS: usize = BACKBONE_WIDTH;
++pub const CTX_FFT_SIZE: usize = 2048;
++pub const CTX_BINS: usize = 1025;
++pub const CTX_LAG: usize = 4;
++pub const CTX_PCM_FLOATS: usize = 1920;
++pub const CTX_HISTORY_FLOATS: usize = CTX_LAG * CTX_BINS;
++pub const CTX_STATE_FLOATS: usize = CTX_PCM_FLOATS + CTX_HISTORY_FLOATS;
++pub const GRU_OFFSET: usize = PREV_FRAME_STATE + CONV_STATE_FLOATS;
++pub const CTX_OFFSET: usize = GRU_OFFSET + GRU_STATE_FLOATS;
++pub const STATE_SIZE: usize = CTX_OFFSET + CTX_STATE_FLOATS;
++pub const EXPECTED_FLOAT_COUNT: usize = 1_950_420;
++pub const QUEUE_CAPACITY: usize = 1024;
++
++const MAGIC: &[u8; 8] = b"SDEXLIVE";
++const WEIGHT_VERSION: u32 = 1;
++
++#[derive(Debug)]
++pub struct SoundExError(pub String);
++
++impl std::fmt::Display for SoundExError {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.write_str(&self.0)
++    }
++}
++
++impl std::error::Error for SoundExError {}
++
++struct BandEncoder {
++    w1: Vec<f32>,
++    b1: Vec<f32>,
++    w2: Vec<f32>,
++    b2: Vec<f32>,
++    norm_w: Vec<f32>,
++    norm_b: Vec<f32>,
++}
++
++struct TemporalBlock {
++    norm_w: Vec<f32>,
++    norm_b: Vec<f32>,
++    depthwise_w: Vec<f32>,
++    depthwise_b: Vec<f32>,
++    expand_w: Vec<f32>,
++    expand_b: Vec<f32>,
++    proj_w: Vec<f32>,
++    proj_b: Vec<f32>,
++}
++
++struct FeedForwardHead {
++    norm_w: Vec<f32>,
++    norm_b: Vec<f32>,
++    first_w: Vec<f32>,
++    first_b: Vec<f32>,
++    second_w: Vec<f32>,
++    second_b: Vec<f32>,
++}
++
++struct GruWeights {
++    w_ih: Vec<f32>,
++    w_hh: Vec<f32>,
++    b_ih: Vec<f32>,
++    b_hh: Vec<f32>,
++}
++
++pub struct SoundExModel {
++    band_encoder: BandEncoder,
++    cross_norm_w: Vec<f32>,
++    cross_norm_b: Vec<f32>,
++    cross_w: Vec<f32>,
++    cross_b: Vec<f32>,
++    blocks: Vec<TemporalBlock>,
++    pre_gru_norm_w: Vec<f32>,
++    pre_gru_norm_b: Vec<f32>,
++    gru: GruWeights,
++    amp_head: FeedForwardHead,
++    phase_head: FeedForwardHead,
++    context_project: Vec<f32>,
++}
++
++struct Cursor<'a> {
++    values: &'a [f32],
++    pos: usize,
++}
++
++impl<'a> Cursor<'a> {
++    fn take(&mut self, count: usize) -> Result<Vec<f32>, SoundExError> {
++        let end = self
++            .pos
++            .checked_add(count)
++            .ok_or_else(|| SoundExError("weight offset overflow".to_string()))?;
++        if end > self.values.len() {
++            return Err(SoundExError(format!(
++                "truncated weights: need {count} floats at offset {}, have {}",
++                self.pos,
++                self.values.len()
++            )));
++        }
++        let out = self.values[self.pos..end].to_vec();
++        self.pos = end;
++        Ok(out)
++    }
++}
++
++impl SoundExModel {
++    pub fn from_file(path: &std::path::Path) -> Result<Self, SoundExError> {
++        let bytes = std::fs::read(path).map_err(|error| {
++            SoundExError(format!("failed to read model {}: {error}", path.display()))
++        })?;
++        Self::from_bytes(&bytes)
++    }
++
++    pub fn from_bytes(bytes: &[u8]) -> Result<Self, SoundExError> {
++        if bytes.len() < 24 || &bytes[..8] != MAGIC {
++            return Err(SoundExError("invalid SoundEx model header".to_string()));
++        }
++        let version = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
++        let token_width = u32::from_le_bytes(bytes[12..16].try_into().unwrap());
++        let history_window = u32::from_le_bytes(bytes[16..20].try_into().unwrap());
++        let float_count = u32::from_le_bytes(bytes[20..24].try_into().unwrap()) as usize;
++        if version != WEIGHT_VERSION || token_width != 96 || history_window != 256 {
++            return Err(SoundExError(format!(
++                "unsupported SoundEx model config version={version} width={token_width} history={history_window}"
++            )));
++        }
++        if float_count != EXPECTED_FLOAT_COUNT {
++            return Err(SoundExError(format!(
++                "unexpected SoundEx float count {float_count}, expected {EXPECTED_FLOAT_COUNT}"
++            )));
++        }
++        let expected_bytes = 24 + float_count * 4;
++        if bytes.len() != expected_bytes {
++            return Err(SoundExError(format!(
++                "unexpected SoundEx model size {}, expected {expected_bytes}",
++                bytes.len()
++            )));
++        }
++        let mut values = Vec::with_capacity(float_count);
++        for chunk in bytes[24..].chunks_exact(4) {
++            values.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
++        }
++        let mut cursor = Cursor {
++            values: &values,
++            pos: 0,
++        };
++        let band_encoder = BandEncoder {
++            w1: cursor.take(16 * 64 * 74)?,
++            b1: cursor.take(16 * 64)?,
++            w2: cursor.take(16 * 32 * 64)?,
++            b2: cursor.take(16 * 32)?,
++            norm_w: cursor.take(64)?,
++            norm_b: cursor.take(64)?,
++        };
++        let cross_norm_w = cursor.take(SPLIT_TOTAL)?;
++        let cross_norm_b = cursor.take(SPLIT_TOTAL)?;
++        let cross_w = cursor.take(BACKBONE_WIDTH * SPLIT_TOTAL)?;
++        let cross_b = cursor.take(BACKBONE_WIDTH)?;
++        let mut blocks = Vec::with_capacity(5);
++        for _ in 0..5 {
++            blocks.push(TemporalBlock {
++                norm_w: cursor.take(BACKBONE_WIDTH)?,
++                norm_b: cursor.take(BACKBONE_WIDTH)?,
++                depthwise_w: cursor.take(BACKBONE_WIDTH * 2)?,
++                depthwise_b: cursor.take(BACKBONE_WIDTH)?,
++                expand_w: cursor.take(2 * BACKBONE_WIDTH * BACKBONE_WIDTH)?,
++                expand_b: cursor.take(2 * BACKBONE_WIDTH)?,
++                proj_w: cursor.take(BACKBONE_WIDTH * BACKBONE_WIDTH)?,
++                proj_b: cursor.take(BACKBONE_WIDTH)?,
++            });
++        }
++        let pre_gru_norm_w = cursor.take(BACKBONE_WIDTH)?;
++        let pre_gru_norm_b = cursor.take(BACKBONE_WIDTH)?;
++        let gru = GruWeights {
++            w_ih: cursor.take(3 * BACKBONE_WIDTH * BACKBONE_WIDTH)?,
++            w_hh: cursor.take(3 * BACKBONE_WIDTH * BACKBONE_WIDTH)?,
++            b_ih: cursor.take(3 * BACKBONE_WIDTH)?,
++            b_hh: cursor.take(3 * BACKBONE_WIDTH)?,
++        };
++        let read_head = |cursor: &mut Cursor<'_>| -> Result<FeedForwardHead, SoundExError> {
++            Ok(FeedForwardHead {
++                norm_w: cursor.take(HEAD_IN)?,
++                norm_b: cursor.take(HEAD_IN)?,
++                first_w: cursor.take(BACKBONE_WIDTH * HEAD_IN)?,
++                first_b: cursor.take(BACKBONE_WIDTH)?,
++                second_w: cursor.take(2 * FREQ_BINS * BACKBONE_WIDTH)?,
++                second_b: cursor.take(2 * FREQ_BINS)?,
++            })
++        };
++        let amp_head = read_head(&mut cursor)?;
++        let phase_head = read_head(&mut cursor)?;
++        let context_project = cursor.take(BAND_DIM * 192)?;
++        if cursor.pos != EXPECTED_FLOAT_COUNT {
++            return Err(SoundExError(format!(
++                "weight layout consumed {} floats, expected {EXPECTED_FLOAT_COUNT}",
++                cursor.pos
++            )));
++        }
++        Ok(Self {
++            band_encoder,
++            cross_norm_w,
++            cross_norm_b,
++            cross_w,
++            cross_b,
++            blocks,
++            pre_gru_norm_w,
++            pre_gru_norm_b,
++            gru,
++            amp_head,
++            phase_head,
++            context_project,
++        })
++    }
++}
++
++#[cfg(not(target_arch = "aarch64"))]
++fn dot(left: &[f32], right: &[f32]) -> f32 {
++    debug_assert_eq!(left.len(), right.len());
++    let mut acc0 = 0.0f32;
++    let mut acc1 = 0.0f32;
++    let mut acc2 = 0.0f32;
++    let mut acc3 = 0.0f32;
++    let chunks = left.len() / 4;
++    for index in 0..chunks {
++        let offset = index * 4;
++        acc0 += left[offset] * right[offset];
++        acc1 += left[offset + 1] * right[offset + 1];
++        acc2 += left[offset + 2] * right[offset + 2];
++        acc3 += left[offset + 3] * right[offset + 3];
++    }
++    let mut sum = (acc0 + acc1) + (acc2 + acc3);
++    for index in chunks * 4..left.len() {
++        sum += left[index] * right[index];
++    }
++    sum
++}
++
++#[cfg(target_arch = "aarch64")]
++fn dot(left: &[f32], right: &[f32]) -> f32 {
++    use std::arch::aarch64::*;
++    debug_assert_eq!(left.len(), right.len());
++    let count = left.len().min(right.len());
++    let left_ptr = left.as_ptr();
++    let right_ptr = right.as_ptr();
++    unsafe {
++        let mut acc0 = vdupq_n_f32(0.0);
++        let mut acc1 = vdupq_n_f32(0.0);
++        let mut acc2 = vdupq_n_f32(0.0);
++        let mut acc3 = vdupq_n_f32(0.0);
++        let mut index = 0usize;
++        while index + 16 <= count {
++            acc0 = vfmaq_f32(
++                acc0,
++                vld1q_f32(left_ptr.add(index)),
++                vld1q_f32(right_ptr.add(index)),
++            );
++            acc1 = vfmaq_f32(
++                acc1,
++                vld1q_f32(left_ptr.add(index + 4)),
++                vld1q_f32(right_ptr.add(index + 4)),
++            );
++            acc2 = vfmaq_f32(
++                acc2,
++                vld1q_f32(left_ptr.add(index + 8)),
++                vld1q_f32(right_ptr.add(index + 8)),
++            );
++            acc3 = vfmaq_f32(
++                acc3,
++                vld1q_f32(left_ptr.add(index + 12)),
++                vld1q_f32(right_ptr.add(index + 12)),
++            );
++            index += 16;
++        }
++        while index + 4 <= count {
++            acc0 = vfmaq_f32(
++                acc0,
++                vld1q_f32(left_ptr.add(index)),
++                vld1q_f32(right_ptr.add(index)),
++            );
++            index += 4;
++        }
++        let total = vaddq_f32(vaddq_f32(acc0, acc1), vaddq_f32(acc2, acc3));
++        let mut sum = vaddvq_f32(total);
++        while index < count {
++            sum += *left_ptr.add(index) * *right_ptr.add(index);
++            index += 1;
++        }
++        sum
++    }
++}
++
++fn linear(out: &mut [f32], input: &[f32], weight: &[f32], bias: &[f32]) {
++    let input_len = input.len();
++    for (index, value) in out.iter_mut().enumerate() {
++        let row = &weight[index * input_len..(index + 1) * input_len];
++        *value = dot(row, input) + bias[index];
++    }
++}
++
++fn layer_norm(out: &mut [f32], input: &[f32], weight: &[f32], bias: &[f32]) {
++    let len = input.len() as f32;
++    let mean = input.iter().copied().sum::<f32>() / len;
++    let variance = input
++        .iter()
++        .map(|value| {
++            let delta = *value - mean;
++            delta * delta
++        })
++        .sum::<f32>()
++        / len;
++    let inv = (variance + 1e-5).sqrt().recip();
++    for index in 0..input.len() {
++        out[index] = (input[index] - mean) * inv * weight[index] + bias[index];
++    }
++}
++
++fn erf_approx(x: f32) -> f32 {
++    let sign = if x < 0.0 { -1.0 } else { 1.0 };
++    let ax = x.abs();
++    let t = 1.0 / (1.0 + 0.327_591_1 * ax);
++    let polynomial =
++        ((((1.061_405_429 * t - 1.453_152_027) * t + 1.421_413_741) * t - 0.284_496_736) * t
++            + 0.254_829_592)
++            * t;
++    sign * (1.0 - polynomial * (-ax * ax).exp())
++}
++
++fn gelu(x: f32) -> f32 {
++    0.5 * x * (1.0 + erf_approx(x * std::f32::consts::FRAC_1_SQRT_2))
++}
++
++fn sigmoid(x: f32) -> f32 {
++    if x >= 0.0 {
++        1.0 / (1.0 + (-x).exp())
++    } else {
++        let exp = x.exp();
++        exp / (1.0 + exp)
++    }
++}
++
++fn smoothstep(x: f32) -> f32 {
++    let x = x.clamp(0.0, 1.0);
++    x * x * (3.0 - 2.0 * x)
++}
++
++struct FftContext {
++    r2c_stft: Arc<dyn RealToComplex<f32>>,
++    c2r_stft: Arc<dyn ComplexToReal<f32>>,
++    in_stft: Vec<f32>,
++    out_stft: Vec<Complex<f32>>,
++    scratch_stft: Vec<Complex<f32>>,
++    inverse_stft: Vec<Complex<f32>>,
++    inverse_scratch_stft: Vec<Complex<f32>>,
++    inverse_out_stft: Vec<f32>,
++    c2r_256: Arc<dyn ComplexToReal<f32>>,
++    r2c_2048: Arc<dyn RealToComplex<f32>>,
++    inverse_256: Vec<Complex<f32>>,
++    inverse_scratch_256: Vec<Complex<f32>>,
++    inverse_out_256: Vec<f32>,
++    in_2048: Vec<f32>,
++    out_2048: Vec<Complex<f32>>,
++    scratch_2048: Vec<Complex<f32>>,
++}
++
++impl FftContext {
++    fn new(stft_fft_size: usize) -> Self {
++        let stft_bins = stft_fft_size / 2 + 1;
++        let mut planner = RealFftPlanner::<f32>::new();
++        let r2c_stft = planner.plan_fft_forward(stft_fft_size);
++        let c2r_stft = planner.plan_fft_inverse(stft_fft_size);
++        let scratch_stft = r2c_stft.make_scratch_vec();
++        let inverse_scratch_stft = c2r_stft.make_scratch_vec();
++        let c2r_256 = planner.plan_fft_inverse(FFT_SIZE);
++        let r2c_2048 = planner.plan_fft_forward(CTX_FFT_SIZE);
++        let inverse_scratch_256 = c2r_256.make_scratch_vec();
++        let scratch_2048 = r2c_2048.make_scratch_vec();
++        Self {
++            in_stft: vec![0.0; stft_fft_size],
++            out_stft: vec![Complex::new(0.0, 0.0); stft_bins],
++            scratch_stft,
++            inverse_stft: vec![Complex::new(0.0, 0.0); stft_bins],
++            inverse_scratch_stft,
++            inverse_out_stft: vec![0.0; stft_fft_size],
++            inverse_256: vec![Complex::new(0.0, 0.0); FREQ_BINS],
++            inverse_scratch_256,
++            inverse_out_256: vec![0.0; FFT_SIZE],
++            in_2048: vec![0.0; CTX_FFT_SIZE],
++            out_2048: vec![Complex::new(0.0, 0.0); CTX_BINS],
++            scratch_2048,
++            r2c_stft,
++            c2r_stft,
++            c2r_256,
++            r2c_2048,
++        }
++    }
++}
++
++struct Work {
++    dry_re: [f32; FREQ_BINS],
++    dry_im: [f32; FREQ_BINS],
++    raw_db: [f32; FREQ_BINS],
++    real: [f32; FREQ_BINS],
++    imag: [f32; FREQ_BINS],
++    cos_p: [f32; FREQ_BINS],
++    sin_p: [f32; FREQ_BINS],
++    mag: [f32; FREQ_BINS],
++    real_comp: [f32; FREQ_BINS],
++    imag_comp: [f32; FREQ_BINS],
++    db_norm: [f32; FREQ_BINS],
++    prev_db: [f32; FREQ_BINS],
++    prev_re: [f32; FREQ_BINS],
++    prev_im: [f32; FREQ_BINS],
++    pos_flux: [f32; FREQ_BINS],
++    coh_re: [f32; FREQ_BINS],
++    coh_im: [f32; FREQ_BINS],
++    band_local: [f32; SPLIT_TOTAL],
++    x: [f32; BACKBONE_WIDTH],
++    normed: [f32; BACKBONE_WIDTH],
++    depth: [f32; BACKBONE_WIDTH],
++    expanded: [f32; 2 * BACKBONE_WIDTH],
++    gated: [f32; BACKBONE_WIDTH],
++    projected: [f32; BACKBONE_WIDTH],
++    gru_in: [f32; BACKBONE_WIDTH],
++    gru_ih: [f32; 3 * BACKBONE_WIDTH],
++    gru_hh: [f32; 3 * BACKBONE_WIDTH],
++    gru_new: [f32; BACKBONE_WIDTH],
++    x_context: [f32; BACKBONE_WIDTH],
++    dec_in: [f32; HEAD_IN],
++    head_norm: [f32; HEAD_IN],
++    head_mid: [f32; BACKBONE_WIDTH],
++    amp_out: [f32; 2 * FREQ_BINS],
++    phase_out: [f32; 2 * FREQ_BINS],
++    mixed_re: [f32; FREQ_BINS],
++    mixed_im: [f32; FREQ_BINS],
++    ctx_block: [f32; FFT_SIZE],
++    value: [f32; CTX_BINS],
++    ctx_history0: [f32; CTX_BINS],
++    context_extra: [f32; SPLIT_TOTAL],
++    next_context: [f32; CTX_STATE_FLOATS],
++}
++
++impl Work {
++    fn new() -> Self {
++        Self {
++            dry_re: [0.0; FREQ_BINS],
++            dry_im: [0.0; FREQ_BINS],
++            raw_db: [0.0; FREQ_BINS],
++            real: [0.0; FREQ_BINS],
++            imag: [0.0; FREQ_BINS],
++            cos_p: [0.0; FREQ_BINS],
++            sin_p: [0.0; FREQ_BINS],
++            mag: [0.0; FREQ_BINS],
++            real_comp: [0.0; FREQ_BINS],
++            imag_comp: [0.0; FREQ_BINS],
++            db_norm: [0.0; FREQ_BINS],
++            prev_db: [0.0; FREQ_BINS],
++            prev_re: [0.0; FREQ_BINS],
++            prev_im: [0.0; FREQ_BINS],
++            pos_flux: [0.0; FREQ_BINS],
++            coh_re: [0.0; FREQ_BINS],
++            coh_im: [0.0; FREQ_BINS],
++            band_local: [0.0; SPLIT_TOTAL],
++            x: [0.0; BACKBONE_WIDTH],
++            normed: [0.0; BACKBONE_WIDTH],
++            depth: [0.0; BACKBONE_WIDTH],
++            expanded: [0.0; 2 * BACKBONE_WIDTH],
++            gated: [0.0; BACKBONE_WIDTH],
++            projected: [0.0; BACKBONE_WIDTH],
++            gru_in: [0.0; BACKBONE_WIDTH],
++            gru_ih: [0.0; 3 * BACKBONE_WIDTH],
++            gru_hh: [0.0; 3 * BACKBONE_WIDTH],
++            gru_new: [0.0; BACKBONE_WIDTH],
++            x_context: [0.0; BACKBONE_WIDTH],
++            dec_in: [0.0; HEAD_IN],
++            head_norm: [0.0; HEAD_IN],
++            head_mid: [0.0; BACKBONE_WIDTH],
++            amp_out: [0.0; 2 * FREQ_BINS],
++            phase_out: [0.0; 2 * FREQ_BINS],
++            mixed_re: [0.0; FREQ_BINS],
++            mixed_im: [0.0; FREQ_BINS],
++            ctx_block: [0.0; FFT_SIZE],
++            value: [0.0; CTX_BINS],
++            ctx_history0: [0.0; CTX_BINS],
++            context_extra: [0.0; SPLIT_TOTAL],
++            next_context: [0.0; CTX_STATE_FLOATS],
++        }
++    }
++}
++
++pub struct SoundExStream {
++    model: Arc<SoundExModel>,
++    sample_rate: u32,
++    stft_hop: usize,
++    stft_fft_size: usize,
++    stft_bins: usize,
++    fft: FftContext,
++    work: Work,
++    hann: Vec<f32>,
++    wola_norm: Vec<f32>,
++    feature_gain: [f32; FREQ_BINS],
++    mix_weight: [f32; FREQ_BINS],
++    high_support: [f32; FREQ_BINS],
++    valid_imag: [f32; FREQ_BINS],
++    carrier_src: [usize; FREQ_BINS],
++    windows: [Vec<f32>; 2],
++    states: [Vec<f32>; 2],
++    overlap: [Vec<f32>; 2],
++    hop_scratch: [Vec<f32>; 2],
++    synth_scratch: Vec<f32>,
++    have_previous_frame: bool,
++    fill: usize,
++    queue: Vec<[f32; 2]>,
++    queue_capacity: usize,
++    queue_head: usize,
++    queue_len: usize,
++}
++
++impl SoundExStream {
++    pub fn new(model: Arc<SoundExModel>) -> Self {
++        Self::new_with_sample_rate(model, SAMPLE_RATE)
++    }
++
++    pub fn new_with_sample_rate(model: Arc<SoundExModel>, sample_rate: u32) -> Self {
++        let sample_rate = sample_rate.max(SAMPLE_RATE);
++        let ratio = sample_rate as f64 / SAMPLE_RATE as f64;
++        let stft_hop = ((HOP as f64 * ratio).round() as usize).max(HOP);
++        let stft_fft_size = stft_hop * 2;
++        let stft_bins = stft_fft_size / 2 + 1;
++        let mut hann = vec![0.0f32; stft_fft_size];
++        for (index, value) in hann.iter_mut().enumerate() {
++            *value = 0.5
++                * (1.0 - (2.0 * std::f32::consts::PI * index as f32 / stft_fft_size as f32).cos());
++        }
++        let mut wola_norm = vec![0.0f32; stft_hop];
++        for (index, value) in wola_norm.iter_mut().enumerate() {
++            *value = (hann[index] * hann[index] + hann[index + stft_hop] * hann[index + stft_hop])
++                .max(1e-6);
++        }
++        let mut feature_gain = [0.0f32; FREQ_BINS];
++        let mut mix_weight = [0.0f32; FREQ_BINS];
++        for (index, gain) in feature_gain.iter_mut().enumerate() {
++            let freq = index as f32 * (SAMPLE_RATE as f32 / FFT_SIZE as f32);
++            let start = 16_000.0 - 250.0;
++            let x = smoothstep((freq - start) / 500.0);
++            mix_weight[index] = x;
++            *gain = 1.0 - x;
++        }
++        let mut high_support = [0.0f32; FREQ_BINS];
++        for (index, value) in high_support.iter_mut().enumerate() {
++            *value = smoothstep((index as f32 - 16.0) / 7.0);
++        }
++        let mut valid_imag = [1.0f32; FREQ_BINS];
++        valid_imag[0] = 0.0;
++        valid_imag[FREQ_BINS - 1] = 0.0;
++        if stft_fft_size > FFT_SIZE {
++            for index in FREQ_BINS - 3..FREQ_BINS {
++                let fade = (FREQ_BINS as f32 - 1.0 - index as f32) / 2.0;
++                mix_weight[index] *= smoothstep(fade);
++            }
++        }
++        let mut carrier_src = [0usize; FREQ_BINS];
++        for (index, value) in carrier_src.iter_mut().enumerate() {
++            *value = if index < 18 {
++                index
++            } else {
++                12 + ((index - 18) % 24)
++            };
++        }
++        let queue_capacity = (stft_hop * 4).max(QUEUE_CAPACITY);
++        let mut stream = Self {
++            model,
++            sample_rate,
++            stft_hop,
++            stft_fft_size,
++            stft_bins,
++            fft: FftContext::new(stft_fft_size),
++            work: Work::new(),
++            hann,
++            wola_norm,
++            feature_gain,
++            mix_weight,
++            high_support,
++            valid_imag,
++            carrier_src,
++            windows: [vec![0.0; stft_fft_size], vec![0.0; stft_fft_size]],
++            states: [vec![0.0; STATE_SIZE], vec![0.0; STATE_SIZE]],
++            overlap: [vec![0.0; stft_hop], vec![0.0; stft_hop]],
++            hop_scratch: [vec![0.0; stft_hop], vec![0.0; stft_hop]],
++            synth_scratch: vec![0.0; stft_fft_size],
++            have_previous_frame: false,
++            fill: 0,
++            queue: vec![[0.0; 2]; queue_capacity],
++            queue_capacity,
++            queue_head: 0,
++            queue_len: 0,
++        };
++        stream.reset();
++        stream
++    }
++
++    pub fn sample_rate(&self) -> u32 {
++        self.sample_rate
++    }
++
++    pub fn reset(&mut self) {
++        for window in &mut self.windows {
++            window.fill(0.0);
++        }
++        for state in &mut self.states {
++            state.fill(0.0);
++        }
++        for overlap in &mut self.overlap {
++            overlap.fill(0.0);
++        }
++        for scratch in &mut self.hop_scratch {
++            scratch.fill(0.0);
++        }
++        self.synth_scratch.fill(0.0);
++        self.have_previous_frame = false;
++        self.fill = 0;
++        self.queue_head = 0;
++        self.queue_len = self.stft_hop * 2;
++        for frame in &mut self.queue[..self.queue_len] {
++            *frame = [0.0, 0.0];
++        }
++    }
++
++    fn queue_push_block(&mut self, left: &[f32], right: &[f32]) {
++        for index in 0..self.stft_hop {
++            let tail = (self.queue_head + self.queue_len) % self.queue_capacity;
++            self.queue[tail] = [left[index], right[index]];
++            self.queue_len += 1;
++        }
++    }
++
++    fn queue_pop(&mut self) -> Option<[f32; 2]> {
++        if self.queue_len == 0 {
++            return None;
++        }
++        let value = self.queue[self.queue_head];
++        self.queue_head = (self.queue_head + 1) % self.queue_capacity;
++        self.queue_len -= 1;
++        Some(value)
++    }
++
++    pub fn process_interleaved(&mut self, buffer: &mut [f32]) -> Result<(), SoundExError> {
++        if buffer.len() % 2 != 0 {
++            return Err(SoundExError(
++                "stereo buffer must have even sample count".to_string(),
++            ));
++        }
++        for frame in buffer.chunks_exact_mut(2) {
++            let left = frame[0];
++            let right = frame[1];
++            let write_index = self.stft_hop + self.fill;
++            self.windows[0][write_index] = left;
++            self.windows[1][write_index] = right;
++            self.fill += 1;
++            if self.fill == self.stft_hop {
++                self.process_hop()?;
++                for channel in 0..2 {
++                    self.windows[channel].copy_within(self.stft_hop..self.stft_fft_size, 0);
++                }
++                self.fill = 0;
++            }
++            let output = self.queue_pop().unwrap_or([left, right]);
++            frame[0] = output[0];
++            frame[1] = output[1];
++        }
++        Ok(())
++    }
++
++    fn process_hop(&mut self) -> Result<(), SoundExError> {
++        let mut left = std::mem::take(&mut self.hop_scratch[0]);
++        let mut right = std::mem::take(&mut self.hop_scratch[1]);
++        let result = (|| -> Result<(), SoundExError> {
++            let had_previous = self.have_previous_frame;
++            self.process_channel_hop(0, had_previous, &mut left)?;
++            self.process_channel_hop(1, had_previous, &mut right)?;
++            if had_previous {
++                self.queue_push_block(&left, &right);
++            }
++            self.have_previous_frame = true;
++            Ok(())
++        })();
++        self.hop_scratch[0] = left;
++        self.hop_scratch[1] = right;
++        result
++    }
++
++    fn process_channel_hop(
++        &mut self,
++        channel: usize,
++        had_previous: bool,
++        output: &mut [f32],
++    ) -> Result<(), SoundExError> {
++        let stft_fft_size = self.stft_fft_size;
++        let stft_hop = self.stft_hop;
++        let stft_bins = self.stft_bins;
++        let Self {
++            model,
++            fft,
++            work,
++            hann,
++            wola_norm,
++            feature_gain,
++            mix_weight,
++            high_support,
++            valid_imag,
++            carrier_src,
++            windows,
++            states,
++            overlap,
++            synth_scratch,
++            ..
++        } = self;
++        let model = Arc::clone(model);
++        let window = &windows[channel];
++        let state = &mut states[channel];
++        let overlap_channel = &mut overlap[channel];
++        {
++            let FftContext {
++                r2c_stft,
++                in_stft,
++                out_stft,
++                scratch_stft,
++                ..
++            } = fft;
++            for index in 0..stft_fft_size {
++                in_stft[index] = window[index] * hann[index];
++            }
++            r2c_stft
++                .process_with_scratch(in_stft, out_stft, scratch_stft)
++                .map_err(|error| SoundExError(format!("forward fft failed: {error}")))?;
++            for index in 0..FREQ_BINS {
++                work.dry_re[index] = out_stft[index].re;
++                work.dry_im[index] = out_stft[index].im;
++            }
++        }
++        run_model_frame(
++            &model,
++            fft,
++            work,
++            state,
++            feature_gain,
++            mix_weight,
++            high_support,
++            valid_imag,
++            carrier_src,
++        )?;
++        {
++            let FftContext {
++                c2r_stft,
++                inverse_stft,
++                inverse_scratch_stft,
++                inverse_out_stft,
++                out_stft,
++                ..
++            } = fft;
++            for index in 0..stft_bins {
++                inverse_stft[index] = if index < FREQ_BINS {
++                    Complex::new(work.mixed_re[index], work.mixed_im[index])
++                } else {
++                    out_stft[index]
++                };
++            }
++            c2r_stft
++                .process_with_scratch(inverse_stft, inverse_out_stft, inverse_scratch_stft)
++                .map_err(|error| SoundExError(format!("inverse fft failed: {error}")))?;
++        }
++        let inverse_scale = 1.0 / stft_fft_size as f32;
++        for index in 0..stft_fft_size {
++            synth_scratch[index] = fft.inverse_out_stft[index] * inverse_scale * hann[index];
++        }
++        if had_previous {
++            for index in 0..stft_hop {
++                output[index] = (overlap_channel[index] + synth_scratch[index]) / wola_norm[index];
++            }
++        }
++        for index in 0..stft_hop {
++            overlap_channel[index] = synth_scratch[stft_hop + index];
++        }
++        Ok(())
++    }
++}
++
++fn eval_head(
++    head: &FeedForwardHead,
++    dec_in: &[f32; HEAD_IN],
++    norm: &mut [f32; HEAD_IN],
++    mid: &mut [f32; BACKBONE_WIDTH],
++    out: &mut [f32; 2 * FREQ_BINS],
++) {
++    layer_norm(norm, dec_in, &head.norm_w, &head.norm_b);
++    linear(mid, norm, &head.first_w, &head.first_b);
++    for value in mid.iter_mut() {
++        *value = gelu(*value);
++    }
++    linear(out, mid, &head.second_w, &head.second_b);
++}
++
++#[allow(clippy::too_many_arguments)]
++fn run_model_frame(
++    model: &SoundExModel,
++    fft: &mut FftContext,
++    work: &mut Work,
++    state: &mut [f32],
++    feature_gain: &[f32; FREQ_BINS],
++    mix_weight: &[f32; FREQ_BINS],
++    high_support: &[f32; FREQ_BINS],
++    valid_imag: &[f32; FREQ_BINS],
++    carrier_src: &[usize; FREQ_BINS],
++) -> Result<(), SoundExError> {
++    for index in 0..FREQ_BINS {
++        let feature_re = work.dry_re[index] * feature_gain[index];
++        let feature_im = work.dry_im[index] * feature_gain[index];
++        let magnitude = (feature_re * feature_re + feature_im * feature_im)
++            .sqrt()
++            .max(1e-10);
++        let db = (20.0 * magnitude.log10()).clamp(-200.0, 80.0);
++        let phase = feature_im.atan2(feature_re);
++        let model_mag = 10.0f32.powf(db / 20.0);
++        let cos_phase = phase.cos();
++        let sin_phase = phase.sin() * valid_imag[index];
++        work.raw_db[index] = db;
++        work.cos_p[index] = cos_phase;
++        work.sin_p[index] = sin_phase;
++        work.mag[index] = model_mag;
++        work.real[index] = model_mag * cos_phase;
++        work.imag[index] = model_mag * sin_phase;
++        work.db_norm[index] = db.clamp(-120.0, 60.0) / 60.0;
++    }
++    let low_energy = work.mag[1..22]
++        .iter()
++        .map(|value| value * value)
++        .sum::<f32>()
++        / 21.0;
++    let low_rms = low_energy.max(1e-20).sqrt();
++    for index in 0..FREQ_BINS {
++        let comp_mag = (work.mag[index] / low_rms).max(1e-10).powf(0.3);
++        work.real_comp[index] = comp_mag * work.cos_p[index];
++        work.imag_comp[index] = comp_mag * work.sin_p[index];
++    }
++    for index in 0..FREQ_BINS {
++        let prev_db = state[index];
++        let prev_re = state[FREQ_BINS + index];
++        let prev_im = state[2 * FREQ_BINS + index];
++        work.prev_db[index] = prev_db;
++        work.prev_re[index] = prev_re;
++        work.prev_im[index] = prev_im;
++        work.pos_flux[index] = (work.db_norm[index] - prev_db).max(0.0) * 2.0;
++        let denom = 1.0
++            + work.real_comp[index] * work.real_comp[index]
++            + work.imag_comp[index] * work.imag_comp[index];
++        work.coh_re[index] =
++            (work.real_comp[index] * prev_re + work.imag_comp[index] * prev_im) / denom;
++        work.coh_im[index] =
++            (work.imag_comp[index] * prev_re - work.real_comp[index] * prev_im) / denom;
++    }
++
++    let loudness = low_rms.log10() / 5.0;
++    let rate_feat = (SAMPLE_RATE as f32 - 44_100.0) / 3_900.0;
++    for band in 0..NUM_BANDS {
++        let lo = BAND_EDGES[band];
++        let hi = BAND_EDGES[band + 1];
++        let mut band_input = [0.0f32; BAND_ENCODER_IN];
++        for feature in 0..6 {
++            for slot in 0..MAX_BAND_BINS {
++                let bin = lo + slot;
++                if bin >= hi {
++                    continue;
++                }
++                band_input[feature * MAX_BAND_BINS + slot] = match feature {
++                    0 => work.db_norm[bin],
++                    1 => work.pos_flux[bin],
++                    2 => work.real_comp[bin],
++                    3 => work.imag_comp[bin],
++                    4 => work.coh_re[bin],
++                    _ => work.coh_im[bin],
++                };
++            }
++        }
++        band_input[6 * MAX_BAND_BINS] = loudness;
++        band_input[6 * MAX_BAND_BINS + 1] = rate_feat;
++        let mut hidden = [0.0f32; BAND_ENCODER_HIDDEN];
++        for out_index in 0..BAND_ENCODER_HIDDEN {
++            let offset = (band * BAND_ENCODER_HIDDEN + out_index) * BAND_ENCODER_IN;
++            hidden[out_index] = dot(
++                &model.band_encoder.w1[offset..offset + BAND_ENCODER_IN],
++                &band_input,
++            ) + model.band_encoder.b1[band * BAND_ENCODER_HIDDEN + out_index];
++        }
++        let mut normalized = [0.0f32; BAND_ENCODER_HIDDEN];
++        layer_norm(
++            &mut normalized,
++            &hidden,
++            &model.band_encoder.norm_w,
++            &model.band_encoder.norm_b,
++        );
++        for value in normalized.iter_mut() {
++            *value = gelu(*value);
++        }
++        for out_index in 0..BAND_DIM {
++            let offset = (band * BAND_DIM + out_index) * BAND_ENCODER_HIDDEN;
++            work.band_local[band * BAND_DIM + out_index] = dot(
++                &model.band_encoder.w2[offset..offset + BAND_ENCODER_HIDDEN],
++                &normalized,
++            ) + model.band_encoder.b2
++                [band * BAND_DIM + out_index];
++        }
++    }
++
++    compute_context(model, fft, work, state)?;
++    for index in 0..SPLIT_TOTAL {
++        work.band_local[index] += work.context_extra[index];
++    }
++    layer_norm(
++        &mut work.context_extra,
++        &work.band_local,
++        &model.cross_norm_w,
++        &model.cross_norm_b,
++    );
++    linear(
++        &mut work.x,
++        &work.context_extra,
++        &model.cross_w,
++        &model.cross_b,
++    );
++    for value in work.x.iter_mut() {
++        *value = gelu(*value);
++    }
++
++    let mut conv_offset = PREV_FRAME_STATE;
++    for (block_index, dilation) in DILATIONS.iter().copied().enumerate() {
++        let block = &model.blocks[block_index];
++        layer_norm(&mut work.normed, &work.x, &block.norm_w, &block.norm_b);
++        for channel in 0..BACKBONE_WIDTH {
++            work.depth[channel] = block.depthwise_w[channel * 2] * state[conv_offset + channel]
++                + block.depthwise_w[channel * 2 + 1] * work.normed[channel]
++                + block.depthwise_b[channel];
++        }
++        let span = dilation * BACKBONE_WIDTH;
++        if dilation > 1 {
++            state.copy_within(
++                conv_offset + BACKBONE_WIDTH..conv_offset + span,
++                conv_offset,
++            );
++        }
++        state[conv_offset + (dilation - 1) * BACKBONE_WIDTH
++            ..conv_offset + dilation * BACKBONE_WIDTH]
++            .copy_from_slice(&work.normed);
++        conv_offset += span;
++        linear(
++            &mut work.expanded,
++            &work.depth,
++            &block.expand_w,
++            &block.expand_b,
++        );
++        for channel in 0..BACKBONE_WIDTH {
++            work.gated[channel] =
++                gelu(work.expanded[channel]) * sigmoid(work.expanded[BACKBONE_WIDTH + channel]);
++        }
++        linear(
++            &mut work.projected,
++            &work.gated,
++            &block.proj_w,
++            &block.proj_b,
++        );
++        for channel in 0..BACKBONE_WIDTH {
++            work.x[channel] += 0.35 * work.projected[channel];
++        }
++    }
++
++    layer_norm(
++        &mut work.gru_in,
++        &work.x,
++        &model.pre_gru_norm_w,
++        &model.pre_gru_norm_b,
++    );
++    linear(
++        &mut work.gru_ih,
++        &work.gru_in,
++        &model.gru.w_ih,
++        &model.gru.b_ih,
++    );
++    linear(
++        &mut work.gru_hh,
++        &state[GRU_OFFSET..GRU_OFFSET + GRU_STATE_FLOATS],
++        &model.gru.w_hh,
++        &model.gru.b_hh,
++    );
++    for index in 0..BACKBONE_WIDTH {
++        let reset = sigmoid(work.gru_ih[index] + work.gru_hh[index]);
++        let update =
++            sigmoid(work.gru_ih[BACKBONE_WIDTH + index] + work.gru_hh[BACKBONE_WIDTH + index]);
++        let candidate = (work.gru_ih[2 * BACKBONE_WIDTH + index]
++            + reset * work.gru_hh[2 * BACKBONE_WIDTH + index])
++            .tanh();
++        let old = state[GRU_OFFSET + index];
++        work.gru_new[index] = (1.0 - update) * candidate + update * old;
++        work.x_context[index] = work.x[index] + 0.5 * work.gru_new[index];
++    }
++    state[GRU_OFFSET..GRU_OFFSET + GRU_STATE_FLOATS].copy_from_slice(&work.gru_new);
++
++    work.dec_in[..SPLIT_TOTAL].copy_from_slice(&work.band_local);
++    work.dec_in[SPLIT_TOTAL..].copy_from_slice(&work.x_context);
++    eval_head(
++        &model.amp_head,
++        &work.dec_in,
++        &mut work.head_norm,
++        &mut work.head_mid,
++        &mut work.amp_out,
++    );
++    eval_head(
++        &model.phase_head,
++        &work.dec_in,
++        &mut work.head_norm,
++        &mut work.head_mid,
++        &mut work.phase_out,
++    );
++
++    for index in 0..FREQ_BINS {
++        let delta_db = work.amp_out[index];
++        let gate_logits = work.amp_out[FREQ_BINS + index];
++        let delta_re = work.phase_out[index];
++        let delta_im = work.phase_out[FREQ_BINS + index];
++        let gate = sigmoid(gate_logits) * high_support[index];
++        let synth_offset = -8.0 + 24.0 * (delta_db * 0.5).tanh();
++        let synth_amp = low_rms * 10.0f32.powf(synth_offset / 20.0) * gate;
++        let carrier = carrier_src[index];
++        let anc_re = work.real_comp[carrier] + 0.01;
++        let anc_im = work.imag_comp[carrier] * valid_imag[index];
++        let anc_norm = (anc_re * anc_re + anc_im * anc_im + 1e-8).sqrt();
++        let base_re = anc_re / anc_norm;
++        let base_im = anc_im / anc_norm;
++        let rot_raw_re = 1.0 + delta_re;
++        let rot_raw_im = delta_im * valid_imag[index];
++        let rot_norm = (rot_raw_re * rot_raw_re + rot_raw_im * rot_raw_im + 1e-6).sqrt();
++        let rot_re = rot_raw_re / rot_norm;
++        let rot_im = rot_raw_im / rot_norm;
++        let unit_re = base_re * rot_re - base_im * rot_im;
++        let unit_im = (base_re * rot_im + base_im * rot_re) * valid_imag[index];
++        let out_re = work.real[index] + synth_amp * unit_re;
++        let out_im = (work.imag[index] + synth_amp * unit_im) * valid_imag[index];
++        let weight = mix_weight[index];
++        work.mixed_re[index] = work.dry_re[index] * (1.0 - weight) + out_re * weight;
++        work.mixed_im[index] = work.dry_im[index] * (1.0 - weight) + out_im * weight;
++    }
++
++    state[0..FREQ_BINS].copy_from_slice(&work.db_norm);
++    state[FREQ_BINS..2 * FREQ_BINS].copy_from_slice(&work.real_comp);
++    state[2 * FREQ_BINS..3 * FREQ_BINS].copy_from_slice(&work.imag_comp);
++    state[CTX_OFFSET..CTX_OFFSET + CTX_STATE_FLOATS].copy_from_slice(&work.next_context);
++    Ok(())
++}
++
++fn compute_context(
++    model: &SoundExModel,
++    fft: &mut FftContext,
++    work: &mut Work,
++    state: &[f32],
++) -> Result<(), SoundExError> {
++    {
++        let FftContext {
++            c2r_256,
++            inverse_256,
++            inverse_out_256,
++            inverse_scratch_256,
++            ..
++        } = fft;
++        for index in 0..FREQ_BINS {
++            inverse_256[index] = Complex::new(work.real[index], work.imag[index]);
++        }
++        c2r_256
++            .process_with_scratch(inverse_256, inverse_out_256, inverse_scratch_256)
++            .map_err(|error| SoundExError(format!("context inverse fft failed: {error}")))?;
++    }
++    for index in 0..FFT_SIZE {
++        work.ctx_block[index] = fft.inverse_out_256[index] * (1.0 / FFT_SIZE as f32);
++    }
++    let context = &state[CTX_OFFSET..CTX_OFFSET + CTX_STATE_FLOATS];
++    for index in 0..1664 {
++        work.next_context[index] = context[128 + index];
++    }
++    for index in 0..128 {
++        work.next_context[1664 + index] = context[1792 + index] + work.ctx_block[index];
++    }
++    work.next_context[1792..1920].copy_from_slice(&work.ctx_block[128..256]);
++    work.ctx_history0
++        .copy_from_slice(&context[CTX_PCM_FLOATS..CTX_PCM_FLOATS + CTX_BINS]);
++    work.next_context[CTX_PCM_FLOATS..CTX_PCM_FLOATS + 3 * CTX_BINS]
++        .copy_from_slice(&context[CTX_PCM_FLOATS + CTX_BINS..CTX_PCM_FLOATS + 4 * CTX_BINS]);
++
++    fft.in_2048[..FFT_SIZE].copy_from_slice(&work.ctx_block);
++    fft.in_2048[FFT_SIZE..].fill(0.0);
++    {
++        let FftContext {
++            r2c_2048,
++            in_2048,
++            out_2048,
++            scratch_2048,
++            ..
++        } = fft;
++        r2c_2048
++            .process_with_scratch(in_2048, out_2048, scratch_2048)
++            .map_err(|error| SoundExError(format!("context 2048 fft failed: {error}")))?;
++    }
++    let mut level = 0.0f32;
++    for bin in 8..172 {
++        let value = fft.out_2048[bin];
++        level += value.re * value.re + value.im * value.im;
++    }
++    level /= 164.0;
++    for bin in 0..CTX_BINS {
++        let value = fft.out_2048[bin];
++        let power = value.re * value.re + value.im * value.im;
++        work.value[bin] = (power / (power + level + 1e-8)).sqrt();
++    }
++    work.next_context[CTX_PCM_FLOATS + 3 * CTX_BINS..CTX_STATE_FLOATS]
++        .copy_from_slice(&work.value[..]);
++
++    for band in 0..NUM_BANDS {
++        let lo = BAND_EDGES[band];
++        let hi = BAND_EDGES[band + 1];
++        let mut input = [0.0f32; 192];
++        for plane in 0..2 {
++            for slot in 0..8 {
++                for q in 0..MAX_BAND_BINS {
++                    let bin = lo + q;
++                    let mut value = 0.0f32;
++                    if bin < hi {
++                        let raw_index = (bin * 8 + slot) as isize - 3;
++                        if raw_index >= 0 && (raw_index as usize) < CTX_BINS {
++                            let bin_index = raw_index as usize;
++                            value = if plane == 0 {
++                                work.value[bin_index]
++                            } else {
++                                work.value[bin_index] - work.ctx_history0[bin_index]
++                            };
++                        }
++                    }
++                    input[(plane * 8 + slot) * MAX_BAND_BINS + q] = value;
++                }
++            }
++        }
++        for dim in 0..BAND_DIM {
++            let offset = dim * 192;
++            work.context_extra[band * BAND_DIM + dim] =
++                dot(&model.context_project[offset..offset + 192], &input);
++        }
++    }
++    Ok(())
++}
++
++static MODEL: OnceLock<Arc<SoundExModel>> = OnceLock::new();
++static ENABLED: AtomicBool = AtomicBool::new(false);
++static DAC_EXCLUSIVE: AtomicBool = AtomicBool::new(false);
++static GENERATION: AtomicU64 = AtomicU64::new(1);
++
++pub struct SoundExProcessor {
++    stream: SoundExStream,
++    generation: u64,
++}
++
++impl SoundExProcessor {
++    fn new(model: Arc<SoundExModel>, sample_rate: u32) -> Self {
++        Self {
++            stream: SoundExStream::new_with_sample_rate(model, sample_rate),
++            generation: GENERATION.load(Ordering::Acquire),
++        }
++    }
++
++    pub fn sample_rate(&self) -> u32 {
++        self.stream.sample_rate()
++    }
++
++    pub fn process(&mut self, buffer: &mut [f32]) -> Result<(), String> {
++        let generation = GENERATION.load(Ordering::Acquire);
++        if generation != self.generation {
++            self.stream.reset();
++            self.generation = generation;
++        }
++        self.stream
++            .process_interleaved(buffer)
++            .map_err(|error| error.0)
++    }
++
++    pub fn reset(&mut self) {
++        self.stream.reset();
++        self.generation = GENERATION.load(Ordering::Acquire);
++    }
++}
++
++pub fn load_model_from_path(path: &str) -> Result<(), String> {
++    if MODEL.get().is_some() {
++        return Ok(());
++    }
++    let model = SoundExModel::from_file(std::path::Path::new(path)).map_err(|error| error.0)?;
++    let _ = MODEL.set(Arc::new(model));
++    Ok(())
++}
++
++pub fn set_enabled(enabled: bool) -> Result<(), String> {
++    if enabled && MODEL.get().is_none() {
++        ENABLED.store(false, Ordering::Release);
++        return Err("SoundEx model is not loaded".to_string());
++    }
++    let previous = ENABLED.swap(enabled, Ordering::AcqRel);
++    if previous != enabled {
++        GENERATION.fetch_add(1, Ordering::AcqRel);
++    }
++    Ok(())
++}
++
++pub fn set_dac_exclusive(active: bool) {
++    let previous = DAC_EXCLUSIVE.swap(active, Ordering::AcqRel);
++    if previous != active {
++        GENERATION.fetch_add(1, Ordering::AcqRel);
++    }
++}
++
++pub fn request_reset() {
++    GENERATION.fetch_add(1, Ordering::AcqRel);
++}
++
++pub fn is_active() -> bool {
++    gate_is_active(
++        ENABLED.load(Ordering::Acquire),
++        DAC_EXCLUSIVE.load(Ordering::Acquire),
++        MODEL.get().is_some(),
++    )
++}
++
++fn gate_is_active(enabled: bool, dac_exclusive: bool, model_loaded: bool) -> bool {
++    enabled && dac_exclusive && model_loaded
++}
++
++pub fn model_available() -> bool {
++    MODEL.get().is_some()
++}
++
++fn supports_output_format(sample_rate: u32, channels: usize) -> bool {
++    sample_rate >= SAMPLE_RATE && channels == 2
++}
++
++pub fn create_processor_for_output(sample_rate: u32, channels: usize) -> Option<SoundExProcessor> {
++    if !supports_output_format(sample_rate, channels) {
++        return None;
++    }
++    MODEL
++        .get()
++        .map(|model| SoundExProcessor::new(Arc::clone(model), sample_rate))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn zero_model_bytes() -> Vec<u8> {
++        let mut bytes = vec![0u8; 24 + EXPECTED_FLOAT_COUNT * 4];
++        bytes[..8].copy_from_slice(MAGIC);
++        bytes[8..12].copy_from_slice(&WEIGHT_VERSION.to_le_bytes());
++        bytes[12..16].copy_from_slice(&96u32.to_le_bytes());
++        bytes[16..20].copy_from_slice(&256u32.to_le_bytes());
++        bytes[20..24].copy_from_slice(&(EXPECTED_FLOAT_COUNT as u32).to_le_bytes());
++        bytes
++    }
++
++    #[test]
++    fn activation_requires_enabled_dac_exclusive_and_loaded_model() {
++        assert!(!gate_is_active(false, false, false));
++        assert!(!gate_is_active(true, false, true));
++        assert!(!gate_is_active(true, true, false));
++        assert!(!gate_is_active(false, true, true));
++        assert!(gate_is_active(true, true, true));
++        assert!(supports_output_format(48_000, 2));
++        assert!(supports_output_format(96_000, 2));
++        assert!(supports_output_format(88_200, 2));
++        assert!(!supports_output_format(44_100, 2));
++        assert!(!supports_output_format(96_000, 1));
++    }
++
++    #[test]
++    fn rejects_bad_model_headers_and_sizes() {
++        let mut bytes = zero_model_bytes();
++        bytes[0] = b'X';
++        assert!(SoundExModel::from_bytes(&bytes).is_err());
++
++        let mut bytes = zero_model_bytes();
++        bytes[12..16].copy_from_slice(&48u32.to_le_bytes());
++        assert!(SoundExModel::from_bytes(&bytes).is_err());
++
++        let mut bytes = zero_model_bytes();
++        bytes.pop();
++        assert!(SoundExModel::from_bytes(&bytes).is_err());
++    }
++
++    #[test]
++    fn stream_keeps_fixed_initial_latency_and_resets_cleanly() {
++        let model = Arc::new(SoundExModel::from_bytes(&zero_model_bytes()).unwrap());
++        let mut stream = SoundExStream::new(model);
++        let mut first = vec![0.0f32; 512 * 2];
++        first[0] = 0.5;
++        first[1] = 0.25;
++        stream.process_interleaved(&mut first).unwrap();
++        assert!(first[..256 * 2].iter().all(|&sample| sample == 0.0));
++        assert!(first.iter().all(|sample| sample.is_finite()));
++
++        stream.reset();
++        let mut second = vec![0.25f32; 512 * 2];
++        stream.process_interleaved(&mut second).unwrap();
++        assert!(second[..256 * 2].iter().all(|&sample| sample == 0.0));
++        assert!(second.iter().all(|sample| sample.is_finite()));
++    }
++
++    #[test]
++    fn stream_rejects_non_stereo_buffer() {
++        let model = Arc::new(SoundExModel::from_bytes(&zero_model_bytes()).unwrap());
++        let mut stream = SoundExStream::new(model);
++        let mut buffer = [0.0f32; 3];
++        assert!(stream.process_interleaved(&mut buffer).is_err());
++    }
++
++    #[test]
++    fn stream_scales_analysis_window_for_higher_output_rates() {
++        let model = Arc::new(SoundExModel::from_bytes(&zero_model_bytes()).unwrap());
++        let mut stream = SoundExStream::new_with_sample_rate(Arc::clone(&model), 96_000);
++        assert_eq!(stream.stft_hop, 256);
++        assert_eq!(stream.stft_fft_size, 512);
++        let mut buffer = vec![0.0f32; 1024 * 2];
++        buffer[0] = 0.5;
++        buffer[1] = 0.25;
++        stream.process_interleaved(&mut buffer).unwrap();
++        assert!(buffer[..512 * 2].iter().all(|&sample| sample == 0.0));
++        assert!(buffer.iter().all(|sample| sample.is_finite()));
++
++        let mut non_integer = SoundExStream::new_with_sample_rate(model, 88_200);
++        assert_eq!(non_integer.stft_hop, 235);
++        assert_eq!(non_integer.stft_fft_size, 470);
++        let mut buffer = vec![0.25f32; 1024 * 2];
++        non_integer.process_interleaved(&mut buffer).unwrap();
++        assert!(buffer[..470 * 2].iter().all(|&sample| sample == 0.0));
++        assert!(buffer.iter().all(|sample| sample.is_finite()));
++    }
++}
+diff --git a/rust/src/lib.rs b/rust/src/lib.rs
+index 631121f..a8340a6 100644
+--- a/rust/src/lib.rs
++++ b/rust/src/lib.rs
+@@ -227,6 +227,43 @@ pub extern "system" fn Java_com_mossapps_flick_FlickEngine_nativeInitRustAndroid
+     true
+ }
+
++#[cfg(target_os = "android")]
++#[no_mangle]
++pub extern "system" fn Java_com_mossapps_flick_FlickEngine_nativeSetSoundExModelPath<'local>(
++    mut env: JNIEnv<'local>,
++    _engine: JObject<'_>,
++    path: JString<'local>,
++) -> jboolean {
++    env.with_env(|env| -> jni::errors::Result<bool> {
++        let path = path.try_to_string(env)?;
++        Ok(crate::audio::soundex::load_model_from_path(&path).is_ok())
++    })
++    .resolve::<jni::errors::ThrowRuntimeExAndDefault>() as jboolean
++}
++
++#[cfg(target_os = "android")]
++#[no_mangle]
++pub extern "system" fn Java_com_mossapps_flick_FlickEngine_nativeSetSoundExEnabled(
++    mut env: JNIEnv<'_>,
++    _engine: JObject<'_>,
++    enabled: bool,
++) -> jboolean {
++    env.with_env(|_env| -> jni::errors::Result<bool> {
++        Ok(crate::audio::soundex::set_enabled(enabled).is_ok())
++    })
++    .resolve::<jni::errors::ThrowRuntimeExAndDefault>() as jboolean
++}
++
++#[cfg(target_os = "android")]
++#[no_mangle]
++pub extern "system" fn Java_com_mossapps_flick_FlickEngine_nativeSetSoundExDacExclusive(
++    _env: JNIEnv<'_>,
++    _engine: JObject<'_>,
++    active: bool,
++) {
++    crate::audio::soundex::set_dac_exclusive(active);
++}
++
+ #[cfg(all(target_os = "android", feature = "uac2"))]
+ #[no_mangle]
+ pub extern "system" fn Java_com_mossapps_flick_MainActivity_nativeRegisterRustDirectUsbDevice(
+diff --git a/rust/src/uac2/android_direct.rs b/rust/src/uac2/android_direct.rs
+index 6e416da..25834be 100644
+--- a/rust/src/uac2/android_direct.rs
++++ b/rust/src/uac2/android_direct.rs
+@@ -95,8 +95,12 @@ const UAC1_REQUEST_GET_RES: u8 = 0x84;
+ const UAC2_FEATURE_UNIT_MUTE_CONTROL: u16 = 0x0100;
+ const UAC2_FEATURE_UNIT_VOLUME_CONTROL: u16 = 0x0200;
+ const ISO_TRANSFER_TIMEOUT_MS: u32 = 1000;
+-const ANDROID_USB_BUFFER_CAPACITY_MS: usize = 200;
++const ANDROID_USB_BUFFER_CAPACITY_MS: usize = 300;
+ const ANDROID_USB_BUFFER_TARGET_MS: usize = 100;
++// SoundEx adds 5.33 ms of algorithmic latency. Extra 90 ms ring target keeps
++// the total added latency under 100 ms while absorbing mobile scheduling and
++// debug-build compute jitter.
++const ANDROID_USB_SOUNDEX_BUFFER_TARGET_MS: usize = 190;
+ const ANDROID_USB_RENDER_CHUNK_MS: usize = 10;
+ const ANDROID_USB_RENDER_POLL_MS: u64 = 2;
+ // Later URBs may already be on the wire, so a lost PCM packet is never
+@@ -720,6 +724,7 @@ struct AndroidDirectUsbRuntimeStats {
+     channels: usize,
+     buffer_capacity_samples: usize,
+     buffer_target_samples: usize,
++    soundex_buffer_target_samples: usize,
+     transfer_queue_depth: AtomicUsize,
+     frames_per_packet: AtomicUsize,
+     buffered_samples: AtomicUsize,
+@@ -1455,18 +1460,27 @@ fn pump_feedback_transfer(
+ }
+
+ impl AndroidDirectUsbRuntimeStats {
+-    fn new(sample_rate: u32, channels: usize, capacity_ms: usize, target_ms: usize) -> Self {
++    fn new(
++        sample_rate: u32,
++        channels: usize,
++        capacity_ms: usize,
++        target_ms: usize,
++        soundex_target_ms: usize,
++    ) -> Self {
+         let frames_per_ms = sample_rate as usize / 1_000;
+         let capacity_frames = frames_per_ms.saturating_mul(capacity_ms);
+         let target_frames = frames_per_ms.saturating_mul(target_ms);
++        let soundex_target_frames = frames_per_ms.saturating_mul(soundex_target_ms);
+         let capacity_samples = capacity_frames.saturating_mul(channels);
+         let target_samples = target_frames.saturating_mul(channels);
++        let soundex_target_samples = soundex_target_frames.saturating_mul(channels);
+
+         Self {
+             sample_rate,
+             channels,
+             buffer_capacity_samples: capacity_samples,
+             buffer_target_samples: target_samples,
++            soundex_buffer_target_samples: soundex_target_samples.min(capacity_samples),
+             transfer_queue_depth: AtomicUsize::new(0),
+             frames_per_packet: AtomicUsize::new(0),
+             buffered_samples: AtomicUsize::new(0),
+@@ -1509,12 +1523,28 @@ impl AndroidDirectUsbRuntimeStats {
+     }
+
+     fn buffer_target_ms(&self) -> u32 {
+-        samples_to_millis(self.buffer_target_samples, self.sample_rate, self.channels)
++        samples_to_millis(
++            self.effective_target_samples(),
++            self.sample_rate,
++            self.channels,
++        )
++    }
++
++    fn target_samples_for(&self, soundex_active: bool) -> usize {
++        if soundex_active {
++            self.soundex_buffer_target_samples
++        } else {
++            self.buffer_target_samples
++        }
++    }
++
++    fn effective_target_samples(&self) -> usize {
++        self.target_samples_for(crate::audio::soundex::is_active())
+     }
+
+     fn drift_ms_from_target(&self) -> i32 {
+         let buffered_samples = self.buffered_samples.load(Ordering::Relaxed) as i64;
+-        let target_samples = self.buffer_target_samples as i64;
++        let target_samples = self.effective_target_samples() as i64;
+         let sample_delta = buffered_samples - target_samples;
+         if self.sample_rate == 0 || self.channels == 0 {
+             return 0;
+@@ -6131,6 +6161,7 @@ fn create_android_usb_backend_inner(
+         playback_format.channels as usize,
+         ANDROID_USB_BUFFER_CAPACITY_MS,
+         ANDROID_USB_BUFFER_TARGET_MS,
++        ANDROID_USB_SOUNDEX_BUFFER_TARGET_MS,
+     ));
+     set_runtime_stats(Some(Arc::clone(&runtime_stats)));
+     let geometry = IsoQueueGeometry::for_stream(
+@@ -6756,7 +6787,6 @@ fn run_usb_render_loop(
+     let ring_rate = effective_ring_rate(&playback_format);
+     let chunk_frames = ((ring_rate as usize * ANDROID_USB_RENDER_CHUNK_MS) / 1_000).max(1);
+     let chunk_samples = chunk_frames.saturating_mul(channels);
+-    let target_samples = runtime_stats.buffer_target_samples;
+     let mut render_buffer = vec![0.0f32; chunk_samples];
+     let mut sample_bits = vec![0i32; chunk_samples];
+     let mut warned_no_frames = false;
+@@ -6788,6 +6818,7 @@ fn run_usb_render_loop(
+         runtime_stats
+             .buffered_samples
+             .store(buffered_samples, Ordering::Relaxed);
++        let target_samples = runtime_stats.effective_target_samples();
+
+         if buffered_samples >= target_samples
+             || !callback_data.render_for_direct_usb(
+@@ -7499,7 +7530,7 @@ fn run_usb_output_loop(
+     let mut max_event_poll_gap_us = 0u64;
+     let mut max_event_wait_us = 0u64;
+
+-    let priming_target = runtime_stats.buffer_target_samples;
++    let priming_target = runtime_stats.effective_target_samples();
+     log_info!(
+         "[USB] Isochronous queue: serviceIntervalUs={} packetsPerTransfer={} slots={} stableTransfers={}",
+         candidate.service_interval_us,
+@@ -10323,7 +10354,13 @@ mod transport_loss_tests {
+     /// can change `direct_path_is_bit_perfect` in these tests is the latch.
+     fn new_stream_stats() -> Arc<AndroidDirectUsbRuntimeStats> {
+         USB_PCM_PAYLOAD_LATCH.lock().observe(true, Instant::now());
+-        Arc::new(AndroidDirectUsbRuntimeStats::new(44_100, 2, 200, 100))
++        Arc::new(AndroidDirectUsbRuntimeStats::new(
++            44_100,
++            2,
++            ANDROID_USB_BUFFER_CAPACITY_MS,
++            ANDROID_USB_BUFFER_TARGET_MS,
++            ANDROID_USB_SOUNDEX_BUFFER_TARGET_MS,
++        ))
+     }
+
+     fn lossy_tracker(lost_frames: u64) -> LossTracker {
+@@ -10617,7 +10654,13 @@ mod pcm_ring_hold_tests {
+     #[test]
+     fn held_transfers_are_silent_unconsumed_and_not_underruns() {
+         let _guard = PCM_AUDIT_TEST_MUTEX.lock();
+-        let stats = AndroidDirectUsbRuntimeStats::new(48_000, 2, 200, 100);
++        let stats = AndroidDirectUsbRuntimeStats::new(
++            48_000,
++            2,
++            ANDROID_USB_BUFFER_CAPACITY_MS,
++            ANDROID_USB_BUFFER_TARGET_MS,
++            ANDROID_USB_SOUNDEX_BUFFER_TARGET_MS,
++        );
+         let ring = Arc::new(Mutex::new(AndroidDirectUsbPcmRingBuffer::new(
+             stats.buffer_capacity_samples,
+             2,
+@@ -10670,4 +10713,20 @@ mod pcm_ring_hold_tests {
+             .pop_into_or_pad(&mut vec![0; 4_000], 2, DsdTransportMode::None);
+         assert!(prepare(&ring, &stats, &callback_data).underrun);
+     }
++
++    #[test]
++    fn soundex_buffer_target_fits_latency_budget_and_ring_capacity() {
++        let stats = AndroidDirectUsbRuntimeStats::new(
++            48_000,
++            2,
++            ANDROID_USB_BUFFER_CAPACITY_MS,
++            ANDROID_USB_BUFFER_TARGET_MS,
++            ANDROID_USB_SOUNDEX_BUFFER_TARGET_MS,
++        );
++        let frames_per_ms = 48;
++        assert_eq!(stats.target_samples_for(false), frames_per_ms * 100 * 2);
++        assert_eq!(stats.target_samples_for(true), frames_per_ms * 190 * 2);
++        assert!(stats.soundex_buffer_target_samples <= stats.buffer_capacity_samples);
++        assert!(ANDROID_USB_SOUNDEX_BUFFER_TARGET_MS - ANDROID_USB_BUFFER_TARGET_MS <= 90);
++    }
+ }
