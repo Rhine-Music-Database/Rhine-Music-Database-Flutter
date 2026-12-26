@@ -54,6 +54,17 @@ QString AppStorage::dataDirectory() {
     if (!portableRoot.isEmpty()) {
         return portableRoot;
     }
+#ifdef Q_OS_HARMONY
+    // HarmonyOS 的 Flutter 侧把 resources/plugins/plugin-data 统一放在
+    // Context.filesDir。Qt OHOS QPA 已把 HOME 指向同一 filesDir，因此这里
+    // 不能使用落到 preferencesDir 的 AppLocalDataLocation，否则 FullMode 与
+    // LiteMode 会看到两套资源、插件和凭据目录。
+    const auto filesDir = qEnvironmentVariable("HOME").trimmed();
+    if (!filesDir.isEmpty()) {
+        return QDir(filesDir).absolutePath();
+    }
+    return QDir::homePath();
+#endif
     return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
 }
 

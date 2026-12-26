@@ -74,3 +74,30 @@ test('OHOS build script exposes HAP verification helpers', () => {
     assert.match(source, /HAP unexpectedly contains signing metadata/);
     assert.match(source, /resources\/rawfile\/qml\/Main\.qml/);
 });
+
+test('OHOS Qt storage uses Context.filesDir shared with Flutter', () => {
+    const appStorage = fs.readFileSync(path.join(root, 'Qt', 'src', 'AppStorage.cpp'), 'utf8');
+    const platform = fs.readFileSync(path.join(root, 'Qt', 'src', 'PlatformOhos.cpp'), 'utf8');
+    assert.match(appStorage, /#ifdef Q_OS_HARMONY[\s\S]*qEnvironmentVariable\("HOME"\)[\s\S]*return QDir\(filesDir\)\.absolutePath\(\);/);
+    assert.match(appStorage, /#ifdef Q_OS_HARMONY[\s\S]*return QStandardPaths::writableLocation\(QStandardPaths::AppLocalDataLocation\);/);
+    assert.match(platform, /const auto filesDir = AppStorage::dataDirectory\(\);/);
+});
+
+test('OHOS build copy dereferences pub-cache symlinks without touching the source', (t) => {
+    const directory = temporaryDirectory(t);
+    const source = path.join(directory, 'cache-package');
+    const destination = path.join(directory, 'build-package');
+    fs.mkdirSync(path.join(source, 'lib'), { recursive: true });
+    fs.writeFileSync(path.join(source, 'pubspec.yaml'), 'name: fixture\n');
+    fs.writeFileSync(path.join(source, 'lib', '_internal.dart'), 'original\n');
+    fs.mkdirSync(destination, { recursive: true });
+    fs.rmSync(destination, { recursive: true, force: true });
+    fs.symlinkSync(source, destination, 'dir');
+
+    ohosDeps.copyPackage(source, destination);
+    assert.equal(fs.lstatSync(destination).isSymbolicLink(), false);
+    const copiedInternal = path.join(destination, 'lib', '_internal.dart');
+    fs.writeFileSync(copiedInternal, 'patched\n');
+    assert.equal(fs.readFileSync(copiedInternal, 'utf8'), 'patched\n');
+    assert.equal(fs.readFileSync(path.join(source, 'lib', '_internal.dart'), 'utf8'), 'original\n');
+});

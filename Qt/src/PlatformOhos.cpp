@@ -57,13 +57,9 @@ bool platformSaveAppMode(const QString &mode) {
     }
     // Qt 的 QSettings 与 Flutter 的 data_preferences 在 HarmonyOS 上分别落到
     // preferences/ 与沙箱文件目录的两个命名空间，不能直接当同一张表写。模式切换
-    // 使用 filesDir 下的单值握手文件：EntryAbility 启动时由 ArkTS 回填到
-    // FlutterSharedPreferences，QSettings 继续只负责 Qt 自己的面板配置。
-    // Qt's OHOS QPA sets HOME to the ability filesDir and QStandardPaths uses
-    // the Unix XDG implementation. AppLocalDataLocation is
-    // "$HOME/.local/share/<org>/<app>", while ArkTS exposes filesDir directly.
-    // Derive filesDir from HOME so both sides address the same handshake file.
-    const auto filesDir = qEnvironmentVariable("HOME");
+    // 使用数据根下的单值握手文件：EntryAbility 启动时由 ArkTS 回填到
+    // FlutterSharedPreferences，QSettings 继续只负责 Qt 自己的偏好文件。
+    const auto filesDir = AppStorage::dataDirectory();
     if (filesDir.isEmpty()) {
         return false;
     }

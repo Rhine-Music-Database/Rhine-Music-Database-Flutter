@@ -28,6 +28,7 @@ const pubCache = path.join(
     'hosted',
     'pub.dev',
 );
+const hostPubCache = path.join(process.env.HOME || '', '.pub-cache', 'hosted', 'pub.dev');
 
 function run(command, args, options = {}) {
     const result = spawnSync(command, args, {
@@ -48,10 +49,19 @@ function run(command, args, options = {}) {
 }
 
 function copyPackage(source, destination) {
-    fs.rmSync(destination, { recursive: true, force: true });
+    // Build caches are linked from the host pub cache. Dereference the source
+    // (and unlink a stale destination link) so a build-only patch can never
+    // write through into the shared pub cache or leave a symlink behind.
+    const destinationInfo = fs.lstatSync(destination, { throwIfNoEntry: false });
+    if (destinationInfo?.isSymbolicLink()) {
+        fs.unlinkSync(destination);
+    } else {
+        fs.rmSync(destination, { recursive: true, force: true });
+    }
     fs.mkdirSync(path.dirname(destination), { recursive: true });
-    fs.cpSync(source, destination, {
+    fs.cpSync(fs.realpathSync(source), destination, {
         recursive: true,
+        dereference: true,
         filter: (entry) => {
             const base = path.basename(entry);
             return (
@@ -63,6 +73,20 @@ function copyPackage(source, destination) {
             );
         },
     });
+}
+
+/**
+ * Resolve a host package from the isolated OHOS pub cache, falling back to
+ * the operator's pub cache. Builds mirror packages one-by-one as symlinks;
+ * broken or missing mirrors must not make an otherwise offline build fail.
+ */
+function resolvePubPackage(source, directory) {
+    for (const candidate of [source, path.join(hostPubCache, directory)]) {
+        if (fs.existsSync(path.join(candidate, 'pubspec.yaml'))) {
+            return candidate;
+        }
+    }
+    return source;
 }
 
 function addOhosCases(directory) {
@@ -209,7 +233,10 @@ function prepareHostPlugins() {
         if (!version) {
             throw new Error(`pubspec.lock has no locked version for ${name}`);
         }
-        const source = path.join(pubCache, `${name}-${version}`);
+        const source = resolvePubPackage(
+            path.join(pubCache, `${name}-${version}`),
+            `${name}-${version}`,
+        );
         if (!fs.existsSync(path.join(source, 'pubspec.yaml'))) {
             throw new Error(`pub cache facade package missing: ${source}`);
         }
@@ -267,7 +294,7 @@ function prepareJniPackage() {
     if (!version) {
         throw new Error('pubspec.lock has no locked version for jni');
     }
-    const source = path.join(pubCache, `jni-${version}`);
+    const source = resolvePubPackage(path.join(pubCache, `jni-${version}`), `jni-${version}`);
     if (!fs.existsSync(path.join(source, 'lib', '_internal.dart'))) {
         throw new Error(`pub cache jni package missing: ${source}`);
     }
@@ -368,6 +395,7 @@ module.exports = {
     activateOhosPluginsInPubspec,
     addOhosCases,
     buildOverrides,
+    copyPackage,
     patchJniOhosAbi,
     prepareJniPackage,
     prepareOhosPlugins,
