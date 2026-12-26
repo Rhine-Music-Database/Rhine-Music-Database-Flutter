@@ -1,14 +1,16 @@
 // [file] lite_app.dart - 区块索引: [app] [boot] [refresh] [pages] [details]
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, ValueListenable, defaultTargetPlatform, kDebugMode;
+    show TargetPlatform, ValueListenable, defaultTargetPlatform, kDebugMode, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../../basic/basic_art_cache.dart';
 import '../../basic/basic_index_worker.dart';
 import '../../basic/basic_models.dart';
+import '../../basic/platform_playback.dart';
 import '../../basic/basic_player_preferences.dart';
 import '../../basic/siren_controller.dart';
 import '../../core/mode/mode_store.dart';
@@ -27,6 +29,7 @@ import '../../plugin/plugin_manager.dart';
 import '../../domain/comments/comment_controller.dart';
 import '../../plugin/plugin_models.dart';
 import '../../platform/capability_matrix.dart';
+import '../../platform/ohos_platform_services.dart';
 import '../../provider/platform_switcher.dart';
 import '../../provider/plugin_bridge.dart';
 import '../../provider/plugin_gateway.dart';
@@ -70,6 +73,7 @@ class LiteApp extends StatefulWidget {
   const LiteApp({
     super.key,
     this.pluginManager,
+    this.pluginRootResolver,
     this.modeStore,
     this.settingsPort,
     this.mediaSessionPort,
@@ -79,6 +83,7 @@ class LiteApp extends StatefulWidget {
   });
 
   final PluginManager? pluginManager;
+  final Future<Directory?> Function()? pluginRootResolver;
   final ModeStore? modeStore;
   final BasicSettingsPort? settingsPort;
   final MediaSessionPort? mediaSessionPort;
@@ -100,19 +105,27 @@ class _LiteAppState extends State<LiteApp> with WidgetsBindingObserver {
   late final BasicSettingsPort _port =
       widget.settingsPort ?? SharedPreferencesBasicSettingsPort();
   late final PluginManager _plugins =
-      widget.pluginManager ?? PluginManager(reloadRuntime: _bridge.restart);
+      widget.pluginManager ??
+      PluginManager(
+        rootResolver: widget.pluginRootResolver,
+        reloadRuntime: _bridge.restart,
+      );
   late final PluginBridgeClient _bridge =
       widget.pluginBridge ?? PluginBridgeClient();
   late final LiteFlickDspPort _flickDsp = LiteFlickDspPort();
-  late final LiteFlickAudioPort _audio = LiteFlickAudioPort(
-    beforePlay: _flickDsp.applyStaged,
-    afterPlay: _flickDsp.reapplyAfterEngineStart,
-  );
+  late final BasicAudioPort _audio =
+      !kIsWeb && defaultTargetPlatform.name == 'ohos'
+          ? OhosLiteAudioPort()
+          : LiteFlickAudioPort(
+              beforePlay: _flickDsp.applyStaged,
+              afterPlay: _flickDsp.reapplyAfterEngineStart,
+            );
+  late final bool _ohos = !kIsWeb && defaultTargetPlatform.name == 'ohos';
   late final LiteAudioLink _audioLink = LiteAudioLink(
     audio: _audio,
     storage: _port,
-    dsp: _flickDsp,
-    uac2: MethodChannelLiteUac2(),
+    dsp: _ohos ? const OhosLiteDspPort() : _flickDsp,
+    uac2: _ohos ? const OhosLiteUac2Port() : MethodChannelLiteUac2(),
     spectrogram: MethodChannelLiteAudioSpectrogram(),
   );
   late final BasicPlayerPreferences _preferences = BasicPlayerPreferences(

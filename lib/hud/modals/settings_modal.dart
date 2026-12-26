@@ -117,6 +117,7 @@ class PlatformCapabilities {
   factory PlatformCapabilities.forTarget(TargetPlatform platform) {
     switch (platform) {
       case TargetPlatform.android:
+      case TargetPlatform.ohos:
         return const PlatformCapabilities.android();
       case TargetPlatform.iOS:
         return const PlatformCapabilities.iOS();
@@ -137,6 +138,8 @@ class PlatformCapabilities {
       case TargetPlatform.android:
       case TargetPlatform.fuchsia:
         return SettingsOperatingSystem.android;
+      case TargetPlatform.ohos:
+        return SettingsOperatingSystem.ohos;
       case TargetPlatform.iOS:
         return SettingsOperatingSystem.iOS;
       case TargetPlatform.windows:
@@ -2028,7 +2031,7 @@ class SettingsEditOverlayMetrics {
 //    都显式放进 SettingsPreferenceContext，避免读全局状态。
 
 /// Qt 的 Q_OS_* 身份（SettingsSchema.cpp:96-244 的 #ifdef 分支）。
-enum SettingsOperatingSystem { android, iOS, windows, macOS, linux }
+enum SettingsOperatingSystem { android, ohos, iOS, windows, macOS, linux }
 
 /// StorageType（Qt/src/SettingsSchema.h:61-78）逐值对应。
 /// Qt 的 Enum 在 Dart 是保留字，故记作 enumeration。
@@ -2193,6 +2196,7 @@ class SettingsPreferenceContext {
 
   bool get isDarwin =>
       operatingSystem == SettingsOperatingSystem.macOS || operatingSystem == SettingsOperatingSystem.iOS;
+  bool get isOhos => operatingSystem == SettingsOperatingSystem.ohos;
   bool get isLinux => operatingSystem == SettingsOperatingSystem.linux;
   bool get isWindows => operatingSystem == SettingsOperatingSystem.windows;
   bool get isMacOS => operatingSystem == SettingsOperatingSystem.macOS;
@@ -2386,6 +2390,13 @@ List<SettingsChoice> settingsGraphicsChoices(SettingsPreferenceContext context) 
       SettingsChoice(value: 'metal', label: 'Metal'),
     ];
   }
+  if (context.isOhos) {
+    return const <SettingsChoice>[
+      SettingsChoice(value: '', label: '默认（OpenGL ES）'),
+      SettingsChoice(value: 'opengl', label: 'OpenGL ES'),
+      SettingsChoice(value: 'vulkan', label: 'Vulkan'),
+    ];
+  }
   // vulkan/opengl 是**优先级**而不是硬指定：Qt 侧 applyNamedBackend() 对 vulkan 先过
   // vulkanUsable()、失败就让 selectGraphicsBackend() 继续往下落到默认链（Qt/src/main.cpp），
   // 所以「优先 Vulkan」在 Vulkan 不可用时实际跑 OpenGL，反过来同理。
@@ -2450,6 +2461,20 @@ String settingsMsaaLabel(SettingsPreferenceContext context, SettingsPreferenceVa
 String settingsGraphicsBackendLabel(SettingsPreferenceContext context, SettingsPreferenceValue value) {
   if (context.isDarwin) {
     return 'Metal';
+  }
+  if (context.isOhos) {
+    final Map<String, String> names = <String, String>{
+      'vulkan': 'Vulkan',
+      'opengl': 'OpenGL ES',
+    };
+    final String saved = value.raw;
+    final String pending = saved.isEmpty ? '默认（OpenGL ES）' : (names[saved] ?? saved);
+    final String applied = context.appliedGraphicsBackend;
+    if (applied.isEmpty) return pending;
+    final String appliedName = names[applied] ?? applied;
+    if (saved.isEmpty) return '$appliedName（默认）';
+    if (applied != saved) return '$appliedName（下次启动：$pending）';
+    return appliedName;
   }
   // 两个方向要分开写：**待生效**的一侧是优先级（用户选的是「优先 Vulkan」），
   // **已生效**的一侧是实际跑着的后端名（Qt 侧回退到另一项时只改这里，不回显「回退」）。

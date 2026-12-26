@@ -17,7 +17,7 @@
 ///
 /// 只描述构建目标，不探测当前进程；调用方（组合根或测试）显式传入。枚举值的拼写与
 /// 设置页既有的 `SettingsOperatingSystem` 一致。
-enum RhineTarget { android, iOS, windows, macOS, linux }
+enum RhineTarget { android, iOS, windows, macOS, linux, ohos }
 
 /// 受平台能力矩阵控制的 UI 入口。
 enum CapabilityEntry {
@@ -53,7 +53,9 @@ class CapabilityMatrix {
     required this.desktopWindowControls,
     required this.desktopLyrics,
   })  : assert(
-          (target == RhineTarget.android || target == RhineTarget.iOS)
+          (target == RhineTarget.android ||
+                  target == RhineTarget.iOS ||
+                  target == RhineTarget.ohos)
               ? !officialPlayback &&
                   !localMusic &&
                   !applicationVolume &&
@@ -114,6 +116,15 @@ class CapabilityMatrix {
     desktopLyrics: false,
   );
 
+  static const CapabilityMatrix _ohos = CapabilityMatrix._(
+    target: RhineTarget.ohos,
+    officialPlayback: false,
+    localMusic: false,
+    applicationVolume: false,
+    desktopWindowControls: false,
+    desktopLyrics: false,
+  );
+
   /// 桌面分支：四项 true，DesktopLyrics 亦 true。
   static const CapabilityMatrix _windows = CapabilityMatrix._(
     target: RhineTarget.windows,
@@ -158,6 +169,7 @@ class CapabilityMatrix {
   static CapabilityMatrix forTarget(RhineTarget target) => switch (target) {
         RhineTarget.android => _android,
         RhineTarget.iOS => _ios,
+        RhineTarget.ohos => _ohos,
         RhineTarget.windows => _windows,
         RhineTarget.macOS => _macOS,
         RhineTarget.linux => _linux,

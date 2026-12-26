@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../platform/media_session.dart';
+import '../platform/ohos_platform_services.dart';
 
 // [resolve-plugin-root] resolvePluginRoot
 /// 用户插件根目录（可写），拿不到则 null。
@@ -28,7 +29,9 @@ Future<Directory?> resolvePluginRoot({
       return dir;
     }
   }
-  final String? fromPlatform = await _platformPluginDir(channel);
+  final String? fromPlatform = !kIsWeb && defaultTargetPlatform.name == 'ohos'
+      ? await resolveOhosPluginDir(channel: channel, probe: false)
+      : await _platformPluginDir(channel);
   if (fromPlatform != null && fromPlatform.isNotEmpty) {
     final Directory dir = Directory(fromPlatform);
     if (await _ensureWritable(dir)) {
