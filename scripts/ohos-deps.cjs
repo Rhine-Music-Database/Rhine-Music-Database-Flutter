@@ -18,8 +18,13 @@ const pubspecLock = path.join(root, 'pubspec.lock');
 const pubspecBackup = path.join(work, 'pubspec.original.yaml');
 const pubspecLockBackup = path.join(work, 'pubspec.original.lock');
 const overridesFile = path.join(root, 'pubspec_overrides.yaml');
+// The OHOS build runs Flutter with HOME=output/ohos-work/home. Resolve the
+// package cache from that same location so dependency preparation and the
+// actual `flutter pub get` process see identical sources.
+const buildHome = path.join(work, 'home');
 const pubCache = path.join(
-    process.env.PUB_CACHE || path.join(process.env.HOME || '', '.pub-cache'),
+    process.env.RHINE_OHOS_PUB_CACHE ||
+        path.join(buildHome, '.pub-cache'),
     'hosted',
     'pub.dev',
 );
@@ -232,6 +237,56 @@ function prepareHostPlugins() {
     return overrides;
 }
 
+function patchJniOhosAbi(text) {
+    const marker = '@AbiSpecificIntegerMapping({';
+    if (!text.includes(marker)) {
+        throw new Error('OHOS jni patch anchor missing');
+    }
+    if (/Abi\.ohosArm\b/.test(text)) {
+        return text;
+    }
+    return text.replace(
+        marker,
+        `${marker}\n  Abi.ohosArm: ffi.Int32(),\n` +
+            '  Abi.ohosArm64: ffi.Int32(),\n' +
+            '  Abi.ohosX64: ffi.Int32(),',
+    );
+}
+
+function prepareJniPackage() {
+    // jni's custom Int32 mapping predates the OHOS ABI constants. The OHOS
+    // Dart SDK supplies Abi.ohosArm/ohosArm64/ohosX64 and has the same 32-bit
+    // JNI vararg behavior as the other mobile targets. Patch a build-only copy
+    // instead of touching the shared pub cache.
+    const lockedVersions = Object.fromEntries(
+        [...fs.readFileSync(pubspecLock, 'utf8').matchAll(
+            /^  ([a-z0-9_]+):\n(?:    .*\n)+?    version: "([^"]+)"/gm,
+        )].map((match) => [match[1], match[2]]),
+    );
+    const version = lockedVersions.jni;
+    if (!version) {
+        throw new Error('pubspec.lock has no locked version for jni');
+    }
+    const source = path.join(pubCache, `jni-${version}`);
+    if (!fs.existsSync(path.join(source, 'lib', '_internal.dart'))) {
+        throw new Error(`pub cache jni package missing: ${source}`);
+    }
+    const target = path.join(pubs, 'jni');
+    copyPackage(source, target);
+    const internal = path.join(target, 'lib', '_internal.dart');
+    const before = fs.readFileSync(internal, 'utf8');
+    const alreadyPatched = /Abi\.ohosArm\b/.test(before);
+    const after = patchJniOhosAbi(before);
+    if (!alreadyPatched && after === before) {
+        throw new Error(`OHOS jni patch made no changes in ${internal}`);
+    }
+    fs.writeFileSync(internal, after);
+    console.log(`OHOS dependency patched: jni-${version}${alreadyPatched ? ' (reuse)' : ''}`);
+    return {
+        jni: `path: ${path.relative(root, target).replaceAll('\\', '/')}`,
+    };
+}
+
 function writeOverrides(overrides) {
     if (!overrides || Object.keys(overrides).length === 0) {
         fs.rmSync(overridesFile, { force: true });
@@ -297,7 +352,8 @@ function buildOverrides() {
     const ui = prepareUiPackages();
     const implementations = prepareOhosPlugins();
     const host = prepareHostPlugins();
-    const overrides = { ...ui, ...implementations, ...host };
+    const jni = prepareJniPackage();
+    const overrides = { ...ui, ...implementations, ...host, ...jni };
     writeOverrides(overrides);
     activateOhosPluginsInPubspec(Object.entries(implementations));
     return overrides;
@@ -312,6 +368,8 @@ module.exports = {
     activateOhosPluginsInPubspec,
     addOhosCases,
     buildOverrides,
+    patchJniOhosAbi,
+    prepareJniPackage,
     prepareOhosPlugins,
     prepareHostPlugins,
     prepareUiPackages,

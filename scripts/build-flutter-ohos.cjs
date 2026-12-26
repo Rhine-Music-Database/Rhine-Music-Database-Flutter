@@ -26,6 +26,13 @@ if (!targetPlatform) {
 }
 const targetAbi = targetArg === 'x64' ? 'x86_64' : 'arm64-v8a';
 const entryBuildProfile = path.join(process.cwd(), 'ohos', 'entry', 'build-profile.json5');
+const generatedPluginsFile = path.join(
+    process.cwd(),
+    'linux',
+    'flutter',
+    'generated_plugins.cmake',
+);
+let generatedPluginsBackup = null;
 
 const home = process.env.HOME || '';
 const harmonyRoot =
@@ -285,6 +292,19 @@ function cleanHostGeneratedArtifacts() {
     }
 }
 
+function cleanBuildOnlyCaches() {
+    // Keep dependency/build caches scoped to output/ohos-work so the root
+    // pubspec locks never get rewritten by a OHOS pub get.
+    const pubCache = path.join(root, 'output', 'ohos-work', 'home', '.pub-cache', 'hosted', 'pub.dev');
+    if (fs.existsSync(pubCache)) {
+        for (const entry of fs.readdirSync(pubCache)) {
+            if (entry.startsWith('jni-')) {
+                fs.rmSync(path.join(pubCache, entry), { recursive: true, force: true });
+            }
+        }
+    }
+}
+
 function mergeDeploymentIntoHost(deployDirectory) {
     // flutter build hap cleans rawfile/flutter_assets and only emits the Flutter
     // runtime. Add the Qt deployment after that build: all libs must live under
@@ -338,16 +358,21 @@ function verifyHostPackage({ flutterOnly: verifyFlutter = false } = {}) {
     const required = [
         `libs/${archDir}/libflutter.so`,
         `libs/${archDir}/librhine_node.so`,
-        'resources/rawfile/flutter_assets/kernel_blob.bin',
         'resources/rawfile/MusicBridge/ios-runtime.cjs',
         'resources/rawfile/MusicBridge/worker.cjs',
     ];
+    if (debug) {
+        required.push('resources/rawfile/flutter_assets/kernel_blob.bin');
+    } else {
+        required.push(`libs/${archDir}/libapp.so`);
+    }
     if (!verifyFlutter) {
         required.push(
             `libs/${archDir}/libRhineMusicDatabase.so`,
             `libs/${archDir}/libnode.so.137`,
             `libs/${archDir}/libc++_shared.so`,
             `libs/${archDir}/libqohos.so`,
+            'resources/rawfile/qml/Main.qml',
         );
         const builtApp = path.join(
             root,
@@ -388,6 +413,12 @@ function verifyHostPackage({ flutterOnly: verifyFlutter = false } = {}) {
     if (otherAbi) {
         throw new Error(`HAP contains a non-target ABI (expected only ${archDir})`);
     }
+    const signed = [...entries].some((entry) =>
+        /(^|\/)(META-INF\/|CERT\.|SIGNATURE|.*\.p7b$)/i.test(entry),
+    );
+    if (signed) {
+        throw new Error('HAP unexpectedly contains signing metadata');
+    }
 }
 
 function main() {
@@ -402,6 +433,7 @@ function main() {
     }
     ohosDeps.restorePubspec();
     const originalBuildProfile = fs.readFileSync(entryBuildProfile, 'utf8');
+    generatedPluginsBackup = fs.readFileSync(generatedPluginsFile);
     const configuredBuildProfile = originalBuildProfile.replace(
         /("abiFilters"\s*:\s*\[)([^\]]*)(\])/,
         (_, head, _body, tail) => `${head}\n        "${targetAbi}"\n      ${tail}`,
@@ -446,16 +478,25 @@ function main() {
         console.log(`HarmonyOS HAP built (${buildMode}, ${targetArg}, unsigned, ${version.version})`);
     } finally {
         fs.writeFileSync(entryBuildProfile, originalBuildProfile);
+        if (generatedPluginsBackup) {
+            fs.writeFileSync(generatedPluginsFile, generatedPluginsBackup);
+            generatedPluginsBackup = null;
+        }
+        cleanBuildOnlyCaches();
         ohosDeps.restorePubspec();
         ohosDeps.writeOverrides({});
     }
 }
 
-main();
+if (require.main === module) {
+    main();
+}
 
 module.exports = {
     buildQtOhos,
+    cleanBuildOnlyCaches,
     cleanHostGeneratedArtifacts,
     mergeDeploymentIntoHost,
+    ohosEnvironment,
     verifyHostPackage,
 };

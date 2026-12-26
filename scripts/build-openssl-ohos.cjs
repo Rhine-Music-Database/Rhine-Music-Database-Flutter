@@ -43,6 +43,7 @@ const toolchain = {
     },
 }[arch];
 const prefix = path.join(root, 'output', 'dependencies', `openssl-ohos-${arch}`);
+const installMarker = path.join(prefix, '.installed-version');
 const ar = path.join(llvmBin, 'llvm-ar');
 const ranlib = path.join(llvmBin, 'llvm-ranlib');
 
@@ -112,11 +113,22 @@ function main() {
         requireFile(file, 'OHOS LLVM toolchain missing');
     }
     ensureSource();
+    const libraries = ['libcrypto.a', 'libssl.a'].map((library) => path.join(prefix, 'lib', library));
+    if (
+        fs.existsSync(installMarker) &&
+        fs.readFileSync(installMarker, 'utf8').trim() === version &&
+        libraries.every((library) => fs.existsSync(library))
+    ) {
+        console.log(`OHOS OpenSSL ${arch} ready: ${prefix}`);
+        return;
+    }
     if (!configuredForArch()) {
         // OpenSSL 的 Makefile 自身会把多个小静态库合并进 libcrypto.a；并行进入
         // 顶层时可能先读到尚未生成的 provider .a。必须先 clean 配置，再按
         // build_libs 的依赖顺序完整构建，不能把并行 make 的偶发失败当成功。
-        run('make', ['clean'], { cwd: source });
+        if (fs.existsSync(path.join(source, 'Makefile'))) {
+            run('make', ['clean'], { cwd: source });
+        }
         for (const generated of ['Makefile', 'Makefile.in', 'configdata.pm', 'builddata.pm']) {
             fs.rmSync(path.join(source, generated), { force: true });
         }
@@ -141,9 +153,10 @@ function main() {
     }
     run('make', ['-j8', 'build_libs'], { cwd: source });
     run('make', ['install_sw'], { cwd: source });
-    for (const library of ['libcrypto.a', 'libssl.a']) {
-        requireFile(path.join(prefix, 'lib', library), 'OHOS OpenSSL static library missing');
+    for (const library of libraries) {
+        requireFile(library, 'OHOS OpenSSL static library missing');
     }
+    fs.writeFileSync(installMarker, `${version}\n`);
     console.log(`OHOS OpenSSL ${arch} ready: ${prefix}`);
 }
 

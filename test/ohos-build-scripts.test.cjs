@@ -1,0 +1,76 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+
+const root = path.resolve(__dirname, '..');
+const ohosDeps = require('../scripts/ohos-deps.cjs');
+
+function temporaryDirectory(t) {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'rhine-ohos-test-'));
+    t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+    return directory;
+}
+
+test('OHOS UI dependency patch groups OHOS with Android mobile branches', (t) => {
+    const directory = temporaryDirectory(t);
+    const lib = path.join(directory, 'lib');
+    fs.mkdirSync(lib, { recursive: true });
+    fs.writeFileSync(
+        path.join(lib, 'example.dart'),
+        [
+            'final label = switch (platform) {',
+            '  case TargetPlatform.android:',
+            '    yield "android";',
+            '  TargetPlatform.android || TargetPlatform.iOS => "mobile",',
+            '  _ => "other",',
+            '};',
+            'final isMobile = TargetPlatform.android || platform == TargetPlatform.fuchsia;',
+            '',
+        ].join('\n'),
+    );
+
+    assert.equal(ohosDeps.addOhosCases(directory), 1);
+    const patched = fs.readFileSync(path.join(lib, 'example.dart'), 'utf8');
+    assert.match(patched, /case TargetPlatform\.android:\n\s+case TargetPlatform\.ohos:/);
+    assert.match(patched, /final isMobile = TargetPlatform\.android \|\| TargetPlatform\.ohos \|\|/);
+});
+
+test('OHOS JNI package patch is deterministic and reusable', (t) => {
+    const directory = temporaryDirectory(t);
+    const lib = path.join(directory, 'lib');
+    fs.mkdirSync(lib, { recursive: true });
+    const file = path.join(lib, '_internal.dart');
+    fs.writeFileSync(
+        file,
+        [
+            '@AbiSpecificIntegerMapping({',
+            '  Abi.androidRiscv64: ffi.Int32(),',
+            '  Abi.linuxArm64: ffi.Int32(),',
+            '})',
+            'final class Int32 extends AbiSpecificInteger {',
+            '  const Int32();',
+            '}',
+            '',
+        ].join('\n'),
+    );
+
+    const once = ohosDeps.patchJniOhosAbi(fs.readFileSync(file, 'utf8'));
+    fs.writeFileSync(file, once);
+    const twice = ohosDeps.patchJniOhosAbi(once);
+    assert.equal(twice, once);
+    assert.match(twice, /Abi\.ohosArm: ffi\.Int32\(\)/);
+    assert.match(twice, /Abi\.ohosArm64: ffi\.Int32\(\)/);
+    assert.match(twice, /Abi\.ohosX64: ffi\.Int32\(\)/);
+});
+
+test('OHOS build script exposes HAP verification helpers', () => {
+    const source = fs.readFileSync(path.join(root, 'scripts', 'build-flutter-ohos.cjs'), 'utf8');
+    assert.match(source, /if \(debug\) \{\s+required\.push\('resources\/rawfile\/flutter_assets\/kernel_blob\.bin'\);/s);
+    assert.match(source, /required\.push\(`libs\/\$\{archDir\}\/libapp\.so`\);/);
+    assert.match(source, /HAP unexpectedly contains signing metadata/);
+    assert.match(source, /resources\/rawfile\/qml\/Main\.qml/);
+});

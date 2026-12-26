@@ -14,6 +14,7 @@
         "build:openssl:ohos": "node scripts/build-openssl-ohos.cjs",
         "build:flutter:linux": "node scripts/build-flutter-linux.cjs",
         "build:node:ohos": "node scripts/build-node-ohos.cjs",
+        "test:ohos": "node scripts/test-ohos.cjs",
         "package:linux": "node scripts/package-linux.cjs",
         "bundle:bridge": "node scripts/bundle-bridge.cjs",
         "bundle:plugins": "node scripts/bundle-plugins.cjs",
