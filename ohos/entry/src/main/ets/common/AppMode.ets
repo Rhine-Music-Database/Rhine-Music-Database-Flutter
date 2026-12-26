@@ -97,11 +97,27 @@ export function routeEntryToFullMode(context: common.UIAbilityContext, bundleNam
   }, 100);
 }
 
-export function applyRotationPolicy(windowStage: window.WindowStage): void {
+export function applyRotationPolicy(windowStage: window.WindowStage, darkContent: boolean = false): void {
   try {
     const mainWindow = windowStage.getMainWindowSync();
     mainWindow.setPreferredOrientation(ROTATION_POLICY).catch((error: BusinessError) => {
       hilog.warn(LOG_DOMAIN, LOG_TAG, 'setPreferredOrientation failed: %{public}s', error.message);
+    });
+    // HarmonyOS 默认把内容区裁剪到避让区内，Qt 与 Flutter 安全区还会各自
+    // 再扣除一次底部/顶部 inset，形成双份留白。这里只扩展布局范围，系统
+    // 栏仍然可见，由应用 UI 自己处理安全区。
+    mainWindow.setWindowLayoutFullScreen(true).catch((error: BusinessError) => {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'setWindowLayoutFullScreen failed: %{public}s', error.message);
+    });
+    mainWindow.setWindowSystemBarProperties({
+      statusBarColor: '#00000000',
+      statusBarContentColor: darkContent ? '#FFFFFFFF' : '#E5000000',
+      isStatusBarLightIcon: darkContent,
+      navigationBarColor: '#00000000',
+      navigationBarContentColor: darkContent ? '#FFFFFFFF' : '#E5000000',
+      isNavigationBarLightIcon: darkContent,
+    }).catch((error: BusinessError) => {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'setWindowSystemBarProperties failed: %{public}s', error.message);
     });
   } catch (error) {
     hilog.warn(LOG_DOMAIN, LOG_TAG, 'window orientation setup failed: %{public}s', `${error}`);

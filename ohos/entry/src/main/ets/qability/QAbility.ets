@@ -41,12 +41,12 @@ export default class QAbility extends UIAbility {
 
   onWindowStageCreate(windowStage: Window.WindowStage) {
     hilog.info(LOG_DOMAIN, LOG_TAG, 'QAbility::onWindowStageCreate(): this.launchWant.parameters: ' + JSON.stringify(this.launchWant.parameters));
-    applyRotationPolicy(windowStage);
+    applyRotationPolicy(windowStage, true);
     qpa.handleAbilityOnWindowStageCreate(this, windowStage);
   }
 
   onWindowStageRestore(windowStage: Window.WindowStage): void {
-    applyRotationPolicy(windowStage);
+    applyRotationPolicy(windowStage, true);
     qpa.handleAbilityOnWindowStageRestore(this, windowStage);
   }
 
