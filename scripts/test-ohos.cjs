@@ -12,6 +12,8 @@ const { ohosEnvironment } = require('./build-flutter-ohos.cjs');
 
 const root = path.resolve(__dirname, '..');
 const flutter = path.join(root, 'third_party', 'ohos', 'flutter', 'bin', 'flutter');
+const pubspec = path.join(root, 'pubspec.yaml');
+const pubspecLock = path.join(root, 'pubspec.lock');
 const generatedPluginsFile = path.join(root, 'linux', 'flutter', 'generated_plugins.cmake');
 const requested = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
 const tests =
@@ -33,6 +35,8 @@ function run(args, env) {
 
 const env = ohosEnvironment();
 const generatedPluginsBackup = fs.readFileSync(generatedPluginsFile);
+const pubspecBackup = fs.readFileSync(pubspec);
+const pubspecLockBackup = fs.readFileSync(pubspecLock);
 ohosDeps.restorePubspec();
 try {
     ohosDeps.buildOverrides();
@@ -40,6 +44,11 @@ try {
     run(['test', ...tests, '-r', 'expanded'], env);
 } finally {
     fs.writeFileSync(generatedPluginsFile, generatedPluginsBackup);
+    // `pub get` may refresh content-hashes in pubspec.lock even when the
+    // dependency graph is unchanged. Restore both files from the snapshots so
+    // a local OHOS test never leaks changes into Android/Linux builds.
+    fs.writeFileSync(pubspec, pubspecBackup);
+    fs.writeFileSync(pubspecLock, pubspecLockBackup);
     ohosDeps.restorePubspec();
     ohosDeps.writeOverrides({});
 }

@@ -118,3 +118,15 @@ test('OHOS build copy dereferences pub-cache symlinks without touching the sourc
     assert.equal(fs.readFileSync(copiedInternal, 'utf8'), 'patched\n');
     assert.equal(fs.readFileSync(path.join(source, 'lib', '_internal.dart'), 'utf8'), 'original\n');
 });
+
+test('OHOS test runner snapshots and restores pubspec files in finally', () => {
+    const source = fs.readFileSync(path.join(root, 'scripts', 'test-ohos.cjs'), 'utf8');
+    assert.match(
+        source,
+        /const pubspecBackup = fs\.readFileSync\(pubspec\);\s+const pubspecLockBackup = fs\.readFileSync\(pubspecLock\);/,
+    );
+    assert.match(
+        source,
+        /finally \{\s+fs\.writeFileSync\(generatedPluginsFile, generatedPluginsBackup\);\s+\/\/ `pub get` may refresh content-hashes[\s\S]*fs\.writeFileSync\(pubspec, pubspecBackup\);\s+fs\.writeFileSync\(pubspecLock, pubspecLockBackup\);/,
+    );
+});
