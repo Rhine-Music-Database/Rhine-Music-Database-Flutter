@@ -1,3 +1,5 @@
+import qpa from 'libqohos.so';
+
 interface WindowNativeNodeCreateInfo {
   xComponentId: string
   onAppear: () => void
@@ -15,6 +17,14 @@ struct WindowNativeNode {
     if (localStorage ) {
       this.createInfo = localStorage.get<WindowNativeNodeCreateInfo>('createInfo');
     }
+  }
+
+  onBackPress(): boolean {
+    const ability = AppStorage.get<Object>('qohosAbility');
+    if (ability !== undefined) {
+      return qpa.handleAbilityOnBackPressed(ability);
+    }
+    return false;
   }
 
   build() {

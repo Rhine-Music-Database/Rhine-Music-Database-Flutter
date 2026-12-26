@@ -29,6 +29,7 @@ export const handleAbilityOnForeground: (ability: UIAbility) => void;
 export const handleAbilityOnBackground: (ability: UIAbility) => void;
 export const handleAbilityOnWindowStageDestroy: (ability: UIAbility) => void;
 export const handleAbilityOnContinue: (ability: UIAbility, wantParam: Record<string, Object>) => AbilityConstant.OnContinueResult | Promise<AbilityConstant.OnContinueResult>;
+export const handleAbilityOnBackPressed: (ability: UIAbility) => boolean;
 
 export const handleAbilityStageOnCreate: (abilityStage: AbilityStage) => void;
 export const handleAbilityStageOnNewProcessRequest: (abilityStage: AbilityStage, want: Want) => string;

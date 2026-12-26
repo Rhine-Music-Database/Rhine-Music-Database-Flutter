@@ -13,6 +13,7 @@ export default class QAbility extends UIAbility {
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam) {
     hilog.info(LOG_DOMAIN, LOG_TAG, 'QAbility::onCreate(): want.parameters: ' + JSON.stringify(want.parameters));
+    AppStorage.setOrCreate('qohosAbility', this);
     QAbilityStage.initQtAppContextIfNeeded(this.context.getApplicationContext());
     qpa.handleAbilityOnCreate(this, want, launchParam);
   }

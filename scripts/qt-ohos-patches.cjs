@@ -159,6 +159,93 @@ const patches = [
             },
         ],
     },
+    {
+        // OHOS 的系统返回键先由 ArkUI 页面接收；Qt 的 QAbility 页面不在
+        // XComponent 内注册 onBackPress 时，系统会直接将该 Ability 退到后台，
+        // Qt 根本收不到 Qt::Key_Back。这里受控地桥接一次页面返回事件：
+        // ArkUI 调用导出的 handleAbilityOnBackPressed，QPA 在 Qt 线程给当前
+        // 活动窗口投递 Key_Back 按下/抬起，让项目原有的 Escape/返回逻辑消费。
+        name: 'ohos-qability-back-key-bridge',
+        file: 'src/plugins/platforms/ohos/qohosjsmain.cpp',
+        edits: [
+            {
+                find: '#include "qohosqabilityinstancesmanager.h"\n',
+                replace:
+                    '#include "qohosqabilityinstancesmanager.h"\n' +
+                    '#include "qohosinputmethodeventhandler.h"\n' +
+                    '#include "qohoskeyevent.h"\n',
+            },
+            {
+                find:
+                    'QNapi::Value handleAbilityOnContinue(const CallbackInfo &cbInfo)\n' +
+                    '{\n' +
+                    '    QNapi::Object qAbility;\n',
+                replace:
+                    'class QOhosSyntheticBackKeyEvent final : public QOhosKeyEvent\n' +
+                    '{\n' +
+                    'public:\n' +
+                    '    QOhosSyntheticBackKeyEvent(QEvent::Type action, Qt::Key key)\n' +
+                    '        : m_action(action), m_key(key) {}\n' +
+                    '    ~QOhosSyntheticBackKeyEvent() override = default;\n' +
+                    '\n' +
+                    '    std::optional<QOhosQtKeyEvent> tryConvertToQOhosQtKeyEvent() const override\n' +
+                    '    {\n' +
+                    '        return QOhosQtKeyEvent{m_action, m_key, QString(), Qt::NoModifier, Qt::NoModifier, 0};\n' +
+                    '    }\n' +
+                    '\n' +
+                    '    bool equals(const QOhosKeyEvent &other) const override\n' +
+                    '    {\n' +
+                    '        if (typeid(other) != typeid(QOhosSyntheticBackKeyEvent))\n' +
+                    '            return false;\n' +
+                    '        const auto &synthetic = static_cast<const QOhosSyntheticBackKeyEvent &>(other);\n' +
+                    '        return synthetic.m_action == m_action && synthetic.m_key == m_key;\n' +
+                    '    }\n' +
+                    '\n' +
+                    'private:\n' +
+                    '    QEvent::Type m_action;\n' +
+                    '    Qt::Key m_key;\n' +
+                    '};\n' +
+                    '\n' +
+                    'void dispatchSyntheticBackKeyInQtThread()\n' +
+                    '{\n' +
+                    '    auto *integration = QOhosPlatformIntegration::instance();\n' +
+                    '    if (integration == nullptr)\n' +
+                    '        return;\n' +
+                    '    auto *inputMethodEventHandler = integration->inputMethodEventHandler();\n' +
+                    '    auto *targetWindow = QGuiApplication::focusWindow();\n' +
+                    '    if (targetWindow == nullptr)\n' +
+                    '        targetWindow = QGuiApplication::allWindows().isEmpty()\n' +
+                    '            ? nullptr\n' +
+                    '            : QGuiApplication::allWindows().first();\n' +
+                    '    if (inputMethodEventHandler == nullptr || targetWindow == nullptr)\n' +
+                    '        return;\n' +
+                    '    const QOhosSyntheticBackKeyEvent press(QEvent::KeyPress, Qt::Key_Back);\n' +
+                    '    const QOhosSyntheticBackKeyEvent release(QEvent::KeyRelease, Qt::Key_Back);\n' +
+                    '    inputMethodEventHandler->onKeyEvent(press, targetWindow);\n' +
+                    '    inputMethodEventHandler->onKeyEvent(release, targetWindow);\n' +
+                    '}\n' +
+                    '\n' +
+                    'QNapi::Value handleAbilityOnBackPressed(const CallbackInfo &cbInfo)\n' +
+                    '{\n' +
+                    '    Q_UNUSED(cbInfo);\n' +
+                    '    QtOhos::invokeInQtThread([]() { dispatchSyntheticBackKeyInQtThread(); });\n' +
+                    '    // 页面已经消费这次返回，避免 ArkUI 直接把 QAbility 退到后台。\n' +
+                    '    return QNapi::Boolean::New(cbInfo.Env(), true);\n' +
+                    '}\n' +
+                    '\n' +
+                    'QNapi::Value handleAbilityOnContinue(const CallbackInfo &cbInfo)\n' +
+                    '{\n' +
+                    '    QNapi::Object qAbility;\n',
+            },
+            {
+                find:
+                    '            Napi::PropertyDescriptor::Function("handleAbilityOnContinue", QtOhos::handleAbilityOnContinue),\n',
+                replace:
+                    '            Napi::PropertyDescriptor::Function("handleAbilityOnContinue", QtOhos::handleAbilityOnContinue),\n' +
+                    '            Napi::PropertyDescriptor::Function("handleAbilityOnBackPressed", QtOhos::handleAbilityOnBackPressed),\n',
+            },
+        ],
+    },
 ];
 
 // Qt 6.12 的 OHOS 插件源码仍在快速演进：缺锚点要显式失败，不偷偷跳过。

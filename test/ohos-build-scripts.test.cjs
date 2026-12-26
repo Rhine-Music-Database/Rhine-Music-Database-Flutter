@@ -85,6 +85,21 @@ test('OHOS Qt storage uses Context.filesDir shared with Flutter', () => {
     assert.match(engine, /#if defined\(Q_OS_ANDROID\) \|\| defined\(Q_OS_HARMONY\)\s+case Qt::Key_Back:/);
 });
 
+test('OHOS Qt back key is intercepted in ArkUI and dispatched to the Qt window', () => {
+    const page = fs.readFileSync(
+        path.join(root, 'ohos', 'entry', 'src', 'main', 'ets', 'pages', 'MainWindowNativeNode.ets'),
+        'utf8',
+    );
+    const patchSource = fs.readFileSync(path.join(root, 'scripts', 'qt-ohos-patches.cjs'), 'utf8');
+    assert.match(page, /onBackPress\(\): boolean[\s\S]*AppStorage\.get<Object>\('qohosAbility'\)[\s\S]*handleAbilityOnBackPressed\(ability\)/);
+    assert.match(page, /import qpa from 'libqohos\.so'/);
+    assert.match(patchSource, /name: 'ohos-qability-back-key-bridge'/);
+    assert.match(patchSource, /handleAbilityOnBackPressed/);
+    assert.match(patchSource, /QEvent::KeyPress, Qt::Key_Back/);
+    assert.match(patchSource, /QEvent::KeyRelease, Qt::Key_Back/);
+    assert.match(patchSource, /QGuiApplication::allWindows\(\)/);
+});
+
 test('OHOS build copy dereferences pub-cache symlinks without touching the source', (t) => {
     const directory = temporaryDirectory(t);
     const source = path.join(directory, 'cache-package');
