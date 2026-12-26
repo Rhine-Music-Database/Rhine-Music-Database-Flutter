@@ -477,14 +477,29 @@ function main() {
         const version = buildVersion();
         console.log(`HarmonyOS HAP built (${buildMode}, ${targetArg}, unsigned, ${version.version})`);
     } finally {
-        fs.writeFileSync(entryBuildProfile, originalBuildProfile);
-        if (generatedPluginsBackup) {
-            fs.writeFileSync(generatedPluginsFile, generatedPluginsBackup);
-            generatedPluginsBackup = null;
+        const cleanupErrors = [];
+        const attempt = (label, action) => {
+            try {
+                action();
+            } catch (error) {
+                cleanupErrors.push(`${label}: ${error?.message || error}`);
+            }
+        };
+        attempt('restore entry build profile', () => {
+            fs.writeFileSync(entryBuildProfile, originalBuildProfile);
+        });
+        attempt('restore generated plugins', () => {
+            if (generatedPluginsBackup) {
+                fs.writeFileSync(generatedPluginsFile, generatedPluginsBackup);
+                generatedPluginsBackup = null;
+            }
+        });
+        attempt('clean build-only caches', cleanBuildOnlyCaches);
+        attempt('restore pubspec', ohosDeps.restorePubspec);
+        attempt('remove pubspec overrides', () => ohosDeps.writeOverrides({}));
+        if (cleanupErrors.length > 0) {
+            throw new Error(`HarmonyOS build cleanup failed:\n${cleanupErrors.join('\n')}`);
         }
-        cleanBuildOnlyCaches();
-        ohosDeps.restorePubspec();
-        ohosDeps.writeOverrides({});
     }
 }
 
