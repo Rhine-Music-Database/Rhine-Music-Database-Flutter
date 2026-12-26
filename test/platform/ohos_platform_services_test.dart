@@ -207,6 +207,44 @@ void main() {
     );
   });
 
+  test('OHOS media session port forwards all update fields', () async {
+    Map<Object?, Object?>? received;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel(mediaSessionMethodChannelName),
+      (MethodCall call) async {
+        if (call.method == 'update') {
+          received = call.arguments as Map<Object?, Object?>;
+        }
+        return null;
+      },
+    );
+    final OhosMediaSessionPort port = OhosMediaSessionPort();
+    await port.update(
+      const MediaSessionState(
+        playing: true,
+        positionMs: 420,
+        durationMs: 1000,
+        title: 'title',
+        artist: 'artist',
+        album: 'album',
+        coverPath: '/tmp/cover.png',
+        volume: .5,
+        loopStatus: 'Track',
+        shuffle: true,
+      ),
+    );
+    expect(received?['playing'], isTrue);
+    expect(received?['title'], 'title');
+    expect(received?['coverPath'], '/tmp/cover.png');
+    expect(received?['volume'], .5);
+    expect(received?['loopStatus'], 'Track');
+    expect(received?['shuffle'], isTrue);
+    messenger.setMockMethodCallHandler(
+      const MethodChannel(mediaSessionMethodChannelName),
+      null,
+    );
+  });
+
   test('OHOS plugin directory prefers the native host', () async {
     messenger.setMockMethodCallHandler(platform, (MethodCall call) async {
       expect(call.method, ohosPluginDirMethod);

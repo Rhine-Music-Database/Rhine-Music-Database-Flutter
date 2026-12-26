@@ -12,7 +12,15 @@ Qt 6.12 的 OHOS QPA/Quick 负责驻派模式（FullMode）的 3D 场景、响�
   HUD/QML、本地资料库、播放、设置、插件安装/控制与 Node MusicBridge 运行时。
 - **LiteMode（Flutter）：** 模式选择、主要资料库/搜索/播放/设置页面、OHOS
   偏好与包信息/URL 通道、插件目录解析与 Node 插件桥、真实 `media.AVPlayer`
-  音频插件（HarmonyOS ArkTS 侧）。
+  音频插件（HarmonyOS ArkTS 侧），以及通过 `AVSession` 接入系统媒体通知/锁屏
+  的播放状态上报和动作回调。
+- **系统媒体控制：** FullMode 使用 `libohavsession` 原生接口，LiteMode 使用
+  ArkTS `@ohos.multimedia.avsession`；两者都上报元数据、播放状态、进度、音量与
+  循环模式，并回传 play/pause/stop/next/prev/seek/loopMode 控制。应用进入待机
+  或退出时会清空旧元数据并销毁会话，避免系统媒体面板残留上一首。
+- **横屏与入口：** EntryAbility 和 QAbility 都声明自动旋转，并在窗口阶段设置
+  `AUTO_ROTATION_UNSPECIFIED`；设备旋转可驱动 FullMode Qt HUD 与 LiteMode
+  Flutter 布局重排。
 - **明确暂缓：** LiteMode 的 USB DAC/UAC2 独占、Flick Rust/EQ/频谱等高级音效、
   独立 CLI 终端平台、桌面系统托盘/窗口控制、更新器和远程诊断 SDK。OHOS 上
   这些端口保持安全的降级/no-op，不伪装成已支持。
@@ -102,12 +110,18 @@ hdc shell snapshot_display -f /data/local/tmp/rhine.jpeg
 hdc file recv /data/local/tmp/rhine.jpeg output/rhine.jpeg
 ```
 
-FullMode 通过 `QAbility`（`launchType: specified`、`isolationProcess: false`）
-在同进程加载 Qt 动态库；LiteMode 留在 `EntryAbility` 的 Flutter 引擎。模式
-握手文件是应用 `filesDir/rhine-mode`：Qt 写 `full`/`lite`，ArkTS 在下次
-`EntryAbility` 启动时回填到 `FlutterSharedPreferences`，避免两套偏好各记一份
-而冷启回到错误模式。切换模式必须从 Launcher/`EntryAbility` 冷启动，不直接
-把 `QAbility` 当首启入口。
+FullMode 通过单实例 `QAbility`（`launchType: singleton`、
+`isolationProcess: false`）在同进程加载 Qt 动态库；LiteMode 留在
+`EntryAbility` 的 Flutter 引擎。应用名统一为 `RHINE MUSIC DATABASE`，桌面
+图标只属于 `EntryAbility`。`EntryAbility` 在创建 Flutter 窗口前读取
+`FlutterSharedPreferences` 中的 `flutter.rhine.mode`：值为 `full` 时跳过
+Flutter 初始化，在窗口阶段转到 `QAbility`，等待 `QAbility` 就绪后终止入口
+任务；`removeMissionAfterTerminate: true` 会从最近任务中清掉这个空入口，
+因此从桌面再次点击图标时只复用现有 Qt 任务，不会再出现 Flutter 模式页与 Qt
+窗口交替闪烁。模式握手文件是应用 `filesDir/rhine-mode`：Qt 写 `full`/`lite`，
+ArkTS 在下次 `EntryAbility` 启动时先吸收握手并回填到
+`FlutterSharedPreferences`，避免两套偏好各记一份而冷启回到错误模式。切换
+模式必须从 Launcher/`EntryAbility` 冷启动，不直接把 `QAbility` 当首启入口。
 
 本机若在受限执行环境中遇到 `spawnSync git EPERM`、`EPERM` 打包或
 `Operation not permitted` 回环监听，属于沙箱权限而非构建配方；在同一条
@@ -125,9 +139,10 @@ FullMode Qt 默认使用 OpenGL ES（本机模拟器的 Vulkan 转发在
 以避免 `GL_ALPHA` 驱动语义导致文字退化成实心方块。
 
 本里程碑的已知未验证项：arm64 Release/Debug 真机全链路播放与 UAC2/耳机路由、
-系统媒体会话在锁屏/通知栏的真实回调、插件市场的全部第三方包、低端设备的
-GLES/Vulkan 组合，以及系统返回手势与后台恢复的长稳测试。这些不影响本地
-**构建配方与 x64 模拟器可验证的 HAP 主路径**，但发布前必须补齐。
+系统媒体会话在锁屏/通知栏的端到端回调（当前仅验证通知/系统服务接入与代码契约）、
+插件市场的全部第三方包、低端设备的 GLES/Vulkan 组合，以及系统返回手势与后台
+恢复的长稳测试。这些不影响本地 **构建配方与 x64 模拟器可验证的 HAP 主路径**，
+但发布前必须补齐。
 
 ## 7. 许可与外部依赖
 

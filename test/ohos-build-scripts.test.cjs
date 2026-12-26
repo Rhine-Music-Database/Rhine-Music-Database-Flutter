@@ -100,6 +100,82 @@ test('OHOS Qt back key is intercepted in ArkUI and dispatched to the Qt window',
     assert.match(patchSource, /QGuiApplication::allWindows\(\)/);
 });
 
+test('OHOS entry routes FullMode before starting the Flutter surface', () => {
+    const entry = fs.readFileSync(
+        path.join(root, 'ohos', 'entry', 'src', 'main', 'ets', 'entryability', 'EntryAbility.ets'),
+        'utf8',
+    );
+    const module = fs.readFileSync(path.join(root, 'ohos', 'entry', 'src', 'main', 'module.json5'), 'utf8');
+    const mode = fs.readFileSync(
+        path.join(root, 'ohos', 'entry', 'src', 'main', 'ets', 'common', 'AppMode.ets'),
+        'utf8',
+    );
+    const platformPlugin = fs.readFileSync(
+        path.join(root, 'ohos', 'entry', 'src', 'main', 'ets', 'plugins', 'RhinePlatformPlugin.ets'),
+        'utf8',
+    );
+    assert.match(entry, /readPersistedMode\(/);
+    assert.match(entry, /routeEntryToFullMode\(/);
+    assert.match(entry, /onNewWant\(/);
+    assert.match(entry, /applyRotationPolicy\(/);
+    assert.match(mode, /readPersistedMode\(/);
+    assert.match(mode, /value === 'full'/);
+    assert.match(mode, /startAbility\(/);
+    assert.match(mode, /abilityName: FULL_ABILITY/);
+    assert.match(mode, /terminateSelf\(/);
+    assert.match(mode, /setPreferredOrientation\(/);
+    assert.match(module, /"orientation":\s*"auto_rotation_unspecified"/);
+    assert.match(module, /"launchType":\s*"singleton"/);
+    assert.match(module, /"removeMissionAfterTerminate":\s*true/);
+    assert.match(platformPlugin, /terminateSelf\(/);
+});
+
+test('OHOS names use the canonical product name', () => {
+    const files = [
+        path.join(root, 'ohos', 'AppScope', 'resources', 'base', 'element', 'string.json'),
+        path.join(root, 'ohos', 'entry', 'src', 'main', 'resources', 'base', 'element', 'string.json'),
+        path.join(root, 'ohos', 'entry', 'src', 'main', 'resources', 'en_US', 'element', 'string.json'),
+        path.join(root, 'ohos', 'entry', 'src', 'main', 'resources', 'zh_CN', 'element', 'string.json'),
+    ];
+    for (const file of files) {
+        const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const values = Object.fromEntries(json.string.map((item) => [item.name, item.value]));
+        assert.equal(values.app_name ?? values.EntryAbility_label, 'RHINE MUSIC DATABASE');
+        assert.ok(values.module_desc === undefined || /RHINE MUSIC DATABASE/.test(values.module_desc));
+        assert.ok(values.EntryAbility_desc === undefined || /RHINE MUSIC DATABASE/.test(values.EntryAbility_desc));
+        assert.ok(values.QAbility_desc === undefined || /RHINE MUSIC DATABASE FullMode/.test(values.QAbility_desc));
+    }
+});
+
+test('OHOS media session is wired in ArkTS and native Qt', () => {
+    const platform = fs.readFileSync(
+        path.join(root, 'ohos', 'entry', 'src', 'main', 'ets', 'plugins', 'RhinePlatformPlugin.ets'),
+        'utf8',
+    );
+    const mediaHost = fs.readFileSync(
+        path.join(root, 'ohos', 'entry', 'src', 'main', 'ets', 'plugins', 'RhineMediaSessionHost.ets'),
+        'utf8',
+    );
+    const ohosWindow = fs.readFileSync(path.join(root, 'Qt', 'src', 'PlatformOhos.cpp'), 'utf8');
+    const ohosCmake = fs.readFileSync(path.join(root, 'Qt', 'Ohos.cmake'), 'utf8');
+    assert.match(mediaHost, /@ohos\.multimedia\.avsession/);
+    assert.match(mediaHost, /createAVSession/);
+    assert.match(mediaHost, /setAVMetadata/);
+    assert.match(mediaHost, /setAVPlaybackState/);
+    assert.match(mediaHost, /title: '', artist: '', album: ''/);
+    assert.match(platform, /media_session\/events/);
+    assert.match(mediaHost, /session\.on\('play'/);
+    assert.match(mediaHost, /session\.on\('seek'/);
+    assert.match(ohosWindow, /OH_AVSession_Create/);
+    assert.match(ohosWindow, /OH_AVSession_SetAVMetadata/);
+    assert.match(ohosWindow, /OH_AVSession_SetPlaybackState|OH_AVSession_SetPlaybackPosition/);
+    assert.match(ohosWindow, /OH_AVSession_RegisterCommandCallback/);
+    assert.match(ohosWindow, /OH_AVSession_RegisterSeekCallback/);
+    assert.match(ohosWindow, /OH_AVSession_UnregisterCommandCallback/);
+    assert.match(ohosWindow, /OH_AVSession_Destroy/);
+    assert.match(ohosCmake, /target_link_libraries\(RhineCore PRIVATE ohavsession\)/);
+});
+
 test('OHOS build copy dereferences pub-cache symlinks without touching the source', (t) => {
     const directory = temporaryDirectory(t);
     const source = path.join(directory, 'cache-package');
