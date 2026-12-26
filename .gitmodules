@@ -127,3 +127,29 @@
 	pinned-commit = 4700b077291bd488cac1f9bfb8c6553906870854
 [submodule "third_party.soundex"]
 	pinned-commit = ef8026b0958841471f6a348cdc3730ec9a2ef359
+
+# HarmonyOS：OHOS Flutter 工具链与 OpenHarmony SIG 插件适配源码。
+# 二者只作为固定源码依赖引用，不修改子模块本体；项目侧差异放在补丁或自有目录。
+[submodule "third_party/ohos/flutter"]
+	path = third_party/ohos/flutter
+	url = https://gitcode.com/openharmony-sig/flutter_flutter.git
+	branch = 3.50.0+ohos-0.0.1-pre
+	pinned-commit = 6a06546f5753d1f8f8e30b7d59e3a8a376b5e0a9
+	shallow = true
+	ignore = untracked
+[submodule "third_party/ohos/flutter-packages"]
+	path = third_party/ohos/flutter-packages
+	url = https://gitcode.com/openharmony-sig/flutter_packages.git
+	branch = oh-3.47.7-dev
+	pinned-commit = b58c8cb43d003de3895bc2b26b8e639c984d7faa
+	shallow = true
+	ignore = untracked
+
+[submodule "third_party/ohos/flutter-packages-ui"]
+	path = third_party/ohos/flutter-packages-ui
+	url = https://github.com/flutter/packages.git
+	branch = material_ui-v1.14.0
+	pinned-commit = 03c9763f6ac5b396d96bf85dbd1276641befb4e2
+	sparse-paths = packages/material_ui packages/cupertino_ui
+	shallow = true
+	ignore = untracked

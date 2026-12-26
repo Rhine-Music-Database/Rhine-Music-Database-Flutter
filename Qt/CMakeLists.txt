@@ -67,7 +67,7 @@ qt_add_qml_module(
 # Linux 桌面使用系统共享 Qt，运行时按 qt.conf 加载 QML 插件。Qt 6.12 会从
 # 根 CMake 目标扫描整个仓库，连 third_party/qt 的上游测试 QML 也一并读入，
 # 既拖慢配置又会被无效测试文件打断；共享库构建不需要这份隐式导入清单。
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID AND NOT OHOS)
     set_target_properties(RhineMusicDatabase PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 endif()
 

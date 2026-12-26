@@ -86,6 +86,30 @@ sentry-wizard
 .sentry-dsn
 sentry.properties
 
+# HarmonyOS host caches and generated deployment output.
+/ohos/.hvigor/
+/ohos/.hvigor-cache/
+/ohos/local.properties
+/ohos/package.json
+/ohos/oh_modules/
+/ohos/node_modules/
+/ohos/har/
+/ohos/package-lock.json
+/ohos/oh-package-lock.json5
+/ohos/entry/oh_modules/
+/ohos/entry/node_modules/
+/ohos/entry/.preview/
+/ohos/entry/build/
+/ohos/entry/.cxx/
+/ohos/entry/libs/
+/ohos/entry/oh-package-lock.json5
+/ohos/entry/package-lock.json
+/ohos/entry/src/main/ets/plugins/GeneratedPluginRegistrant.ets
+/ohos/entry/src/main/resources/rawfile/flutter_assets/
+/ohos/entry/src/main/resources/rawfile/qml/
+/ohos/entry/src/main/resources/rawfile/MusicBridge/
+/ohos/entry/src/main/resources/resfile/
+
 # Widget Preview related
 .widget_preview/
 

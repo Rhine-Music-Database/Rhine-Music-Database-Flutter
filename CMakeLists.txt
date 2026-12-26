@@ -31,7 +31,7 @@ else()
     set(RHINE_APPLICATION_ID "rhine.music.database")
 endif()
 # Android 与 iOS 都没有独立播放服务；Android 仍保留自己的共享测试与 native 目标。
-if(IOS OR ANDROID)
+if(IOS OR ANDROID OR OHOS)
     set(RHINE_MOBILE_PLATFORM TRUE)
 else()
     set(RHINE_MOBILE_PLATFORM FALSE)
@@ -72,10 +72,10 @@ find_package(
                Concurrent
                ShaderTools
                Multimedia)
-if(WIN32 OR (APPLE AND NOT IOS) OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(WIN32 OR (APPLE AND NOT IOS) OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT OHOS))
     find_package(Qt6 6.12 REQUIRED COMPONENTS Widgets)
 endif()
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT OHOS)
     # MPRIS：Linux 桌面媒体控件通过会话 D-Bus 发现播放器。
     find_package(Qt6 6.12 REQUIRED COMPONENTS DBus)
 endif()
@@ -401,7 +401,7 @@ if(RHINE_ENABLE_REHEARSAL)
         Qt/src/RehearsalFiles.h
         Qt/src/RehearsalQueue.h Qt/src/RehearsalQueue.cpp
         Qt/src/RehearsalSource.h Qt/src/RehearsalSource.cpp)
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT OHOS)
         list(APPEND RHINE_REHEARSAL_SOURCES Qt/src/AppleTransitionMedia.cpp)
     endif()
     list(APPEND RHINE_APP_SOURCES ${RHINE_REHEARSAL_SOURCES})
@@ -430,7 +430,7 @@ set(RHINE_SYSTEM_CORE RhineCore)
 # Android links every business symbol through the main shared module. Emit the
 # static archive as a single object so cycles between the app and RhineCore
 # cannot drop members before the shared-object link completes.
-if(ANDROID AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+if((ANDROID OR OHOS) AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 if(RHINE_MOBILE_PLATFORM)
     list(APPEND RHINE_CORE_SOURCES ${RHINE_PLAYBACK_SOURCES})
@@ -481,7 +481,7 @@ if(APPLE AND NOT IOS)
     target_sources(RhineCore PRIVATE Qt/src/MacMenuBar.cpp Qt/src/MacMenuBar.h
                                      Qt/src/MacMenuBarSettings.h Qt/src/NativeHudMenuBarLyrics.cpp)
 endif()
-if(ANDROID)
+if(ANDROID OR OHOS)
     target_link_options(RhineCore INTERFACE "LINKER:--whole-archive" "LINKER:--no-whole-archive")
 endif()
 # QQuickRhiItem is a public Quick API used by the scene; headers-only targets
@@ -542,8 +542,8 @@ else()
     message(WARNING "IPO/LTO unavailable, Release builds are not optimized across translation units"
                     " (expect ~1.5 MB larger binaries).\n${RHINE_IPO_ERROR}")
 endif()
-# Linux 再按函数/数据切段，配合 --gc-sections 回收主程序里真正到不了的部分。
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+# 移动端再按函数/数据切段，配合 --gc-sections 回收主程序里真正到不了的部分。
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND (ANDROID OR OHOS))
     target_compile_options(RhineCore PRIVATE -ffunction-sections -fdata-sections)
     target_compile_options(RhineMusicDatabase PRIVATE -ffunction-sections -fdata-sections)
     target_link_options(RhineMusicDatabase PRIVATE -Wl,--gc-sections)
@@ -676,7 +676,7 @@ if(RHINE_WARP_PROBE)
          Qt/shaders/enhancement/opticalWarpDebug.frag)
 endif()
 set(RHINE_OPTICAL_SHADER_DEFINES)
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT OHOS)
     list(APPEND RHINE_OPTICAL_SHADER_DEFINES RHINE_SINGLE_PASS_MOTION=1)
 endif()
 # Android 合成层轻量化：最终合成的 3x3 二项柔化在采样半径 k==1 时折叠成四次半纹素 双线性采样（9 -> 4 次纹理读取）。DEFINES 是 CMake 配置期参数，Android 与桌面/iOS
@@ -691,6 +691,16 @@ if(ANDROID)
     # Globals.normalParams 决定，不再依赖这个宏；option/define 保留为 Android 构建标记。
     option(RHINE_ANDROID_NORMAL_RGBA8 "Bake the normal response atlas as RGBA8 on Android" ON)
     if(RHINE_ANDROID_NORMAL_RGBA8)
+        list(APPEND RHINE_OPTICAL_SHADER_DEFINES RHINE_NORMAL_RGBA8=1)
+    endif()
+endif()
+if(OHOS)
+    option(RHINE_OHOS_QUAD_FOLD "Fold the 3x3 final blur into four bilinear taps on HarmonyOS" ON)
+    if(RHINE_OHOS_QUAD_FOLD)
+        list(APPEND RHINE_OPTICAL_SHADER_DEFINES RHINE_OPTICAL_QUAD_FOLD=1)
+    endif()
+    option(RHINE_OHOS_NORMAL_RGBA8 "Bake the normal response atlas as RGBA8 on HarmonyOS" ON)
+    if(RHINE_OHOS_NORMAL_RGBA8)
         list(APPEND RHINE_OPTICAL_SHADER_DEFINES RHINE_NORMAL_RGBA8=1)
     endif()
 endif()
@@ -784,6 +794,8 @@ if(ANDROID)
     include(Qt/Android.cmake)
     # 段错误诊断链的 logd 通道：liblog 的写路径无内存分配，崩溃处理器内可用。
     target_link_libraries(RhineMusicDatabase PRIVATE log)
+elseif(OHOS)
+    include(Qt/Ohos.cmake)
 elseif(IOS)
     message(FATAL_ERROR "iOS Qt builds are no longer supported")
 elseif(APPLE)
@@ -1349,7 +1361,7 @@ endif()
 add_test(NAME qt_native_hud_regression COMMAND RhineNativeHudRegression
                                                "${CMAKE_CURRENT_SOURCE_DIR}/output/resources")
 set_tests_properties(qt_native_hud_regression PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-if(WIN32 OR (APPLE AND NOT IOS) OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(WIN32 OR (APPLE AND NOT IOS) OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT OHOS))
     add_test(NAME qt_spotlight_search_regression COMMAND RhineNativeHudRegression
              "${CMAKE_CURRENT_SOURCE_DIR}/output/resources" --spotlight-search)
     add_test(NAME qt_siren_spotlight_search_regression COMMAND RhineNativeHudRegression
@@ -1357,7 +1369,7 @@ if(WIN32 OR (APPLE AND NOT IOS) OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_tests_properties(qt_spotlight_search_regression qt_siren_spotlight_search_regression
                          PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
-if(WIN32 OR APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(WIN32 OR APPLE OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT OHOS))
     find_program(RHINE_QMLTESTRUNNER qmltestrunner HINTS "${Qt6_DIR}/../../../bin" NO_DEFAULT_PATH)
     if(NOT RHINE_QMLTESTRUNNER AND TARGET Qt6::qmltestrunner)
         set(RHINE_QMLTESTRUNNER "$<TARGET_FILE:Qt6::qmltestrunner>")
@@ -1638,7 +1650,7 @@ get_property(rhine_regression_tests DIRECTORY PROPERTY TESTS)
 set_property(TEST ${rhine_regression_tests} APPEND PROPERTY ENVIRONMENT "RHINE_DISABLE_PLATFORM_CREDENTIALS=1")
 
 # 回归可执行文件不随包发布，也依赖系统 Qt 的 QML 插件，跳过根目录级隐式扫描。
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID AND NOT OHOS)
     get_property(rhine_build_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
     foreach(rhine_target IN LISTS rhine_build_targets)
         get_target_property(rhine_target_type ${rhine_target} TYPE)
