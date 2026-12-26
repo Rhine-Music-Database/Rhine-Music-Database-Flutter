@@ -25,6 +25,7 @@ const String ohosPlatformChannelName = 'rhine.music/ohos_platform';
 const String ohosPluginDirMethod = 'pluginDir';
 const String ohosPackageInfoMethod = 'packageInfo';
 const String ohosOpenUrlMethod = 'openUrl';
+const String ohosModeChannelName = 'rhine.music/launch';
 
 /// 共享偏好持久化 + OHOS 原生包信息/URL 打开。
 class OhosBasicSettingsPort implements BasicSettingsPort {
@@ -109,9 +110,13 @@ class OhosBasicSettingsHostPort implements BasicSettingsHostPort {
 /// OHOS data_preferences 的 `FlutterSharedPreferences` 文件。Qt 侧直接读同一
 /// 个文件，键名因此也必须带上这个前缀。
 class OhosModeStore implements ModeStore {
-  const OhosModeStore({this.preferences});
+  const OhosModeStore({
+    this.preferences,
+    this.channel = const MethodChannel(ohosModeChannelName),
+  });
 
   final Future<SharedPreferences> Function()? preferences;
+  final MethodChannel channel;
   static const String nativePreferencePrefix = 'flutter.';
 
   Future<SharedPreferences> _open() =>
@@ -119,6 +124,36 @@ class OhosModeStore implements ModeStore {
 
   @override
   Future<ModeSelection> read() async {
+    // Qt FullMode writes filesDir/rhine-mode when switching back to Lite.
+    // Ask the ArkTS host first so it can import that file into
+    // FlutterSharedPreferences before shared_preferences reloads from disk.
+    try {
+      final String? nativeMode = await channel.invokeMethod<String>('read');
+      if (nativeMode == null ||
+          nativeMode == 'missing' ||
+          nativeMode == 'full' ||
+          nativeMode == 'lite' ||
+          nativeMode == 'invalid') {
+        final SharedPreferences prefs = await _open();
+        await prefs.reload();
+      }
+      if (nativeMode == 'missing' ||
+          nativeMode == 'full' ||
+          nativeMode == 'lite' ||
+          nativeMode == 'invalid') {
+        return switch (nativeMode) {
+          'full' => ModeSelection.full,
+          'lite' => ModeSelection.lite,
+          'invalid' => ModeSelection.invalid,
+          _ => ModeSelection.missing,
+        };
+      }
+    } on PlatformException {
+      // Host channel unavailable (for example in tests or early boot): fall
+      // through to the shared_preferences store.
+    } on MissingPluginException {
+      // Same fallback as PlatformException.
+    }
     try {
       final SharedPreferences prefs = await _open();
       return switch (prefs.getString(
@@ -150,7 +185,7 @@ class OhosModeStore implements ModeStore {
 /// OHOS 的模式启动通道；FullMode 交由 ArkTS 宿主加载 Qt 动态库。
 class OhosModeLauncher implements ModeLauncher {
   const OhosModeLauncher({
-    this.channel = const MethodChannel('rhine.music/launch'),
+    this.channel = const MethodChannel(ohosModeChannelName),
   });
 
   final MethodChannel channel;
@@ -480,7 +515,7 @@ class OhosLiteUac2Port
 /// 加载 Qt OHOS 动态库并创建 QAbility/QML 窗口。
 class OhosFullModeLauncher implements ModeLauncher {
   const OhosFullModeLauncher({
-    this.channel = const MethodChannel('rhine.music/launch'),
+    this.channel = const MethodChannel(ohosModeChannelName),
   });
 
   final MethodChannel channel;

@@ -134,10 +134,11 @@ export default class RhinePlatformPlugin implements FlutterPlugin, AbilityAware 
     try {
       const path = `${this.appContext.filesDir}/${QT_MODE_FILE}`;
       const mode = fs.readTextSync(path).trim();
-      fs.unlinkSync(path);
       if (mode === 'full' || mode === 'lite') {
-        this.writeMode(mode);
-        return mode;
+        if (this.writeMode(mode)) {
+          fs.unlinkSync(path);
+          return mode;
+        }
       }
     } catch {
       // 首次启动或 Qt 尚未切回 Lite 时没有该文件。

@@ -1339,10 +1339,12 @@ void NativeHud::action(QString value) {
     }
     stopSettingsFlick();
     stopCompactFlick();
-#if defined(Q_OS_ANDROID) || (defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID))
+#if defined(Q_OS_ANDROID) || defined(Q_OS_HARMONY) || (defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID))
     if (value == QLatin1String("app-mode:lite")) {
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID)
         const bool saved = saveAndroidAppMode(QStringLiteral("lite"));
+#elif defined(Q_OS_HARMONY)
+        const bool saved = platformSaveAppMode(QStringLiteral("lite"));
 #else
         const bool saved = platformSaveAppMode(QStringLiteral("lite"));
 #endif

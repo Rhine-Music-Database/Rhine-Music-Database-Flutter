@@ -62,6 +62,15 @@ void main() {
   });
 
   test('OHOS mode store round-trips the shared preference key', () async {
+    messenger.setMockMethodCallHandler(launch, (MethodCall call) async {
+      if (call.method == 'read') {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.reload();
+        return prefs.getString(SharedPreferencesModeStore.modePreferenceKey) ??
+            'missing';
+      }
+      return null;
+    });
     SharedPreferences.setMockInitialValues(<String, Object>{});
     const OhosModeStore store = OhosModeStore();
 
@@ -73,10 +82,41 @@ void main() {
   });
 
   test('OHOS mode store treats an unknown preference as invalid', () async {
+    messenger.setMockMethodCallHandler(launch, (MethodCall call) async {
+      if (call.method == 'read') {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.reload();
+        return prefs.getString(SharedPreferencesModeStore.modePreferenceKey) ??
+            'missing';
+      }
+      return null;
+    });
     SharedPreferences.setMockInitialValues(<String, Object>{
       SharedPreferencesModeStore.modePreferenceKey: 'other',
     });
     expect(await const OhosModeStore().read(), ModeSelection.invalid);
+  });
+
+  test('OHOS mode store imports Qt Lite handshake before restoring', () async {
+    final List<String> methods = <String>[];
+    messenger.setMockMethodCallHandler(launch, (MethodCall call) async {
+      methods.add(call.method);
+      if (call.method == 'read') {
+        // Simulate ArkTS having imported filesDir/rhine-mode into Android's
+        // FlutterSharedPreferences before shared_preferences reloads.
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          SharedPreferencesModeStore.modePreferenceKey: 'lite',
+        });
+        return 'lite';
+      }
+      return null;
+    });
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      SharedPreferencesModeStore.modePreferenceKey: 'full',
+    });
+    SharedPreferences.resetStatic();
+    expect(await const OhosModeStore().read(), ModeSelection.lite);
+    expect(methods, <String>['read']);
   });
 
   test('OHOS host parses package info and forwards openUrl', () async {
