@@ -120,7 +120,11 @@ export default class RhinePlatformPlugin implements FlutterPlugin, AbilityAware 
 
   private ensureMediaHost(): RhineMediaSessionHost {
     if (this.mediaHost === null) {
-      this.mediaHost = new RhineMediaSessionHost(this.appContext, this.mediaStream);
+      const ability = this.ability;
+      if (ability === null) {
+        throw new Error('Flutter ability is unavailable');
+      }
+      this.mediaHost = new RhineMediaSessionHost(ability.context, this.mediaStream);
     }
     return this.mediaHost;
   }

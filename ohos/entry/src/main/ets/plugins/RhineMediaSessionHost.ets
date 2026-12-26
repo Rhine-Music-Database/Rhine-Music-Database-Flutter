@@ -80,7 +80,7 @@ function coverUri(path: string): string | undefined {
 }
 
 export default class RhineMediaSessionHost {
-  private context: common.ApplicationContext;
+  private context: common.UIAbilityContext;
   private stream: MediaActionStream;
   private session: avSession.AVSession | null = null;
   private pending: MediaSessionUpdate | null = null;
@@ -88,7 +88,7 @@ export default class RhineMediaSessionHost {
   private active = false;
   private disposed = false;
 
-  constructor(context: common.ApplicationContext, stream: MediaActionStream) {
+  constructor(context: common.UIAbilityContext, stream: MediaActionStream) {
     this.context = context;
     this.stream = stream;
   }

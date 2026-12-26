@@ -164,6 +164,9 @@ test('OHOS media session is wired in ArkTS and native Qt', () => {
     assert.match(mediaHost, /setAVPlaybackState/);
     assert.match(mediaHost, /title: '', artist: '', album: ''/);
     assert.match(platform, /media_session\/events/);
+    assert.match(platform, /new RhineMediaSessionHost\(ability\.context, this\.mediaStream\)/);
+    assert.match(mediaHost, /private context: common\.UIAbilityContext/);
+    assert.match(mediaHost, /constructor\(context: common\.UIAbilityContext/);
     assert.match(mediaHost, /session\.on\('play'/);
     assert.match(mediaHost, /session\.on\('seek'/);
     assert.match(mediaHost, /LOOP_MODE_SEQUENCE[\s\S]*mode:off/);
@@ -175,6 +178,19 @@ test('OHOS media session is wired in ArkTS and native Qt', () => {
     assert.match(ohosWindow, /OH_AVSession_UnregisterCommandCallback/);
     assert.match(ohosWindow, /OH_AVSession_Destroy/);
     assert.match(ohosCmake, /target_link_libraries\(RhineCore PRIVATE ohavsession\)/);
+
+    const appMode = fs.readFileSync(
+        path.join(root, 'ohos', 'entry', 'src', 'main', 'ets', 'common', 'AppMode.ets'),
+        'utf8',
+    );
+    const qAbility = fs.readFileSync(
+        path.join(root, 'ohos', 'entry', 'src', 'main', 'ets', 'qability', 'QAbility.ets'),
+        'utf8',
+    );
+    assert.match(appMode, /setWindowLayoutFullScreen\(true\)/);
+    assert.match(appMode, /setWindowSystemBarProperties/);
+    assert.match(appMode, /statusBarColor: '#00000000'/);
+    assert.match(qAbility, /applyRotationPolicy\(windowStage, true\)/);
 });
 
 test('OHOS build copy dereferences pub-cache symlinks without touching the source', (t) => {
