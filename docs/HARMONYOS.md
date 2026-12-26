@@ -19,12 +19,15 @@ Qt 6.12 的 OHOS QPA/Quick 负责驻派模式（FullMode）的 3D 场景、响�
   循环模式，并回传 play/pause/stop/next/prev/seek/loopMode 控制。应用进入待机
   或退出时会清空旧元数据并销毁会话，避免系统媒体面板残留上一首。LiteMode
   通过 `AbilityAware` 使用 `UIAbilityContext` 创建 AVSession；`ApplicationContext`
-  会被 HarmonyOS 拒绝为 `invalid context`，不能用于系统媒体控件。
+  会被 HarmonyOS 拒绝为 `invalid context`，不能用于系统媒体控件。LiteMode
+  还会把本地封面解码为 `PixelMap` 后交给 `AVSession`，避免系统进程无法读取
+  应用沙箱文件。
 - **横屏与入口：** EntryAbility 和 QAbility 都声明自动旋转，并在窗口阶段设置
   `AUTO_ROTATION_UNSPECIFIED`；设备旋转可驱动 FullMode Qt HUD 与 LiteMode
   Flutter 布局重排。两个 Ability 都启用 `setWindowLayoutFullScreen(true)` 与
   透明系统栏；系统栏仍可见，由 Qt/Flutter 自己的安全区避开手势条，避免系统
-  避让区和应用安全区重复叠加产生底部空白。
+  避让区和应用安全区重复叠加产生底部空白。LiteMode 的底栏磨砂背景继续铺到
+  屏幕底边，而导航格与点击区域仍停在安全区上方，不改变安全区几何公式。
 - **明确暂缓：** LiteMode 的 USB DAC/UAC2 独占、Flick Rust/EQ/频谱等高级音效、
   独立 CLI 终端平台、桌面系统托盘/窗口控制、更新器和远程诊断 SDK。OHOS 上
   这些端口保持安全的降级/no-op，不伪装成已支持。

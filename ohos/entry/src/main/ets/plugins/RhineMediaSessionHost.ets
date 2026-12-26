@@ -1,6 +1,6 @@
 import avSession from '@ohos.multimedia.avsession';
 import common from '@ohos.app.ability.common';
-import fileUri from '@ohos.file.fileuri';
+import image from '@ohos.multimedia.image';
 import hilog from '@ohos.hilog';
 import { EventSink, StreamHandler } from '@ohos/flutter_ohos';
 import { LOG_DOMAIN, LOG_TAG } from '../common/QtAppConstants';
@@ -67,24 +67,15 @@ function loopModeOf(status: string, shuffle: boolean): avSession.LoopMode {
   return avSession.LoopMode.LOOP_MODE_LIST;
 }
 
-function coverUri(path: string): string | undefined {
-  if (path.length === 0) {
-    return undefined;
-  }
-  try {
-    return fileUri.getUriFromPath(path);
-  } catch (error) {
-    hilog.warn(LOG_DOMAIN, LOG_TAG, 'media cover uri failed: %{public}s', `${error}`);
-    return undefined;
-  }
-}
-
 export default class RhineMediaSessionHost {
   private context: common.UIAbilityContext;
   private stream: MediaActionStream;
   private session: avSession.AVSession | null = null;
   private pending: MediaSessionUpdate | null = null;
   private creating: Promise<avSession.AVSession | null> | null = null;
+  private coverPath = '';
+  private cover: image.PixelMap | null = null;
+  private metadataKey = '';
   private active = false;
   private disposed = false;
 
@@ -142,12 +133,16 @@ export default class RhineMediaSessionHost {
 
   async stop(): Promise<void> {
     this.pending = null;
+    await this.releaseCover();
     const session = this.session;
     if (session === null) {
       return;
     }
     try {
-      await session.setAVMetadata({ assetId: 'rhine.idle', title: '', artist: '', album: '' });
+      if (this.metadataKey.length > 0) {
+        await session.setAVMetadata({ assetId: 'rhine.idle', title: '', artist: '', album: '' });
+        this.metadataKey = '';
+      }
       await session.setAVPlaybackState({
         state: avSession.PlaybackState.PLAYBACK_STATE_STOP,
         position: { elapsedTime: 0, updateTime: Date.now() },
@@ -167,6 +162,7 @@ export default class RhineMediaSessionHost {
     this.pending = null;
     this.active = false;
     this.stream.clear();
+    await this.releaseCover();
     const session = this.session;
     this.session = null;
     if (session !== null) {
@@ -218,6 +214,41 @@ export default class RhineMediaSessionHost {
     }
   }
 
+  private async coverPixelMap(path: string): Promise<image.PixelMap | undefined> {
+    if (path.length === 0) {
+      await this.releaseCover();
+      return undefined;
+    }
+    if (path === this.coverPath && this.cover !== null) {
+      return this.cover;
+    }
+    await this.releaseCover();
+    try {
+      const source = image.createImageSource(path);
+      const pixelMap = await source.createPixelMap({ desiredPixelFormat: image.PixelMapFormat.RGBA_8888 });
+      await source.release();
+      this.coverPath = path;
+      this.cover = pixelMap;
+      return pixelMap;
+    } catch (error) {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'AVSession cover decode failed: %{public}s', `${error}`);
+      return undefined;
+    }
+  }
+
+  private async releaseCover(): Promise<void> {
+    const cover = this.cover;
+    this.cover = null;
+    this.coverPath = '';
+    if (cover !== null) {
+      try {
+        await cover.release();
+      } catch (error) {
+        hilog.warn(LOG_DOMAIN, LOG_TAG, 'AVSession cover release failed: %{public}s', `${error}`);
+      }
+    }
+  }
+
   private async publish(update: MediaSessionUpdate, session: avSession.AVSession): Promise<void> {
     if (this.disposed || this.session !== session) {
       return;
@@ -230,7 +261,8 @@ export default class RhineMediaSessionHost {
       await this.stop();
       return;
     }
-    const cover = coverUri(update.coverPath ?? '');
+    const cover = await this.coverPixelMap(update.coverPath ?? '');
+    const metadataKey = [title, artist, album, `${update.durationMs}`, cover !== undefined ? '1' : '0'].join('\u001f');
     const metadata: avSession.AVMetadata = {
       assetId: 'rhine:' + title + ':' + artist,
     };
@@ -261,7 +293,10 @@ export default class RhineMediaSessionHost {
       duration: update.durationMs,
     };
     try {
-      await session.setAVMetadata(metadata);
+      if (metadataKey !== this.metadataKey) {
+        await session.setAVMetadata(metadata);
+        this.metadataKey = metadataKey;
+      }
       await session.setAVPlaybackState(playback);
     } catch (error) {
       hilog.warn(LOG_DOMAIN, LOG_TAG, 'AVSession publish failed: %{public}s', `${error}`);

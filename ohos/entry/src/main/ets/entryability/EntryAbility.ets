@@ -41,6 +41,11 @@ export default class EntryAbility extends FlutterAbility {
     if (this.redirectedToFull) {
       // 在 Ability 已进入窗口阶段后再发起同进程 Ability 跳转，系统才会稳定受理；
       // 这里不加载 Flutter 内容，因此桌面二次点击时不会先闪出黑屏/模式页。
+      try {
+        windowStage.getMainWindowSync().setWindowBackgroundColor('#101914');
+      } catch (error) {
+        hilog.warn(LOG_DOMAIN, LOG_TAG, 'EntryAbility redirect window background failed: %{public}s', `${error}`);
+      }
       hilog.info(LOG_DOMAIN, LOG_TAG, 'EntryAbility window stage: redirecting to QAbility');
       routeEntryToFullMode(this.context, this.context.abilityInfo.bundleName);
       return;

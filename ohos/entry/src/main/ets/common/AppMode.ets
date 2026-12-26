@@ -67,7 +67,8 @@ export function routeEntryToFullMode(context: common.UIAbilityContext, bundleNam
   AppStorage.setOrCreate(FULL_READY_KEY, false);
   hilog.info(LOG_DOMAIN, LOG_TAG, 'EntryAbility start QAbility for full mode');
   // 避免在 onWindowStageCreate 的同步栈内发起跨 Ability 请求：该阶段部分 OHOS
-  // 设备会受理 Promise 却静默丢弃请求。延后一个短帧后，系统已进入稳定窗口态。
+  // 设备会受理 Promise 却静默丢弃请求；只需一帧让窗口阶段完成即可，不能
+  // 拖到入口窗口已经稳定显示后再切，否则 FullMode 重开时会出现可见闪窗。
   setTimeout(() => {
     context.startAbility(fullModeWant(bundleName)).then(() => {
     // startAbility 受理的是请求，QAbility 仍在同进程异步创建；等 QAbility 真正进入
@@ -82,7 +83,7 @@ export function routeEntryToFullMode(context: common.UIAbilityContext, bundleNam
           context.terminateSelf().catch((error: BusinessError) => {
             hilog.warn(LOG_DOMAIN, LOG_TAG, 'EntryAbility terminateSelf failed: %{public}s', error.message);
           });
-        }, 250);
+        }, 16);
         return;
       }
       if (attempts >= 24) {
@@ -94,7 +95,7 @@ export function routeEntryToFullMode(context: common.UIAbilityContext, bundleNam
       hilog.error(LOG_DOMAIN, LOG_TAG, 'EntryAbility start QAbility failed: code=%{public}d message=%{public}s',
         error.code, error.message);
     });
-  }, 100);
+  }, 16);
 }
 
 export function applyRotationPolicy(windowStage: window.WindowStage, darkContent: boolean = false): void {

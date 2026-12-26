@@ -19,7 +19,9 @@ Window {
     readonly property bool macosImmersive: Qt.platform.os === "osx"
     flags: (windowsFrameless ? Qt.FramelessWindowHint : 0) | (macosImmersive ? (Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint) : 0) | Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint | Qt.WindowFullscreenButtonHint
     title: Qt.application.displayName
-    color: rhine.state.glassCase ? "#0e1420" : (rhine.state.dark ? "#131c18" : "#e7e7e1")
+    // 启动首帧 rhine.state 尚未填充，先保持深色启动页，避免在 OHOS/桌面启动阶段
+    // 先闪一帧浅纸色再切到真实主题。
+    color: rhine.state.glassCase ? "#0e1420" : (rhine.state.dark === false ? "#e7e7e1" : "#131c18")
     // Tray-close events are intercepted before QML. On an accepted primary-window close,
     // hide the companion so it cannot keep Qt's last-window quit behavior alive.
     onClosing: {

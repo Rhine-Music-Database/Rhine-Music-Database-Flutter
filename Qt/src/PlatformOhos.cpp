@@ -31,6 +31,7 @@ struct OhosSessionState {
     OH_AVSession *session = nullptr;
     bool activated = false;
     std::function<void(QString)> commandSink;
+    QString metadataKey;
 };
 
 OhosSessionState &sessionState() {
@@ -162,34 +163,45 @@ AVSession_LoopMode loopModeFromState(const QVariantMap &state) {
 
 void publishMetadata(const QString &title, const QString &artist, const QString &album,
                      const QVariantMap &state, const QString &coverPath) {
-    auto &session = sessionState().session;
+    auto &native = sessionState();
+    auto &session = native.session;
     if (session == nullptr) {
         return;
     }
-    OH_AVMetadataBuilder *builder = nullptr;
-    if (OH_AVMetadataBuilder_Create(&builder) != AVMETADATA_SUCCESS || builder == nullptr) {
-        return;
-    }
-    const QByteArray titleBytes = title.toUtf8();
-    const QByteArray artistBytes = artist.toUtf8();
-    const QByteArray albumBytes = album.toUtf8();
     const qint64 durationMs = std::max<qint64>(0, state.value(QStringLiteral("duration")).toLongLong());
-    OH_AVMetadataBuilder_SetAssetId(builder, "rhine.current");
-    OH_AVMetadataBuilder_SetTitle(builder, titleBytes.constData());
-    OH_AVMetadataBuilder_SetArtist(builder, artistBytes.constData());
-    OH_AVMetadataBuilder_SetAlbum(builder, albumBytes.constData());
-    OH_AVMetadataBuilder_SetDuration(builder, durationMs);
-    if (!coverPath.isEmpty()) {
-        const QByteArray coverUri = ("file://" + coverPath).toUtf8();
-        OH_AVMetadataBuilder_SetMediaImageUri(builder, coverUri.constData());
+    const QString metadataKey = title + QChar(0x1f) + artist + QChar(0x1f) + album +
+                                QChar(0x1f) + QString::number(durationMs) + QChar(0x1f) + coverPath;
+    if (metadataKey != native.metadataKey) {
+        OH_AVMetadataBuilder *builder = nullptr;
+        if (OH_AVMetadataBuilder_Create(&builder) != AVMETADATA_SUCCESS || builder == nullptr) {
+            return;
+        }
+        const QByteArray titleBytes = title.toUtf8();
+        const QByteArray artistBytes = artist.toUtf8();
+        const QByteArray albumBytes = album.toUtf8();
+        OH_AVMetadataBuilder_SetAssetId(builder, "rhine.current");
+        OH_AVMetadataBuilder_SetTitle(builder, titleBytes.constData());
+        OH_AVMetadataBuilder_SetArtist(builder, artistBytes.constData());
+        OH_AVMetadataBuilder_SetAlbum(builder, albumBytes.constData());
+        OH_AVMetadataBuilder_SetDuration(builder, durationMs);
+        if (!coverPath.isEmpty()) {
+            // HarmonyOS 沙箱 URI 是 file://<bundleName>/<sandboxPath>；Qt 的
+            // QUrl::fromLocalFile 会产出 file:///...，系统媒体中心无法识别。
+            const QString uri = coverPath.startsWith(QLatin1String("file://"))
+                ? coverPath
+                : QStringLiteral("file://") + QString::fromLatin1(AppIdentity::Id) + coverPath;
+            const QByteArray coverUri = uri.toUtf8();
+            OH_AVMetadataBuilder_SetMediaImageUri(builder, coverUri.constData());
+        }
+        OH_AVMetadata *metadata = nullptr;
+        if (OH_AVMetadataBuilder_GenerateAVMetadata(builder, &metadata) == AVMETADATA_SUCCESS &&
+            metadata != nullptr) {
+            OH_AVSession_SetAVMetadata(session, metadata);
+            OH_AVMetadata_Destroy(metadata);
+            native.metadataKey = metadataKey;
+        }
+        OH_AVMetadataBuilder_Destroy(builder);
     }
-    OH_AVMetadata *metadata = nullptr;
-    if (OH_AVMetadataBuilder_GenerateAVMetadata(builder, &metadata) == AVMETADATA_SUCCESS &&
-        metadata != nullptr) {
-        OH_AVSession_SetAVMetadata(session, metadata);
-        OH_AVMetadata_Destroy(metadata);
-    }
-    OH_AVMetadataBuilder_Destroy(builder);
 
     const bool hasMedia = !title.isEmpty() && durationMs > 0;
     const bool playing = state.value(QStringLiteral("playing")).toBool();
@@ -221,6 +233,7 @@ void clearNativeMetadata(OH_AVSession *session) {
         OH_AVMetadata_Destroy(metadata);
     }
     OH_AVMetadataBuilder_Destroy(builder);
+    sessionState().metadataKey.clear();
 }
 
 void destroySession() {

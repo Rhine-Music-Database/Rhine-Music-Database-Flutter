@@ -159,9 +159,14 @@ test('OHOS media session is wired in ArkTS and native Qt', () => {
     const ohosWindow = fs.readFileSync(path.join(root, 'Qt', 'src', 'PlatformOhos.cpp'), 'utf8');
     const ohosCmake = fs.readFileSync(path.join(root, 'Qt', 'Ohos.cmake'), 'utf8');
     assert.match(mediaHost, /@ohos\.multimedia\.avsession/);
+    assert.match(mediaHost, /@ohos\.multimedia\.image/);
     assert.match(mediaHost, /createAVSession/);
     assert.match(mediaHost, /setAVMetadata/);
     assert.match(mediaHost, /setAVPlaybackState/);
+    assert.match(mediaHost, /createImageSource\(path\)/);
+    assert.match(mediaHost, /createPixelMap\(/);
+    assert.match(mediaHost, /metadata\.mediaImage = cover/);
+    assert.match(mediaHost, /releaseCover\(/);
     assert.match(mediaHost, /title: '', artist: '', album: ''/);
     assert.match(platform, /media_session\/events/);
     assert.match(platform, /new RhineMediaSessionHost\(ability\.context, this\.mediaStream\)/);
@@ -177,6 +182,7 @@ test('OHOS media session is wired in ArkTS and native Qt', () => {
     assert.match(ohosWindow, /OH_AVSession_RegisterSeekCallback/);
     assert.match(ohosWindow, /OH_AVSession_UnregisterCommandCallback/);
     assert.match(ohosWindow, /OH_AVSession_Destroy/);
+    assert.match(ohosWindow, /file:\/\/.*AppIdentity::Id.*coverPath/);
     assert.match(ohosCmake, /target_link_libraries\(RhineCore PRIVATE ohavsession\)/);
 
     const appMode = fs.readFileSync(
