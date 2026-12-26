@@ -1,0 +1,6 @@
+{
+  "name": "@types/librhine_node.so",
+  "types": "./index.d.ts",
+  "version": "1.0.0",
+  "description": "Rhine embedded Node host"
+}

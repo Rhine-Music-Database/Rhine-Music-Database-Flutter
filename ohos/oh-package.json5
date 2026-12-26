@@ -1,0 +1,11 @@
+{
+  "modelVersion": "5.1.0",
+  "name": "rhine_music_database",
+  "version": "0.4.0+400",
+  "description": "RHINE Music Database for HarmonyOS",
+  "main": "",
+  "author": "Rhine Music Database",
+  "license": "LicenseRef-MITNC-1.0",
+  "dependencies": {},
+  "devDependencies": {}
+}

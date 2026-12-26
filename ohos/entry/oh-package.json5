@@ -1,0 +1,11 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "RHINE Music Database HarmonyOS entry",
+  "main": "",
+  "author": "Rhine Music Database",
+  "license": "LicenseRef-MITNC-1.0",
+  "dependencies": {
+    "@types/librhine_node.so": "file:./src/main/cpp/types/rhine_node"
+  }
+}

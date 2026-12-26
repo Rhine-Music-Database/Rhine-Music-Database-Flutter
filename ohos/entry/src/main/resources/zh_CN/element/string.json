@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "RHINE 音乐数据库"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "RHINE 音乐数据库"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "RHINE 音乐数据库"
+    },
+    {
+      "name": "QAbility_desc",
+      "value": "Rhine Music Database 驻派模式"
+    },
+    {
+      "name": "QAbility_label",
+      "value": "驻派模式"
+    }
+  ]
+}
