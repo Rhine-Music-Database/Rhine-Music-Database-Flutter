@@ -197,6 +197,7 @@ test('OHOS media session is wired in ArkTS and native Qt', () => {
     assert.match(appMode, /setWindowSystemBarProperties/);
     assert.match(appMode, /statusBarColor: '#00000000'/);
     assert.match(qAbility, /applyRotationPolicy\(windowStage, true\)/);
+    assert.match(qAbility, /onNewWant[\s\S]*applyRotationPolicy\(this\.windowStage, true\)/);
 });
 
 test('OHOS build copy dereferences pub-cache symlinks without touching the source', (t) => {

@@ -69,6 +69,7 @@
 #endif
 #include <QFontDatabase>
 #include <QGuiApplication>
+#include <QScreen>
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_HARMONY) && \
     (defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_LINUX))
 #include "DesktopTray.h"
@@ -1075,6 +1076,18 @@ int main(int argc, char **argv) {
             }
         });
     // 声明顺序决定析构顺序：QML 引擎必须晚于业务引擎，才能先销毁 QML 对象。
+    QSize initialWindowSize(1280, 720);
+#ifdef Q_OS_HARMONY
+    // HarmonyOS 的 XComponent 会在窗口创建后把真实逻辑尺寸送回来。QML 若先按
+    // 1280x720 建主窗口，会把 16:9 画布乘 DPR 后再重建，竖屏手机首帧出现明显
+    // 白屏/尺寸跳变。启动前直接采用当前屏幕逻辑尺寸，让首帧就落在真实窗口上。
+    if (const QScreen *primaryScreen = QGuiApplication::primaryScreen()) {
+        const QSize available = primaryScreen->availableGeometry().size();
+        if (available.width() > 0 && available.height() > 0) {
+            initialWindowSize = available;
+        }
+    }
+#endif
     QQmlApplicationEngine engine;
     registerNativeTypes();
     // 无边框
@@ -1084,6 +1097,12 @@ int main(int argc, char **argv) {
 #ifdef Q_OS_WIN
     // 创建窗口时先保持隐藏，配置管线缓存后再显示，避免首次渲染写到系统缓存。
     engine.setInitialProperties({{"visible", false}, {"windowsFrameless", true}});
+#endif
+#ifdef Q_OS_HARMONY
+    engine.setInitialProperties({
+        {"width", initialWindowSize.width()},
+        {"height", initialWindowSize.height()},
+    });
 #endif
 #ifdef RHINE_APP_STORE
     const auto fontId = QFontDatabase::addApplicationFont(root + "/fonts/HarmonyOS_Sans_SC_Regular.ttf");
@@ -1216,7 +1235,7 @@ int main(int argc, char **argv) {
     const bool rememberWindowSize = !test && !playbackGuiTest && !args.contains("--capture") &&
                                     hasNativeWindowSystem;
 #endif
-    QSize startupWindowSize(1280, 720);
+    QSize startupWindowSize = initialWindowSize;
     std::optional<QPoint> startupPosition;
 #ifdef Q_OS_WIN
     bool startupMaximized = false;
