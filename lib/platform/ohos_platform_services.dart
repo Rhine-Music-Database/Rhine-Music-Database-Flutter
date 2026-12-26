@@ -251,8 +251,9 @@ Future<Directory> _ohosApplicationSupportDirectory() async {
   return Directory(path);
 }
 
-/// OHOS 媒体控件端口。当前阶段用平台通道转发到 ArkTS 的 HarmonyOS
-/// 媒体会话/通知实现；平台缺失时保持原位播放并可观测，不伪造系统控件。
+/// OHOS 媒体控件端口。当前阶段共享 ArkTS 宿主提供的 `rhine.music.database/media_session`
+/// 通道（保证与音乐 UI 的事件契约一致）；在系统媒体会话宿主尚未启用时，所有
+/// 调用安全降级为 no-op / false，不阻断播放链路。
 class OhosMediaSessionPort implements MediaSessionPort {
   OhosMediaSessionPort({MethodChannel? methodChannel})
     : _delegate = MethodChannelMediaSession(
@@ -266,19 +267,59 @@ class OhosMediaSessionPort implements MediaSessionPort {
   Stream<String> get actions => _delegate.actions;
 
   @override
-  Future<bool> ensureStarted() => _delegate.ensureStarted();
+  Future<bool> ensureStarted() async {
+    try {
+      return await _delegate.ensureStarted();
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
 
   @override
-  Future<void> update(MediaSessionState state) => _delegate.update(state);
+  Future<void> update(MediaSessionState state) async {
+    try {
+      await _delegate.update(state);
+    } on PlatformException {
+      // HarmonyOS 系统媒体会话尚在暂缓范围，忽略未实现错误。
+    } on MissingPluginException {
+      // 同上。
+    }
+  }
 
   @override
-  Future<void> stop() => _delegate.stop();
+  Future<void> stop() async {
+    try {
+      await _delegate.stop();
+    } on PlatformException {
+      // 同上。
+    } on MissingPluginException {
+      // 同上。
+    }
+  }
 
   @override
-  Future<String?> cacheDirectory() => _delegate.cacheDirectory();
+  Future<String?> cacheDirectory() async {
+    try {
+      return await _delegate.cacheDirectory();
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
 
   @override
-  Future<void> dispose() => _delegate.dispose();
+  Future<void> dispose() async {
+    try {
+      await _delegate.dispose();
+    } on PlatformException {
+      // 忽略平台通道已消失的收尾错误。
+    } on MissingPluginException {
+      // 同上。
+    }
+  }
 }
 
 /// OHOS 上将 Flick 的 Android 专属 JNI/音频初始化降级为安全空实现，保留

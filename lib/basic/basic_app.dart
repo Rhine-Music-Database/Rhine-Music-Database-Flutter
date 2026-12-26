@@ -70,6 +70,7 @@ import '../hud/protocol/hud_frame.dart';
 import '../scene/viewer_state.dart';
 import '../ui/layout/portrait_stage.dart';
 import '../platform/media_session.dart';
+import '../platform/ohos_platform_services.dart';
 import '../platform/linux_window.dart';
 import 'basic_art_cache.dart';
 import 'basic_cover_images.dart';
@@ -412,7 +413,11 @@ class _BasicAppState extends State<BasicApp> {
     final MediaSessionPort? mediaPort =
         widget.mediaSessionPort ??
         (widget.controller == null && widget.audio == null
-            ? (kIsWeb ? null : MethodChannelMediaSession())
+            ? (kIsWeb
+                  ? null
+                  : !kIsWeb && defaultTargetPlatform.name == 'ohos'
+                  ? OhosMediaSessionPort()
+                  : MethodChannelMediaSession())
             : null);
     _controller =
         widget.controller ??

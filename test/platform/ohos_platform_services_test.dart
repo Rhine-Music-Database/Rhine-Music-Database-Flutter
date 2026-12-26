@@ -8,6 +8,7 @@ import 'package:rhine_music_database/data/settings/basic_settings_port.dart';
 import 'package:rhine_music_database/entry/platform_entry.dart';
 import 'package:rhine_music_database/lite/audio/lite_audio_dsp.dart';
 import 'package:rhine_music_database/lite/audio/lite_audio_models.dart';
+import 'package:rhine_music_database/platform/media_session.dart';
 import 'package:rhine_music_database/platform/capability_matrix.dart';
 import 'package:rhine_music_database/platform/ohos_platform_services.dart';
 import 'package:rhine_music_database/platform/linux_full_mode.dart';
@@ -179,6 +180,31 @@ void main() {
     expect(info.packageName, isEmpty);
     expect(info.versionCode, 0);
     expect(await host.openUrl('https://example.com/rhine'), isFalse);
+  });
+
+  test('OHOS media session port degrades missing native handlers', () async {
+    messenger.setMockMethodCallHandler(
+      const MethodChannel(mediaSessionMethodChannelName),
+      (MethodCall call) async {
+        throw PlatformException(code: 'missing', message: call.method);
+      },
+    );
+    final OhosMediaSessionPort port = OhosMediaSessionPort();
+    expect(await port.ensureStarted(), isFalse);
+    await port.update(
+      const MediaSessionState(
+        playing: true,
+        positionMs: 0,
+        durationMs: 1000,
+      ),
+    );
+    await port.stop();
+    expect(await port.cacheDirectory(), isNull);
+    await port.dispose();
+    messenger.setMockMethodCallHandler(
+      const MethodChannel(mediaSessionMethodChannelName),
+      null,
+    );
   });
 
   test('OHOS plugin directory prefers the native host', () async {

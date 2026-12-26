@@ -142,7 +142,9 @@ class _LiteAppState extends State<LiteApp> with WidgetsBindingObserver {
     collectionStore: _collections,
     collections: _collections,
     preferences: _preferences,
-    mediaSessionPort: widget.mediaSessionPort ?? MethodChannelMediaSession(),
+    mediaSessionPort:
+        widget.mediaSessionPort ??
+        (_ohos ? OhosMediaSessionPort() : MethodChannelMediaSession()),
     indexPool: BasicLibraryIndexPool(),
     // [perf] 播放 tick 的 10Hz 进度只走窄通道（playbackPosition/lyricLineIndex），
     // 不再 notifyListeners 全树重建；列表滚动不再被播放进度拍打断。
