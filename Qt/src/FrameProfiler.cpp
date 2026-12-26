@@ -18,7 +18,7 @@
 #ifdef Q_OS_DARWIN
 #include "render/MetalRenderDiagnostics.h"
 #endif
-#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID)
+#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID) || defined(Q_OS_HARMONY)
 #include "render/HudPaintStats.h"
 #endif
 #include <QCoreApplication>
@@ -399,7 +399,7 @@ void FrameProfiler::collectStep() {
         stream << ',' << layer.totalMs << ',' << layer.beginMs << ',' << layer.syncMs << ',' << layer.recordMs
                << ',' << layer.submitMs;
     }
-#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID)
+#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID) || defined(Q_OS_HARMONY)
     const auto &hudPaint = RhineRender::hudPaintStats();
     stream << ',' << hudPaint.paints.load(std::memory_order_relaxed) << ','
            << hudPaint.dirtyPixels.load(std::memory_order_relaxed) << ','
@@ -649,7 +649,7 @@ void FrameProfiler::sample() {
     m_metrics.insert("latestSubmitCpuMs", submitNs.load(std::memory_order_relaxed) / 1000000.);
     // HUD 局部重绘账本：本窗口内实际重画了多少像素。`hudDirtyPercent` 接近 100
     // 就说明命令流整屏都在变（局部重绘无效），远小于 100 才是这条优化在起作用。
-#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID)
+#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID) || defined(Q_OS_HARMONY)
     {
         auto &hud = RhineRender::hudPaintStats();
         const quint64 hudPaints = hud.paints.exchange(0, std::memory_order_relaxed);
@@ -789,7 +789,7 @@ void FrameProfiler::sample() {
     m_metrics.insert("fgDisplayHeight", fg.displaySize.height());
     if (fg.layerActive && !fg.defaultWindow) {
         // 自管呈现记录应用侧的提交完成时间。实际显示间隔由系统合成器和显示设备决定。
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
         // qtFps 在这里只是"场景渲染帧"：呈现计数含插值帧与重复帧，直接当帧率会让人
         // 误判 Vulkan 比 OpenGL 快，而动画推进其实更慢。标题上的数字另由下面的
         // headlineFps 决定，呈现/渲染/插值三个数在帧生成详情块里都能看到。
@@ -813,7 +813,7 @@ void FrameProfiler::sample() {
             m_metrics.insert("gpuBackend", fg.backendName);
         }
     }
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
     // Linux 自管呈现可能提交重复帧，面板沿用渲染帧与生成帧的统计口径。
     const bool interpolating = fg.layerActive && fg.interpolationAvailable && fg.interpolationWanted;
     m_metrics.insert("headlineFps",

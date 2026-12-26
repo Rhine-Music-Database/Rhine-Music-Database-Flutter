@@ -15,7 +15,7 @@
 #include <QMediaFormat>
 #include <QAudioBuffer>
 #include <QRegularExpression>
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
 #include <QTimer>
 #endif
 #include <algorithm>
@@ -516,7 +516,7 @@ void AudioPlayer::startMediaSource(const QUrl &url, const CacheOptions &cacheOpt
                                  player->stop();
                                  player->setSource({});
                              }
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
                              // 缓存会话仍在发射信号，延长其生命周期到下一轮事件循环。
                              QTimer::singleShot(0, &playbackWatchdog,
                                                 [session = cacheSession]() mutable { session.reset(); });

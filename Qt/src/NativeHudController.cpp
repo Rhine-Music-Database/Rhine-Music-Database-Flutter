@@ -1184,7 +1184,7 @@ void NativeHud::playerAction(const QStringList &parts) {
                 suspendLyricsControls();
             }
             m_lyricsBrowse.reset();
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
             // 歌词与详情入口都应打开当前播放歌曲；歌词额外标记跟随，
             // 让 followPlayback 在唱片架总览下也愿意落到歌曲详情。
             music.followPlaybackForLyrics = lyricsMode;
@@ -2561,7 +2561,7 @@ void NativeHud::action(QString value) {
         if (RhineRender::currentRenderMode(qEnvironmentVariable("RHINE_AA_MODE"), false).supersampling) {
             return;
         }
-        // #ifdef Q_OS_LINUX
+        // #if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
         // 帧生成与抗锯齿模式互不影响。**需要重启才生效**：呈现层是否接管窗口在启动时
         // 按 RHINE_FG 决定（fg=off 走 Qt 默认路径，内容帧实测高 35%）。这里仍然写入
         // 环境变量，保证设置页显示与持久化偏好一致。转换规则与 Host::setPreference

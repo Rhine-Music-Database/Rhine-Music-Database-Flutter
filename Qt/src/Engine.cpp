@@ -1,5 +1,5 @@
 #include <QtGlobal>
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
 #include <ctime>
 #elif defined(Q_OS_WIN)
 #include <qt_windows.h>
@@ -39,7 +39,7 @@
 #if !RHINE_MOBILE
 #include "../tests/TransitionTestTrack.h"
 #endif
-#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID)
+#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID) || defined(Q_OS_HARMONY)
 #include "render/HudDirtyRect.h"
 #include "render/HudPaintStats.h"
 #include "render/HudLayers.h"
@@ -939,7 +939,7 @@ void Engine::setVisible(bool value) {
         m_hudRevision.fetch_add(1, std::memory_order_relaxed);
         // 重新显示时纹理可能已经被丢弃，命令流没有差异也必须整块重画。
         m_hudDirtyFull = true;
-#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID)
+#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID) || defined(Q_OS_HARMONY)
         m_hudStaticChanged = true;
         m_hudDynamicChanged = true;
         m_hudStaticDirtyFull = true;
@@ -1219,7 +1219,7 @@ void Engine::tick() {
     m_pacing.noteStep(false);
     m_inputPending = false;
     // 动态帧间隔：不设固定周期常数，帧率上限完全交给呈现侧（垂直同步/缓冲回收）。
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
     // 注意 blockedNs 的口径：它只覆盖 tick() 内部、step() 之外的微秒级开销（指针 flush、
     // 滚轮衰减、energyIdle），**测不到呈现阻塞**——呈现工作在 PresentationShell 的另一个
     // 定时器回调里，根本不在 tick() 的调用栈内。所以这里恒走 interval=1：渲染期间 GUI
@@ -3648,7 +3648,7 @@ void Engine::step(double seconds) {
         hudDirtyTimer.start();
     }
     const qint64 hudDiffProbeStarted = stepProbe ? clock.nsecsElapsed() : 0;
-#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID)
+#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID) || defined(Q_OS_HARMONY)
     // 只比对一次：hudDirtyRect 内部的「公共前缀 + 公共后缀」顺带就能判出「逐条相同」，
     // 不必再跑一遍 `commands != m_commands` 的深比较——那是同一条命令流的第二遍遍历。
     const double stageWidth = m_height > 0 ? m_width / (m_height / 1080) : 1920;
@@ -3767,7 +3767,7 @@ void Engine::step(double seconds) {
 #endif
     if (pageSwitch) {
         // 整页换内容：局部重绘会留下上一页的残影，强制整窗且必须发一次更新。
-#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID)
+#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID) || defined(Q_OS_HARMONY)
         if (!handledTransition) {
             hudChanged = true;
             m_hudDirtyFull = true;
@@ -3820,7 +3820,7 @@ void Engine::step(double seconds) {
 #endif
     if (hudArtworkChanged) {
         m_hudDirtyFull = true;
-#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID)
+#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID) || defined(Q_OS_HARMONY)
         // 封面像素可以在命令不变时到达。封面只出现在动态层。
         m_hudDynamicChanged = true;
 #endif

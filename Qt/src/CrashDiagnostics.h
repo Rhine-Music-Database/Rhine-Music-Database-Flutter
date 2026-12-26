@@ -2,7 +2,17 @@
 
 #include <QString>
 #include <QSize>
+#if __has_include(<source_location>)
 #include <source_location>
+#else
+// HarmonyOS SDK 15 的 libc++ 尚未提供 <source_location>，而该参数只用于
+// 诊断/日志上下文；提供同名最小占位以避免共享渲染代码为平台分叉。
+namespace std {
+struct source_location {
+    static constexpr source_location current() noexcept { return {}; }
+};
+}
+#endif
 
 class QCoreApplication;
 class QQuickWindow;

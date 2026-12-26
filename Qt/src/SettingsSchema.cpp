@@ -171,7 +171,7 @@ bool desktopLyricsVisible(const SettingsContext &) {
 }
 
 bool closeVisible(const SettingsContext &) {
-#if defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_LINUX)
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN) || (defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY))
     return true;
 #else
     return false;
@@ -371,6 +371,11 @@ QVector<SettingChoice> graphicsChoices(const SettingsContext &) {
 #if defined(Q_OS_DARWIN)
     // macOS 只有 Metal 后端；不再暴露 Vulkan/OpenGL 等无效选项。
     return {{"metal", "Metal"}};
+#elif defined(Q_OS_HARMONY)
+    // HarmonyOS 默认使用 OpenGL ES；Vulkan 只保留为显式诊断覆盖项。
+    return {{"", QStringLiteral("默认（OpenGL ES）")},
+            {"opengl", "OpenGL ES"},
+            {"vulkan", "Vulkan"}};
 #else
     // Linux 为 Vulkan → OpenGL。
     QVector<SettingChoice> values{{"", QStringLiteral("默认 / 自动探测")}, {"vulkan", "Vulkan"}};
@@ -463,6 +468,19 @@ QString graphicsBackendLabel(const SettingsContext &context) {
 #if defined(Q_OS_DARWIN)
     Q_UNUSED(context);
     return QStringLiteral("Metal");
+#elif defined(Q_OS_HARMONY)
+    const auto saved = context.host ? context.host->preference("graphics-backend") : QString();
+    static const QHash<QString, QString> names{{"vulkan", "Vulkan"}, {"opengl", "OpenGL ES"}};
+    const auto pending =
+        saved.isEmpty() ? QStringLiteral("默认（OpenGL ES）") : names.value(saved, saved);
+    const auto applied = RhineGraphics::activeBackend();
+    if (applied.isEmpty()) return pending;
+    const auto appliedName = names.value(applied, applied);
+    if (saved.isEmpty()) return appliedName + QStringLiteral("（默认）");
+    if (applied != saved) {
+        return appliedName + QStringLiteral("（下次启动：") + pending + QStringLiteral("）");
+    }
+    return appliedName;
 #else
     const auto saved = context.host ? context.host->preference("graphics-backend") : QString();
     static const QHash<QString, QString> names{{"vulkan", "Vulkan"}, {"opengl", "OpenGL"}};
@@ -603,7 +621,7 @@ const QVector<SettingDescriptor> &descriptors() {
              .defaultValue = On,
              .choices = {{On, "显示"}, {Off, "隐藏"}},
              .visible = desktopHudVisible});
-#if defined(Q_OS_ANDROID) || (defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID))
+#if defined(Q_OS_ANDROID) || (defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID) && !defined(Q_OS_HARMONY))
         add({.id = "app-mode",
              .section = SectionId::Preferences,
              .kind = SettingKind::Action,
@@ -628,7 +646,7 @@ const QVector<SettingDescriptor> &descriptors() {
              .order = 130,
              .titleEn = "CLOSE WINDOW",
              .titleZh = "点击关闭窗口",
-#if defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_LINUX)
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN) || (defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY))
              .defaultValue = "tray",
 #else
              .defaultValue = "quit",

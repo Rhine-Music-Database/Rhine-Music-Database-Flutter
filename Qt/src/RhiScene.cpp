@@ -34,7 +34,7 @@
 #include "render/VulkanResourceProbe.h"
 #include "render/VulkanResourcePolicy.h"
 #include "render/MemoryProbe.h"
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
 #include "fg/FgFrameTap.h"
 #endif
 #include "fg/FgCapability.h"
@@ -105,7 +105,7 @@ struct Globals {
     QVector4D emissionColor;
     // x 表示法线图集位宽（1 为 RGBA8），y 表示俯瞰过渡，zw 为合成采样的有效纹理比例。
     QVector4D normalParams;
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
     PackedMatrix previousViewProjection;
     PackedMatrix currentViewProjection;
 #endif
@@ -116,18 +116,18 @@ struct Surface {
 struct Instance {
     PackedMatrix model;
     QVector4D state;
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
     // 上一帧模型矩阵：运动矢量随主渲染同一趟输出，不再需要第二趟几何。
     PackedMatrix previousModel;
 #endif
 };
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
 static_assert(sizeof(Globals) == 848);
 #else
 static_assert(sizeof(Globals) == 720);
 #endif
 static_assert(sizeof(Surface) == 128);
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
 static_assert(sizeof(Instance) == 144);
 #else
 static_assert(sizeof(Instance) == 80);
@@ -304,7 +304,7 @@ class Renderer {
     QString implementation = QStringLiteral("off");
     QRhiTexture *postColor = nullptr;
 #endif
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
     QJsonObject motionSelectedCell;
 #endif
 #ifndef Q_OS_DARWIN
@@ -443,7 +443,7 @@ class Renderer {
         quint64 used = 0;
     };
     QHash<int, BufferState> instances;
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
     // 运动矢量 MRT 所需的上一帧状态。
     //  previousInstanceMatrices：主路径，key = drawId<<32 | 实例 id，按稳定 id 精确配对；
     //    实例列表每帧都按相机距离重排，只有 id 能表达"同一条实例"。
@@ -489,7 +489,7 @@ class Renderer {
         return compactInstanceRequested && motionVectors == nullptr && !warpProbe;
 #endif
     }
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
     // 重投影插帧探针（RHINE_WARP_PROBE=1）：把当前场景颜色按运动矢量前推到 t 相位。
     // 与 FFX 插值不同，相位 t 可任意取（FFX 硬编码 0.5），且不需要第二趟几何。
     Target warp;
@@ -1653,7 +1653,7 @@ class Renderer {
         return buffer(QByteArray(reinterpret_cast<const char *>(vertices.data()), vertices.size() * 4),
                       QRhiBuffer::VertexBuffer);
     }
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
     Target makeTarget(QRhiTexture *texture, QRhiTexture *depth = nullptr, QRhiTexture *resolve = nullptr,
                       QRhiTexture *vectors = nullptr, bool discardDepth = false) {
 #else
@@ -1666,7 +1666,7 @@ class Renderer {
             if (resolve) {
                 attachment.setResolveTexture(resolve);
             }
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
             if (vectors) {
                 // 第二颜色附件：运动矢量与颜色同一趟栅格化输出。
                 desc.setColorAttachments({attachment, QRhiColorAttachment(vectors)});
@@ -2046,7 +2046,7 @@ class Renderer {
 #endif
 #ifdef Q_OS_DARWIN
         metalHistory.reset();
-#elif defined(Q_OS_LINUX)
+#elif defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
         // 走到这里说明颜色目标真的要重建（尺寸/采样数/AA 模式变了）：上一帧的 VP 与实例矩阵
         // 都对应旧目标，继续拿它们算重投影会在新目标的第一帧里得到完全错误的方向。
         // 早退分支在上面，所以静止画面不会每帧清表。
@@ -2066,7 +2066,7 @@ class Renderer {
         auto attachment =
             create(own(rhi->newTexture(QRhiTexture::RGBA16F, size, sampleCount, rtFlags), true));
         auto resolved = sampleCount > 1 ? texture(size, QRhiTexture::RGBA16F, rtFlags, true) : nullptr;
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
         // 运动矢量只在 wantMotion 时分配：off/fxaa/msaa 或 FG 关闭时少一张 RGBA16F，
         // 也少一遍第二附件的写出带宽。是否带第二个颜色附件由 motionVectors 指针表达：
         // 为空时 makeTarget 走单附件，pipeline() 据此选 surfaceNoMrt 变体（GL 只有一个
@@ -3086,7 +3086,7 @@ class Renderer {
         auto p = own(rhi->newGraphicsPipeline(), true);
         ++pipelinesLive;
         const bool glassShader = glassAtlas != nullptr && (geo || kind == "finalFragment");
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
         // OpenGL 后端：场景目标只有一个 draw buffer，片元着色器不能声明 location=1 的第二个输出，
         // 否则驱动会丢弃整块 fragment 结果（实测 3D 层全黑）。Vulkan 走 MRT 单趟。
         const bool surfaceMrt = geo && motionVectors != nullptr &&
@@ -3096,14 +3096,14 @@ class Renderer {
 #endif
         p->setShaderStages({{QRhiShaderStage::Vertex,
                              shader(geo ? "geometry.vert" : "quad.vert", compact, geo && glassShader)},
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
                             {QRhiShaderStage::Fragment, shader(fragmentName + ".frag", compact, glassShader)}});
 #else
                             {QRhiShaderStage::Fragment, shader(kind + ".frag", false, glassShader)}});
 #endif
         if (geo) {
             QRhiVertexInputLayout layout;
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
             // stride 是 quint32，三目表达式里写 int 会被 Clang 的 -Wc++11-narrowing 当错误（GCC 只警告）。
             layout.setBindings({{32}, {compact ? 80u : 144u, QRhiVertexInputBinding::PerInstance}});
 #else
@@ -3118,7 +3118,7 @@ class Renderer {
                 {1, 5, QRhiVertexInputAttribute::Float4, 32},
                 {1, 6, QRhiVertexInputAttribute::Float4, 48},
                 {1, 7, QRhiVertexInputAttribute::Float4, 64}};
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
             // E05a：紧凑变体只声明到 state（location 7），previousModel 整段没有。
             if (!compact) {
                 attributes.append({{1, 8, QRhiVertexInputAttribute::Float4, 80},
@@ -3147,7 +3147,7 @@ class Renderer {
             b.srcAlpha = QRhiGraphicsPipeline::One;
             b.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
         }
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
         // MRT：场景目标除颜色外还挂着运动矢量附件，必须为**每个**颜色附件声明 blend。
         // 只声明一个时 location=1 的写出会被静默丢弃（表现为运动矢量恒为 0）。
 #ifdef Q_OS_DARWIN
@@ -3353,7 +3353,7 @@ class Renderer {
         static const SceneDrawData none;
         const auto nativeFound = nativeBuffers.constFind(drawId);
         const SceneDrawData &native = nativeFound != nativeBuffers.constEnd() ? *nativeFound : none;
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
         // 探针开关只读一次环境变量；默认关闭时下面的计数分支整段是死代码（零成本）。
         static const bool motionProbe = qEnvironmentVariableIntValue("RHINE_MOTION_PROBE") == 1;
         const auto ids = compactInstances ? QVector<quint32>{}
@@ -3406,7 +3406,7 @@ class Renderer {
             const float clarity = instanceClarity(drawId, i, baseClarity);
             value.state = {quality, clarity, instanceTheme(drawId, i, theme),
                            instanceMode(drawId, theme, detailFade)};
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
             value.previousModel = PackedMatrix();
             bool paired = false;
             // E05a：紧凑管线没有任何历史消费者，配对（哈希查找 + 整块拷贝）纯属白做。
@@ -4041,7 +4041,7 @@ class Renderer {
     // 重投影探针（warpFrame）依赖 MRT 产出的运动矢量，而 motionVectors / warp 等成员只在
     // Linux 声明，所以这一整段仍归 Linux 分支；geometry() 的闭合 } 已经提到上面，
     // #ifdef 只圈住 warpFrame，别再让它跨进 geometry() 体内（非 Linux 会连带编译不过）。
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
     /** 重投影中间帧探针：用主渲染 MRT 产出的运动矢量把当前场景颜色前推到 t 相位，
      *  零额外几何、相位可任意取，用来评估自研 4 倍插帧的成本与画面质量。 */
     /** 重投影中间帧：用主渲染 MRT 产出的运动矢量把当前场景颜色回看到 t 相位，
@@ -4203,7 +4203,7 @@ class Renderer {
             postColor = sceneColor;
         }
 #endif
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
 #ifdef Q_OS_DARWIN
         QRhiTexture *finalSource = sceneColor;
 #else
@@ -4219,7 +4219,7 @@ class Renderer {
         QRhiTexture *finalSource = color.texture;
 #endif
 #endif
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
 #ifndef Q_OS_DARWIN
         // 探针：最终合成前先产出一张重投影中间帧（默认关闭，RHINE_WARP_PROBE=1 才走）。
         if (!croppedViewport) {
@@ -4255,7 +4255,7 @@ class Renderer {
             postProcess->resolve(cb, finalDestination, motionInputs);
         }
 #endif
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
     }
     /** 主渲染已经输出运动矢量，这里只把本帧输入交给 FG 宿主（不再有第二趟几何）。 */
     void publishMotionInputs(const QJsonObject &frame) {
@@ -4354,7 +4354,7 @@ class Renderer {
         const auto initialPipelines = pipelinesLive;
         const auto initialPool = instancePool.buffer;
         transient.clear();
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
         motionSelectedCell = frame["stats"].toObject()["selectedCell"].toObject();
 #endif
         if (qEnvironmentVariableIsSet("RHINE_DEBUG_DRAWS")) {
@@ -4377,7 +4377,7 @@ class Renderer {
 #ifdef Q_OS_DARWIN
         temporalFrame = frame;
 #endif
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
         QElapsedTimer dbgPre;
         dbgPre.start();
 #endif
@@ -4386,7 +4386,7 @@ class Renderer {
             postProcess->prepare(size, viewSize, frame);
         }
 #endif
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
         const double dbgPostMs = double(dbgPre.nsecsElapsed()) / 1e6;
         dbgPre.restart();
 #endif
@@ -4401,7 +4401,7 @@ class Renderer {
 #else
         [[maybe_unused]] constexpr bool idleMotionWork = false;
 #endif
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
         // 速度用未抖动 VP（光栅位置仍带抖动），口径与 motion.vert 一致。
 #ifdef Q_OS_DARWIN
         if (frame["temporalReset"].toBool()) {
@@ -4484,7 +4484,7 @@ class Renderer {
         pruneCoverDemands();
         drainCoverPrep();
         const double coversMs = markCpu();
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
         const double dbgTexMs = double(dbgPre.nsecsElapsed()) / 1e6;
         dbgPre.restart();
 #endif
@@ -4511,7 +4511,7 @@ class Renderer {
             updates->updateDynamicBuffer(globalBuffer, 0, sizeof(g), &g);
         }
         auto draws = musicDraws(frame);
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
         // C01：把"改写 draw 对象（musicDraws）"和"装配成 Draw（prepare）"分开计时。
         // 混在一起时无法判断返回路径变慢是 draw 数变多，还是单项成本变高。
         const double dbgMusicMs = double(dbgPre.nsecsElapsed()) / 1e6;
@@ -4535,7 +4535,7 @@ class Renderer {
         // 不再由调用方在 prepare 外面包一层（那层包在 ensureMaterialArena 之前）。
         auto data = prepare(draws, mode == "detail" || mode == "boot");
         const double prepareMs = markCpu();
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
         const double dbgListMs = double(dbgPre.nsecsElapsed()) / 1e6;
         int dbgInstances = 0;
         for (const auto &entry : data) {
@@ -4593,7 +4593,7 @@ class Renderer {
             }
         }
         const auto sort = [](auto &draws) {
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
             if (draws.size() < 2) {
                 return;
             }
@@ -4616,7 +4616,7 @@ class Renderer {
                 return first.data["order"].toInt() < second.data["order"].toInt();
 #endif
             });
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
             QList<Draw> sorted;
             sorted.reserve(draws.size());
             for (int index : order) {
@@ -4641,7 +4641,7 @@ class Renderer {
         // E03：两个列表一起规划、一次扩容、一次提交镜像；游标每帧归零，偏移不与上一帧复用。
         poolInstances(opaque, transparent);
         const double batchMs = markCpu();
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
         const QRhiBuffer *arenaBuffer = nullptr;
 #endif
         auto &stats = RhineRender::hudPaintStats();
@@ -4689,7 +4689,7 @@ class Renderer {
         }
 #endif
 
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
         const double dbgBuildMs = double(dbgClock.nsecsElapsed()) / 1e6;
         QElapsedTimer dbgRecordClock;
         dbgRecordClock.start();
@@ -4697,7 +4697,7 @@ class Renderer {
         const double beginPassMs = markCpu();
         geometry(cb, opaque, color.rp);
         geometry(cb, transparent, color.rp);
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
         dbgPostSum += dbgPostMs;
         dbgTexSum += dbgTexMs;
         dbgListSum += dbgListMs;
@@ -4766,7 +4766,7 @@ class Renderer {
                                 cameraData.valid ? cameraData.projection
                                                  : matrix(frame["projection"].toArray()));
         }
-#elif defined(Q_OS_LINUX)
+#elif defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)
         // 运动矢量已随主渲染输出（MRT），这里只发布输入并保存上一帧状态。
         if (croppedViewport) {
             RhineFg::publish({});

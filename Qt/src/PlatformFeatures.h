@@ -6,7 +6,7 @@
 
 // 平台特性宏
 namespace PlatformFeatures {
-#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
+#if defined(Q_OS_ANDROID) || defined(Q_OS_HARMONY) || defined(Q_OS_IOS)
 inline constexpr bool TouchInterface = true;
 #else
 inline constexpr bool TouchInterface = false;
@@ -67,12 +67,12 @@ inline constexpr bool InterfaceSounds = true;
 #else
 inline constexpr bool InterfaceSounds = false;
 #endif
-#if !defined(Q_OS_ANDROID) && (defined(Q_OS_WIN) || defined(Q_OS_LINUX) || defined(Q_OS_MACOS) || defined(Q_OS_IOS))
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_HARMONY) && (defined(Q_OS_WIN) || defined(Q_OS_LINUX) || defined(Q_OS_MACOS) || defined(Q_OS_IOS))
 inline constexpr bool DesktopMusicSearch = true;
 #else
 inline constexpr bool DesktopMusicSearch = false;
 #endif
-#if !RHINE_MOBILE && (defined(Q_OS_WIN) || defined(Q_OS_LINUX) || defined(Q_OS_MACOS))
+#if !RHINE_MOBILE && (defined(Q_OS_WIN) || (defined(Q_OS_LINUX) && !defined(Q_OS_HARMONY)) || defined(Q_OS_MACOS))
 inline constexpr bool MusicVideo = true;
 #else
 inline constexpr bool MusicVideo = false;

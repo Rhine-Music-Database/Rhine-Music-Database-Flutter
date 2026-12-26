@@ -270,7 +270,7 @@ class NativeHud : public QObject {
     static QRectF songDetailBounds(double width);
     Layout containerLayout(double width) const;
     QJsonArray commands;
-#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID)
+#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID) || defined(Q_OS_HARMONY)
     /// 分层切分点：commands 里 [0, staticCommandCount()) 是静态前缀（遮罩 / 品牌 /
     /// 导航 / footer），其余是每帧可能变化的动态条带。0 表示这帧不分层
     /// （boot 启动动画、viewer 全屏播放页、竖屏紧凑页）。
@@ -501,7 +501,7 @@ class NativeHud : public QObject {
     UiMotion::SurfaceMotion m_glassSeekMotion;
     Glyphs *m_glyphs;
     MusicLibrary *m_music;
-#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID)
+#if defined(Q_OS_IOS) || defined(Q_OS_MACOS) || defined(Q_OS_WIN) || defined(Q_OS_ANDROID) || defined(Q_OS_HARMONY)
     /// commands 的静态前缀长度，见 public 区 staticCommandCount()。
     int m_staticCommands = 0;
 #endif

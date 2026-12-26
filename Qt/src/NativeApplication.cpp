@@ -365,7 +365,7 @@ void NativeApplication::initialize() {
     });
 #endif
 }
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
 // RHINE_STEP_PROBE=1：拆开 app->step 内部（场景采样 / HUD 绘制 / 观察与返回对象构建）。
 static double nacSampleSum = 0, nacObserveSum = 0, nacDrawSum = 0, nacRestSum = 0;
 static double nacSampleMax = 0, nacObserveMax = 0, nacDrawMax = 0, nacRestMax = 0;
@@ -374,7 +374,7 @@ static int nacFrames = 0;
 #endif
 NativeApplication::StepResult NativeApplication::stepFast(double time, double width, bool reuseScene,
                                                            double windowWidth, double trailingInset) {
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
     const bool nacProbe = qEnvironmentVariableIntValue("RHINE_STEP_PROBE") == 1;
     QElapsedTimer nacTimer;
     nacTimer.start();
@@ -402,14 +402,14 @@ NativeApplication::StepResult NativeApplication::stepFast(double time, double wi
         reuseScene = false;
     }
     const auto frame = reuseScene ? music.frame : m_scene->sample(time, true, music.current.value("kind") == "song");
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
     const double nacSampleMs = double(nacTimer.nsecsElapsed()) / 1e6;
 #endif
     if (frame.isEmpty()) {
         return {};
     }
     music.frame = frame;
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
     QElapsedTimer nacObserveClock;
     nacObserveClock.start();
 #endif
@@ -419,14 +419,14 @@ NativeApplication::StepResult NativeApplication::stepFast(double time, double wi
     if (hud.tab != "overview" && music.wantsSongDetails && frame["mode"] == "detail") {
         music.sameAlbum();
     }
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
     const double nacObserveEnd = double(nacTimer.nsecsElapsed()) / 1e6;
 #endif
     QElapsedTimer drawClock;
     if (m_scene->isProfiling()) {
         drawClock.start();
     }
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
     if (nacProbe && !drawClock.isValid()) {
         drawClock.start();
     }
@@ -438,7 +438,7 @@ NativeApplication::StepResult NativeApplication::stepFast(double time, double wi
     if (m_scene->isProfiling()) {
         m_scene->timings.hudDrawMs = drawMs;
     }
-#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
+#if (defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)) && !defined(Q_OS_HARMONY)
     const double nacDrawEnd = double(nacTimer.nsecsElapsed()) / 1e6;
     RhineRender::hotPathWindow().frames.fetch_add(1);
 

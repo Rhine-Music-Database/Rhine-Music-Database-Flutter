@@ -33,7 +33,7 @@ void platformSetActivates(bool value) {
 }
 #endif
 
-#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID) && !defined(Q_OS_HARMONY)
 #include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -576,7 +576,7 @@ void platformMediaInfo(QString title, QString artist, QString album, QVariantMap
                        const QString &coverPath) {
     mprisObject()->update(std::move(title), std::move(artist), std::move(album), state, coverPath);
 }
-#elif !defined(Q_OS_MACOS) && !defined(Q_OS_WIN) && !defined(Q_OS_IOS) && !defined(Q_OS_ANDROID)
+#elif !defined(Q_OS_MACOS) && !defined(Q_OS_WIN) && !defined(Q_OS_IOS) && !defined(Q_OS_ANDROID) && !defined(Q_OS_HARMONY)
 // 空桩只留给既没有原生媒体集成、也没有专用实现的平台。Android 的凭据与播放交付
 // 在 PlatformAndroid.cpp 里，不能在这里再定义一份。
 void platformMediaCommands(std::function<void(QString)>) {
