@@ -3,9 +3,11 @@ import QAbilityStage from '../qabilitystage/QAbilityStage';
 import UIAbility from '@ohos.app.ability.UIAbility';
 import Want from '@ohos.app.ability.Want';
 import Window from '@ohos.window'
+import { BusinessError } from '@kit.BasicServicesKit';
 import hilog from '@ohos.hilog';
 import qpa from 'libqohos.so';
 import {LOG_DOMAIN, LOG_TAG} from '../common/QtAppConstants';
+import { APP_NAME, applyRotationPolicy, markFullModeReady } from '../common/AppMode';
 
 export default class QAbility extends UIAbility {
 
@@ -14,6 +16,10 @@ export default class QAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam) {
     hilog.info(LOG_DOMAIN, LOG_TAG, 'QAbility::onCreate(): want.parameters: ' + JSON.stringify(want.parameters));
     AppStorage.setOrCreate('qohosAbility', this);
+    markFullModeReady();
+    this.context.setMissionLabel(APP_NAME).catch((error: BusinessError) => {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'QAbility setMissionLabel failed: %{public}s', error.message);
+    });
     QAbilityStage.initQtAppContextIfNeeded(this.context.getApplicationContext());
     qpa.handleAbilityOnCreate(this, want, launchParam);
   }
@@ -35,15 +41,18 @@ export default class QAbility extends UIAbility {
 
   onWindowStageCreate(windowStage: Window.WindowStage) {
     hilog.info(LOG_DOMAIN, LOG_TAG, 'QAbility::onWindowStageCreate(): this.launchWant.parameters: ' + JSON.stringify(this.launchWant.parameters));
+    applyRotationPolicy(windowStage);
     qpa.handleAbilityOnWindowStageCreate(this, windowStage);
   }
 
   onWindowStageRestore(windowStage: Window.WindowStage): void {
+    applyRotationPolicy(windowStage);
     qpa.handleAbilityOnWindowStageRestore(this, windowStage);
   }
 
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(LOG_DOMAIN, LOG_TAG, 'QAbility::onNewWant(): want.parameters: ' + JSON.stringify(want.parameters));
+    markFullModeReady();
     qpa.handleAbilityOnNewWant(this, want, launchParam);
   }
 

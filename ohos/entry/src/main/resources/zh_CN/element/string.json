@@ -2,19 +2,19 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "RHINE 音乐数据库"
+      "value": "RHINE MUSIC DATABASE"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "RHINE 音乐数据库"
+      "value": "RHINE MUSIC DATABASE"
     },
     {
       "name": "EntryAbility_label",
-      "value": "RHINE 音乐数据库"
+      "value": "RHINE MUSIC DATABASE"
     },
     {
       "name": "QAbility_desc",
-      "value": "Rhine Music Database 驻派模式"
+      "value": "RHINE MUSIC DATABASE FullMode"
     },
     {
       "name": "QAbility_label",

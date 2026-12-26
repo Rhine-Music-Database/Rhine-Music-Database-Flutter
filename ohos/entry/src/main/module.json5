@@ -21,7 +21,9 @@
         "label": "$string:EntryAbility_label",
         "startWindowIcon": "$media:icon",
         "startWindowBackground": "$color:start_window_background",
+        "orientation": "auto_rotation_unspecified",
         "exported": true,
+        "removeMissionAfterTerminate": true,
         "skills": [
           {
             "entities": [
@@ -36,7 +38,8 @@
       {
         "name": "QAbility",
         "srcEntry": "./ets/qability/QAbility.ets",
-        "launchType": "specified",
+        "launchType": "singleton",
+        "orientation": "auto_rotation_unspecified",
         "description": "$string:QAbility_desc",
         "icon": "$media:icon",
         "label": "$string:QAbility_label",
