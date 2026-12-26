@@ -567,6 +567,8 @@ export default class RhineNodeHost {
       }
     }
     const id = this.requestSequence++;
+    hilog.info(LOG_DOMAIN, LOG_TAG, 'plugin request id=%{public}d provider=%{public}s operation=%{public}s',
+      id, provider, operation);
     const frame: NodeRequestFrame = {
       id: id,
       route: `/native/${provider}/${operation}`,
@@ -577,6 +579,7 @@ export default class RhineNodeHost {
     const reply = await new Promise<PluginReply>((resolve) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
+        hilog.warn(LOG_DOMAIN, LOG_TAG, 'plugin request timeout id=%{public}d', id);
         resolve({
           ok: false,
           error: this.lastError.length > 0 ? this.lastError : '插件请求超时',
@@ -590,6 +593,8 @@ export default class RhineNodeHost {
     if (!reply.ok || responseSecretKeys.length > 0) {
       reply.secrets = {};
     }
+    hilog.info(LOG_DOMAIN, LOG_TAG, 'plugin request reply id=%{public}d ok=%{public}s error=%{public}s',
+      id, `${reply.ok}`, reply.error ?? '');
     return reply;
   }
 }

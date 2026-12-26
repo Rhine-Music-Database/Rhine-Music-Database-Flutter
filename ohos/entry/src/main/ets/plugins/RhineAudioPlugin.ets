@@ -204,16 +204,20 @@ export default class RhineAudioPlugin implements FlutterPlugin, AbilityAware {
 
   private bindPlayer(player: media.AVPlayer, generation: number): void {
     player.on('stateChange', (state: media.AVPlayerState) => {
+      hilog.info(LOG_DOMAIN, LOG_TAG, 'AVPlayer state=%{public}s generation=%{public}d',
+        state, generation);
       if (this.player !== player || generation !== this.generation) {
         return;
       }
       if (state === 'initialized') {
+        hilog.info(LOG_DOMAIN, LOG_TAG, 'AVPlayer initialized, preparing');
         player.prepare().catch((error: Object) => {
           this.fail(generation, `音频准备失败：${error}`);
         });
         return;
       }
       if (state === 'prepared') {
+        hilog.info(LOG_DOMAIN, LOG_TAG, 'AVPlayer prepared duration=%{public}d', player.duration);
         try {
           player.setVolume(this.desiredVolume);
         } catch {
@@ -231,10 +235,12 @@ export default class RhineAudioPlugin implements FlutterPlugin, AbilityAware {
         return;
       }
       if (state === 'playing') {
+        hilog.info(LOG_DOMAIN, LOG_TAG, 'AVPlayer playing currentTime=%{public}d', player.currentTime);
         this.publish(this.snapshot(true, false, false, '', player.currentTime, player.duration));
         return;
       }
       if (state === 'paused') {
+        hilog.info(LOG_DOMAIN, LOG_TAG, 'AVPlayer paused currentTime=%{public}d', player.currentTime);
         this.publish(this.snapshot(false, false, false, '', player.currentTime, player.duration));
         return;
       }
@@ -245,6 +251,7 @@ export default class RhineAudioPlugin implements FlutterPlugin, AbilityAware {
         return;
       }
       if (state === 'error') {
+        hilog.error(LOG_DOMAIN, LOG_TAG, 'AVPlayer entered error state');
         this.fail(generation, '音频播放失败');
       }
     });
@@ -261,6 +268,7 @@ export default class RhineAudioPlugin implements FlutterPlugin, AbilityAware {
       }
     });
     player.on('error', (error: Object) => {
+      hilog.error(LOG_DOMAIN, LOG_TAG, 'AVPlayer error event %{public}s', `${error}`);
       this.fail(generation, `音频错误：${error}`);
     });
   }
@@ -281,6 +289,8 @@ export default class RhineAudioPlugin implements FlutterPlugin, AbilityAware {
   }
 
   private async prepareAudioNow(url: string, generation: number): Promise<void> {
+    hilog.info(LOG_DOMAIN, LOG_TAG, 'AVPlayer prepare requested generation=%{public}d url=%{public}s',
+      generation, url);
     this.generation = generation;
     this.pendingPlay = false;
     this.pendingPause = false;
@@ -301,11 +311,14 @@ export default class RhineAudioPlugin implements FlutterPlugin, AbilityAware {
       player.url = url;
       await this.settlePrepared(generation);
     } catch (error) {
+      hilog.error(LOG_DOMAIN, LOG_TAG, 'AVPlayer create failed generation=%{public}d error=%{public}s',
+        generation, `${error}`);
       this.fail(generation, `音频播放器创建失败：${error}`);
     }
   }
 
   private async playAudio(generation: number): Promise<void> {
+    hilog.info(LOG_DOMAIN, LOG_TAG, 'AVPlayer play requested generation=%{public}d', generation);
     if (generation !== this.generation) {
       return;
     }
@@ -324,6 +337,7 @@ export default class RhineAudioPlugin implements FlutterPlugin, AbilityAware {
   }
 
   private async pauseAudio(generation: number): Promise<void> {
+    hilog.info(LOG_DOMAIN, LOG_TAG, 'AVPlayer pause requested generation=%{public}d', generation);
     if (generation !== this.generation) {
       return;
     }
@@ -396,6 +410,7 @@ export default class RhineAudioPlugin implements FlutterPlugin, AbilityAware {
   }
 
   onMethodCall(call: MethodCall, result: MethodResult): void {
+    hilog.info(LOG_DOMAIN, LOG_TAG, 'RhineAudioPlugin method=%{public}s', call.method);
     try {
       switch (call.method) {
         case 'prepare': {

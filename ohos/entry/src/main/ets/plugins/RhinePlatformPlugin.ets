@@ -23,6 +23,7 @@ const LAUNCH_CHANNEL = 'rhine.music/launch';
 const PLATFORM_CHANNEL = 'rhine.music/ohos_platform';
 const SETTINGS_CHANNEL = 'rhine.music.database/basic_settings';
 const PLUGIN_CHANNEL = 'rhine.music/plugin_bridge';
+const MEDIA_SESSION_CHANNEL = 'rhine.music.database/media_session';
 const FLUTTER_PREFERENCES = 'FlutterSharedPreferences';
 const MODE_KEY = 'flutter.rhine.mode';
 const SETTINGS_PREFERENCE_NAME = 'rhine_basic_settings';
@@ -80,6 +81,7 @@ export default class RhinePlatformPlugin implements FlutterPlugin, AbilityAware 
     new MethodChannel(messenger, PLATFORM_CHANNEL).setMethodCallHandler(this);
     new MethodChannel(messenger, SETTINGS_CHANNEL).setMethodCallHandler(this);
     new MethodChannel(messenger, PLUGIN_CHANNEL).setMethodCallHandler(this);
+    new MethodChannel(messenger, MEDIA_SESSION_CHANNEL).setMethodCallHandler(this);
   }
 
   onDetachedFromEngine(binding: FlutterPluginBinding): void {
@@ -88,6 +90,7 @@ export default class RhinePlatformPlugin implements FlutterPlugin, AbilityAware 
     new MethodChannel(messenger, PLATFORM_CHANNEL).setMethodCallHandler(null);
     new MethodChannel(messenger, SETTINGS_CHANNEL).setMethodCallHandler(null);
     new MethodChannel(messenger, PLUGIN_CHANNEL).setMethodCallHandler(null);
+    new MethodChannel(messenger, MEDIA_SESSION_CHANNEL).setMethodCallHandler(null);
     this.binding = null;
   }
 
@@ -292,6 +295,20 @@ export default class RhinePlatformPlugin implements FlutterPlugin, AbilityAware 
         }
         case 'filesDir':
           result.success(this.appContext.filesDir);
+          return;
+        case 'ensureStarted':
+          // OHOS 阶段还没有系统媒体会话通知宿主；接受请求但不伪造锁屏/通知
+          // 控制，避免播放链路因 MissingPlugin 中断。
+          result.success(true);
+          return;
+        case 'update':
+        case 'stop':
+        case 'dispose':
+        case 'apply':
+          result.success(null);
+          return;
+        case 'cacheDir':
+          result.success(this.appContext.cacheDir);
           return;
         default:
           result.notImplemented();

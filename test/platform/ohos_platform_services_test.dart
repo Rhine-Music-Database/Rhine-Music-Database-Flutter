@@ -41,6 +41,26 @@ class _FullMode implements LinuxFullModePort {
   }
 }
 
+class _RecordingStreamHandler extends MockStreamHandler {
+  int listens = 0;
+  int cancels = 0;
+  MockStreamHandlerEventSink? _sink;
+
+  @override
+  void onListen(Object? arguments, MockStreamHandlerEventSink events) {
+    listens += 1;
+    _sink = events;
+  }
+
+  @override
+  void onCancel(Object? arguments) {
+    cancels += 1;
+    _sink = null;
+  }
+
+  void emit(Object? value) => _sink?.success(value);
+}
+
 Widget _stub(String label) => MaterialApp(home: Text(label));
 
 void main() {
@@ -212,6 +232,48 @@ void main() {
     expect(port.state.completed, isTrue);
     await port.dispose();
     expect(states, isNotEmpty);
+  });
+
+  test('OHOS Lite audio adopts AVPlayer state events', () async {
+    const EventChannel stateChannel = EventChannel(basicAudioStateChannel);
+    final _RecordingStreamHandler stream = _RecordingStreamHandler();
+    messenger.setMockStreamHandler(stateChannel, stream);
+    const MethodChannel audio = MethodChannel(
+      'rhine.music.database/lite_audio',
+    );
+    messenger.setMockMethodCallHandler(audio, (MethodCall call) async {
+      return <String, Object?>{
+        'playing': false,
+        'buffering': false,
+        'completed': false,
+        'positionMs': 0,
+        'durationMs': 0,
+        'generation': 3,
+        'error': '',
+      };
+    });
+    final OhosLiteAudioPort port = OhosLiteAudioPort();
+    await pumpEventQueue();
+    expect(stream.listens, 1);
+    await port.prepare('https://example.test/a.wav', generation: 3);
+    stream.emit(<String, Object?>{
+      'playing': true,
+      'buffering': false,
+      'completed': false,
+      'positionMs': 1200,
+      'durationMs': 225000,
+      'generation': 3,
+      'error': '',
+      'volume': 1,
+    });
+    await pumpEventQueue();
+    expect(port.state.playing, isTrue);
+    expect(port.state.positionMs, 1200);
+    expect(port.state.durationMs, 225000);
+    await port.dispose();
+    expect(stream.cancels, 1);
+    messenger.setMockStreamHandler(stateChannel, null);
+    messenger.setMockMethodCallHandler(audio, null);
   });
 
   testWidgets('OHOS hands FullMode to the native launcher', (

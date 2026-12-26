@@ -286,9 +286,18 @@ class OhosMediaSessionPort implements MediaSessionPort {
 class OhosLiteAudioPort implements BasicAudioPort, BasicAudioVolumePort {
   OhosLiteAudioPort({
     this.channel = const MethodChannel('rhine.music.database/lite_audio'),
-  });
+    EventChannel? stateChannel,
+  }) : _stateChannel =
+           stateChannel ?? const EventChannel(basicAudioStateChannel) {
+    _subscription = _stateChannel.receiveBroadcastStream().listen(
+      _onPlatformState,
+      onError: _onPlatformError,
+    );
+  }
 
   final MethodChannel channel;
+  final EventChannel _stateChannel;
+  StreamSubscription<dynamic>? _subscription;
   final List<void Function(BasicAudioState)> _listeners = [];
   BasicAudioState _state = BasicAudioState.idle;
   int _generation = 0;
@@ -313,6 +322,21 @@ class OhosLiteAudioPort implements BasicAudioPort, BasicAudioVolumePort {
     )) {
       listener(state);
     }
+  }
+
+  /// ArkTS `RhineAudioPlugin` 通过 `basic_audio_state` EventChannel 推送
+  /// AVPlayer 的异步状态（prepared/playing/paused/timeUpdate）。方法回包
+  /// 到达时 AVPlayer 往往还没切完状态，必须采纳事件通道里的真实快照。
+  void _onPlatformState(Object? event) {
+    final BasicAudioState? parsed = BasicAudioState.tryParse(event);
+    if (parsed == null || parsed.generation < _generation) {
+      return;
+    }
+    _publish(parsed);
+  }
+
+  void _onPlatformError(Object error, StackTrace stackTrace) {
+    // 平台事件失败时保持当前状态；MethodChannel 回包与 getState 仍可兜底。
   }
 
   @override
@@ -416,6 +440,14 @@ class OhosLiteAudioPort implements BasicAudioPort, BasicAudioVolumePort {
   @override
   Future<void> dispose() async {
     _generation += 1;
+    final StreamSubscription<dynamic>? subscription = _subscription;
+    _subscription = null;
+    await subscription?.cancel();
+    try {
+      await channel.invokeMethod<void>('dispose');
+    } on Object {
+      // Native backend optional during early boot.
+    }
     _publish(BasicAudioState.idle);
     _listeners.clear();
   }
