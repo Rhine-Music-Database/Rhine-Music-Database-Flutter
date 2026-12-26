@@ -280,6 +280,8 @@ export default class RhineMediaSessionHost {
         this.stream.emit('mode:one');
       } else if (mode === avSession.LoopMode.LOOP_MODE_SHUFFLE) {
         this.stream.emit('mode:shuffle');
+      } else if (mode === avSession.LoopMode.LOOP_MODE_SEQUENCE) {
+        this.stream.emit('mode:off');
       } else {
         this.stream.emit('mode:all');
       }

@@ -166,6 +166,7 @@ test('OHOS media session is wired in ArkTS and native Qt', () => {
     assert.match(platform, /media_session\/events/);
     assert.match(mediaHost, /session\.on\('play'/);
     assert.match(mediaHost, /session\.on\('seek'/);
+    assert.match(mediaHost, /LOOP_MODE_SEQUENCE[\s\S]*mode:off/);
     assert.match(ohosWindow, /OH_AVSession_Create/);
     assert.match(ohosWindow, /OH_AVSession_SetAVMetadata/);
     assert.match(ohosWindow, /OH_AVSession_SetPlaybackState|OH_AVSession_SetPlaybackPosition/);
