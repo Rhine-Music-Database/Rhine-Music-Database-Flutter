@@ -146,6 +146,7 @@ class _LiteShellState extends State<LiteShell> {
     final List<Widget> details = navigation.details;
     final Widget? detail = navigation.detail;
     final bool keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final double safeBottom = MediaQuery.paddingOf(context).bottom;
     // [flight] 展开式入场（播放条入口）走独立的浮顶层：壳层布局**完全不动**
     // （顶栏/公告块/播放条/底栏原位保留、列表不重排），flight 浮在整个安全
     // 区顶层，用不透明表面从连面块向上把它们逐渐盖住——盖满后表面就是详情
@@ -165,7 +166,10 @@ class _LiteShellState extends State<LiteShell> {
         value: Theme.brightnessOf(context) == Brightness.dark
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark,
-        child: Scaffold(
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            Scaffold(
           // [frost] 播放条和底部导航是盖在页面内容之上的磨砂浮层（要有"底下的
           // 像素"才模糊得起来）；品牌顶栏不浮层，按普通块级放在内容上面。
           // [detail] 详情页全屏化：顶栏/公告块与播放条/底栏都让位，详情独占
@@ -411,6 +415,38 @@ class _LiteShellState extends State<LiteShell> {
               ],
             ),
           ),
+            ),
+            // HarmonyOS 的透明系统栏仍保留底部手势安全区；SafeArea 已让
+            // 导航内容与点击区避让，但底栏磨砂背景需要在同一位置延续到屏幕
+            // 底边，否则会露出 Scaffold 底色，看起来像多出来的一条空白。
+            // 垫片不接收输入、不参与安全区几何扣减；详情/键盘隐藏底栏时同步隐藏。
+            if (safeBottom > 0 &&
+                !keyboardVisible &&
+                (detail == null || flightOpen || slideOpen))
+              ValueListenableBuilder<bool>(
+                valueListenable: widget.playerBarVisible ?? _neverBarVisible,
+                builder: (context, barVisible, _) {
+                  final bool seamless =
+                      barVisible && widget.playerBar != null;
+                  final double bottomTint = seamless ? .62 : .52;
+                  return Positioned(
+                    key: const ValueKey<String>('lite-bottom-safe-padding'),
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: safeBottom,
+                    child: IgnorePointer(
+                      child: LiteFrostedPanel(
+                        topEdge: false,
+                        tintTop: bottomTint,
+                        tintBottom: bottomTint,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  );
+                },
+              ),
+          ],
         ),
       ),
     );
