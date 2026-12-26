@@ -78,9 +78,11 @@ test('OHOS build script exposes HAP verification helpers', () => {
 test('OHOS Qt storage uses Context.filesDir shared with Flutter', () => {
     const appStorage = fs.readFileSync(path.join(root, 'Qt', 'src', 'AppStorage.cpp'), 'utf8');
     const platform = fs.readFileSync(path.join(root, 'Qt', 'src', 'PlatformOhos.cpp'), 'utf8');
+    const engine = fs.readFileSync(path.join(root, 'Qt', 'src', 'Engine.cpp'), 'utf8');
     assert.match(appStorage, /#ifdef Q_OS_HARMONY[\s\S]*qEnvironmentVariable\("HOME"\)[\s\S]*return QDir\(filesDir\)\.absolutePath\(\);/);
     assert.match(appStorage, /#ifdef Q_OS_HARMONY[\s\S]*return QStandardPaths::writableLocation\(QStandardPaths::AppLocalDataLocation\);/);
     assert.match(platform, /const auto filesDir = AppStorage::dataDirectory\(\);/);
+    assert.match(engine, /#if defined\(Q_OS_ANDROID\) \|\| defined\(Q_OS_HARMONY\)\s+case Qt::Key_Back:/);
 });
 
 test('OHOS build copy dereferences pub-cache symlinks without touching the source', (t) => {

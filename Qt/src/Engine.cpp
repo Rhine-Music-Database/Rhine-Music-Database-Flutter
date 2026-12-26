@@ -1916,11 +1916,10 @@ bool Engine::keyEventImpl(int keyCode, int modifiers, QString text, bool autoRep
 #endif
         text = "Escape";
         break;
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_HARMONY)
     case Qt::Key_Back:
-        // Android maps KEYCODE_BACK to Key_Back before QML sees it. Route it
-        // through the existing Escape action so a modal closes before the
-        // Activity itself can finish.
+        // 移动端系统返回键在 QML 之前映射为 Key_Back；复用 Escape
+        // 动作让弹层/子页先关闭，而不是直接结束 Ability。
         text = "Escape";
         break;
 #endif
