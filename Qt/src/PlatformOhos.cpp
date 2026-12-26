@@ -65,9 +65,7 @@ AVSessionCallback_Result processCommand(AVSession_ControlCommand command) {
         return AVSESSION_CALLBACK_RESULT_FAILURE;
     }
     QMetaObject::invokeMethod(
-        QCoreApplication::instance(),
-        [sink, action] { sink(action); },
-        Qt::QueuedConnection);
+        QCoreApplication::instance(), [sink, action] { sink(action); }, Qt::QueuedConnection);
     return AVSESSION_CALLBACK_RESULT_SUCCESS;
 }
 
@@ -84,9 +82,7 @@ AVSessionCallback_Result onSeekCommand(OH_AVSession *, uint64_t seekTimeMs, void
     const qint64 clamped = std::max<qint64>(0, static_cast<qint64>(seekTimeMs));
     const QString action = QStringLiteral("rhine.media.SEEK:") + QString::number(clamped);
     QMetaObject::invokeMethod(
-        QCoreApplication::instance(),
-        [sink, action] { sink(action); },
-        Qt::QueuedConnection);
+        QCoreApplication::instance(), [sink, action] { sink(action); }, Qt::QueuedConnection);
     return AVSESSION_CALLBACK_RESULT_SUCCESS;
 }
 
@@ -105,9 +101,7 @@ AVSessionCallback_Result onLoopModeCommand(OH_AVSession *, AVSession_LoopMode mo
         action = QStringLiteral("mode:off");
     }
     QMetaObject::invokeMethod(
-        QCoreApplication::instance(),
-        [sink, action] { sink(action); },
-        Qt::QueuedConnection);
+        QCoreApplication::instance(), [sink, action] { sink(action); }, Qt::QueuedConnection);
     return AVSESSION_CALLBACK_RESULT_SUCCESS;
 }
 
@@ -118,8 +112,8 @@ bool ensureSession() {
     }
     const QByteArray bundle(AppIdentity::Id);
     const QByteArray ability("QAbility");
-    const auto result = OH_AVSession_Create(
-        SESSION_TYPE_AUDIO, "rhine_media", bundle.constData(), ability.constData(), &state.session);
+    const auto result = OH_AVSession_Create(SESSION_TYPE_AUDIO, "rhine_media", bundle.constData(),
+                                            ability.constData(), &state.session);
     if (result != AV_SESSION_ERR_SUCCESS || state.session == nullptr) {
         qWarning("HarmonyOS AVSession create failed: %d", int(result));
         state.session = nullptr;
@@ -199,9 +193,9 @@ void publishMetadata(const QString &title, const QString &artist, const QString 
 
     const bool hasMedia = !title.isEmpty() && durationMs > 0;
     const bool playing = state.value(QStringLiteral("playing")).toBool();
-    OH_AVSession_SetPlaybackState(
-        session,
-        !hasMedia ? PLAYBACK_STATE_STOPPED : playing ? PLAYBACK_STATE_PLAYING : PLAYBACK_STATE_PAUSED);
+    OH_AVSession_SetPlaybackState(session, !hasMedia ? PLAYBACK_STATE_STOPPED
+                                           : playing ? PLAYBACK_STATE_PLAYING
+                                                     : PLAYBACK_STATE_PAUSED);
     const qint64 positionMs = std::max<qint64>(0, state.value(QStringLiteral("position")).toLongLong());
     AVSession_PlaybackPosition position{
         .elapsedTime = std::min(positionMs, durationMs),
@@ -313,8 +307,7 @@ bool platformSaveAppMode(const QString &mode) {
         return false;
     }
     QFile stored(path);
-    return stored.open(QIODevice::ReadOnly) &&
-           stored.readAll().trimmed() == mode.toUtf8();
+    return stored.open(QIODevice::ReadOnly) && stored.readAll().trimmed() == mode.toUtf8();
 }
 
 void platformMediaCommands(std::function<void(QString)> callback) {
