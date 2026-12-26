@@ -3178,6 +3178,14 @@ class Renderer {
             } else if (kind != "clearMotion") {
                 values.push_back(QRhiShaderResourceBinding::sampledTexture(
                     2, QRhiShaderResourceBinding::FragmentStage, color.texture, linear));
+#if defined(Q_OS_ANDROID)
+                // 两套最终合成着色器都声明了 frostedColor。关闭磨砂时仍需保留 3 号槽，
+                // 布局用场景纹理占位，实际采样源由 composite() 在绘制时绑定。
+                if (kind == "finalFragment" && rhi->backend() == QRhi::Vulkan) {
+                    values.push_back(QRhiShaderResourceBinding::sampledTexture(
+                        3, QRhiShaderResourceBinding::FragmentStage, color.texture, linear));
+                }
+#endif
             }
             layout->setBindings(values.begin(), values.end());
             create(layout);
