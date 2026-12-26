@@ -39,6 +39,7 @@ target_sources(
             "${CMAKE_SOURCE_DIR}/Qt/src/BridgeProcessAndroid.cpp"
             "${CMAKE_SOURCE_DIR}/Qt/src/BridgeProcess.h")
 target_link_libraries(RhineCore PRIVATE RhineNodeOhos)
+target_link_libraries(RhineCore PRIVATE ohavsession)
 
 if(RHINE_OHOS_NORMAL_RGBA8)
     target_compile_definitions(RhineMusicDatabase PRIVATE RHINE_NORMAL_RGBA8=1)

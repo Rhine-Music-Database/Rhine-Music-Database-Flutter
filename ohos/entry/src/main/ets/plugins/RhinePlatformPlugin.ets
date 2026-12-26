@@ -9,6 +9,7 @@ import hilog from '@ohos.hilog';
 import {
   AbilityAware,
   AbilityPluginBinding,
+  EventChannel,
   FlutterPlugin,
   FlutterPluginBinding,
   MethodCall,
@@ -18,6 +19,10 @@ import {
 import { LOG_DOMAIN, LOG_TAG } from '../common/QtAppConstants';
 import RhineNodeHost from './RhineNodeHost';
 import { PluginReply } from './RhineNodeHost';
+import RhineMediaSessionHost, {
+  MediaActionStream,
+  MediaSessionUpdate,
+} from './RhineMediaSessionHost';
 
 const LAUNCH_CHANNEL = 'rhine.music/launch';
 const PLATFORM_CHANNEL = 'rhine.music/ohos_platform';
@@ -28,6 +33,7 @@ const FLUTTER_PREFERENCES = 'FlutterSharedPreferences';
 const MODE_KEY = 'flutter.rhine.mode';
 const SETTINGS_PREFERENCE_NAME = 'rhine_basic_settings';
 const QT_MODE_FILE = 'rhine-mode';
+const MEDIA_SESSION_EVENT_CHANNEL = 'rhine.music.database/media_session/events';
 
 interface PackageInfoResult {
   packageName: string;
@@ -63,6 +69,8 @@ export default class RhinePlatformPlugin implements FlutterPlugin, AbilityAware 
   private ability: UIAbility | null = null;
   private appContext: common.ApplicationContext;
   private nodeHost: RhineNodeHost;
+  private mediaStream: MediaActionStream = new MediaActionStream();
+  private mediaHost: RhineMediaSessionHost | null = null;
 
   constructor(appContext: common.ApplicationContext) {
     this.appContext = appContext;
@@ -82,6 +90,7 @@ export default class RhinePlatformPlugin implements FlutterPlugin, AbilityAware 
     new MethodChannel(messenger, SETTINGS_CHANNEL).setMethodCallHandler(this);
     new MethodChannel(messenger, PLUGIN_CHANNEL).setMethodCallHandler(this);
     new MethodChannel(messenger, MEDIA_SESSION_CHANNEL).setMethodCallHandler(this);
+    new EventChannel(messenger, MEDIA_SESSION_EVENT_CHANNEL).setStreamHandler(this.mediaStream);
   }
 
   onDetachedFromEngine(binding: FlutterPluginBinding): void {
@@ -91,6 +100,9 @@ export default class RhinePlatformPlugin implements FlutterPlugin, AbilityAware 
     new MethodChannel(messenger, SETTINGS_CHANNEL).setMethodCallHandler(null);
     new MethodChannel(messenger, PLUGIN_CHANNEL).setMethodCallHandler(null);
     new MethodChannel(messenger, MEDIA_SESSION_CHANNEL).setMethodCallHandler(null);
+    this.mediaStream.clear();
+    this.mediaHost?.dispose().catch(() => {});
+    this.mediaHost = null;
     this.binding = null;
   }
 
@@ -104,6 +116,13 @@ export default class RhinePlatformPlugin implements FlutterPlugin, AbilityAware 
 
   private preferences(name: string): data_preferences.Preferences {
     return data_preferences.getPreferencesSync(this.appContext, { name: name });
+  }
+
+  private ensureMediaHost(): RhineMediaSessionHost {
+    if (this.mediaHost === null) {
+      this.mediaHost = new RhineMediaSessionHost(this.appContext, this.mediaStream);
+    }
+    return this.mediaHost;
   }
 
   private readMode(): string {
@@ -174,6 +193,10 @@ export default class RhinePlatformPlugin implements FlutterPlugin, AbilityAware 
               parameters: { mode: 'full' },
             };
             ability.context.startAbility(want).then(() => {
+              ability.context.terminateSelf().catch((error: BusinessError) => {
+                hilog.warn(LOG_DOMAIN, LOG_TAG, 'EntryAbility terminateSelf after FullMode launch failed: %{public}s',
+                  error.message);
+              });
               result.success(null);
             }).catch((error: BusinessError) => {
               result.error('launch-failed', error.message, null);
@@ -297,13 +320,59 @@ export default class RhinePlatformPlugin implements FlutterPlugin, AbilityAware 
           result.success(this.appContext.filesDir);
           return;
         case 'ensureStarted':
-          // OHOS 阶段还没有系统媒体会话通知宿主；接受请求但不伪造锁屏/通知
-          // 控制，避免播放链路因 MissingPlugin 中断。
-          result.success(true);
+          this.ensureMediaHost().ensureStarted().then((started: boolean) => {
+            result.success(started);
+          }).catch((error: Object) => {
+            hilog.warn(LOG_DOMAIN, LOG_TAG, 'media ensureStarted failed: %{public}s', `${error}`);
+            result.success(false);
+          });
           return;
         case 'update':
+          const update: MediaSessionUpdate = {
+            playing: call.argument('playing') === true,
+            positionMs: Number(call.argument('positionMs') ?? 0),
+            durationMs: Number(call.argument('durationMs') ?? 0),
+            title: call.argument('title'),
+            artist: call.argument('artist'),
+            album: call.argument('album'),
+            coverPath: call.argument('coverPath'),
+            volume: Number(call.argument('volume') ?? 1),
+            loopStatus: (call.argument('loopStatus') as string) ?? 'Playlist',
+            shuffle: call.argument('shuffle') === true,
+          };
+          this.ensureMediaHost().update(update).then(() => {
+            result.success(null);
+          }).catch((error: Object) => {
+            hilog.warn(LOG_DOMAIN, LOG_TAG, 'media update failed: %{public}s', `${error}`);
+            result.success(null);
+          });
+          return;
         case 'stop':
+          if (this.mediaHost === null) {
+            result.success(null);
+          } else {
+            this.mediaHost.stop().then(() => {
+              result.success(null);
+            }).catch((error: Object) => {
+              hilog.warn(LOG_DOMAIN, LOG_TAG, 'media stop failed: %{public}s', `${error}`);
+              result.success(null);
+            });
+          }
+          return;
         case 'dispose':
+          if (this.mediaHost === null) {
+            result.success(null);
+          } else {
+            const host = this.mediaHost;
+            this.mediaHost = null;
+            host.dispose().then(() => {
+              result.success(null);
+            }).catch((error: Object) => {
+              hilog.warn(LOG_DOMAIN, LOG_TAG, 'media dispose failed: %{public}s', `${error}`);
+              result.success(null);
+            });
+          }
+          return;
         case 'apply':
           result.success(null);
           return;

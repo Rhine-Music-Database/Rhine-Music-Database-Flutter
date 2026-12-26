@@ -501,10 +501,26 @@ void NativeApplication::poll(double time, bool force) {
 void NativeApplication::mediaAction(QString action) {
     // 系统媒体控件的动作用字节面语义直达播放器：hud.action 的场景分派依赖交互帧，
     // 后台没有帧；且 hud 的 player:seek 是播放栏像素语义（值/20），不适用于会话回调。
+    static const QString seekPrefix = QStringLiteral("rhine.media.SEEK:");
     if (action == "resume" || action == "pause") {
         music.player.setPaused(action == "pause");
     } else if (action == "next" || action == "prev") {
         music.player.next(action == "next" ? 1 : -1);
+    } else if (action == "stop") {
+        music.player.stop();
+    } else if (action.startsWith("mode:")) {
+        const QString mode = action.mid(5);
+        if (mode == "shuffle:off") {
+            music.player.setMode(QStringLiteral("all"));
+        } else if (mode == "off" || mode == "all" || mode == "one" || mode == "shuffle") {
+            music.player.setMode(mode);
+        }
+    } else if (action.startsWith(seekPrefix)) {
+        const qint64 targetMs = action.mid(seekPrefix.size()).toLongLong();
+        const double duration = music.player.state.value("duration").toDouble();
+        if (targetMs >= 0 && duration > 0) {
+            music.player.seek(std::clamp(double(targetMs) / duration, 0., 1.));
+        }
     } else {
         hud.action("player:" + action);
     }

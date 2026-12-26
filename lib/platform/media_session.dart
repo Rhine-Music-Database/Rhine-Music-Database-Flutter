@@ -69,6 +69,9 @@ class MediaSessionState {
       'artist': artist,
       'album': album,
       'coverPath': coverPath,
+      'volume': volume,
+      'loopStatus': loopStatus,
+      'shuffle': shuffle,
     };
   }
 
