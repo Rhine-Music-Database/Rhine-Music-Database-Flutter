@@ -20,6 +20,7 @@ import '../../domain/account/login_controller.dart';
 import '../../domain/collection/local_collection_store.dart';
 import '../../domain/mv/mv_controller.dart';
 import '../../domain/search/catalog_search.dart';
+import '../../platform/lyricon.dart';
 import '../../platform/media_session.dart';
 import '../../platform/gallery.dart';
 import '../../cli/cli_bridge.dart';
@@ -77,6 +78,7 @@ class LiteApp extends StatefulWidget {
     this.modeStore,
     this.settingsPort,
     this.mediaSessionPort,
+    this.lyriconPort,
     this.pluginBridge,
     this.gallery,
     this.statusBarLyricsPort,
@@ -87,6 +89,7 @@ class LiteApp extends StatefulWidget {
   final ModeStore? modeStore;
   final BasicSettingsPort? settingsPort;
   final MediaSessionPort? mediaSessionPort;
+  final LyriconPort? lyriconPort;
   final PluginBridgeClient? pluginBridge;
   final GalleryPort? gallery;
   final StatusBarLyricsPort? statusBarLyricsPort;
@@ -145,6 +148,8 @@ class _LiteAppState extends State<LiteApp> with WidgetsBindingObserver {
     mediaSessionPort:
         widget.mediaSessionPort ??
         (_ohos ? OhosMediaSessionPort() : MethodChannelMediaSession()),
+    lyriconPort: widget.lyriconPort,
+    lyricsOutputSink: _statusBarLyricsOutput,
     indexPool: BasicLibraryIndexPool(),
     // [perf] 播放 tick 的 10Hz 进度只走窄通道（playbackPosition/lyricLineIndex），
     // 不再 notifyListeners 全树重建；列表滚动不再被播放进度拍打断。
@@ -157,6 +162,10 @@ class _LiteAppState extends State<LiteApp> with WidgetsBindingObserver {
   );
   late final StatusBarLyricsPort _statusBarLyrics =
       widget.statusBarLyricsPort ?? MethodChannelStatusBarLyricsPort();
+  late final StatusBarLyricsOutputDispatcher? _statusBarLyricsOutput =
+      _statusBarLyricsSupported
+      ? StatusBarLyricsOutputDispatcher(_statusBarLyrics)
+      : null;
 
   /// 通用 CLI 终端环境端口：挂在现有插件桥的 `/native/cli/<op>` 路由下。
   late final CliPort _cliPort = PluginBridgeCliPort();
@@ -181,7 +190,7 @@ class _LiteAppState extends State<LiteApp> with WidgetsBindingObserver {
   bool _closing = false;
   Object? _error;
   bool _statusBarLyricsEnabled = false;
-  String _statusBarLyricsSignature = '';
+  int _statusBarConfigRevision = 0;
   StreamSubscription<StatusBarLyricsConfig>? _statusBarLyricsSubscription;
   String? _installedSignature;
   int _registryGeneration = 0;
@@ -204,8 +213,6 @@ class _LiteAppState extends State<LiteApp> with WidgetsBindingObserver {
     if (kDebugMode) LitePerfMonitor.install();
     _controller.addListener(_themeChanged);
     _controller.addListener(_barVisibleChanged);
-    _controller.addListener(_syncStatusBarLyrics);
-    _controller.lyricLineIndex.addListener(_syncStatusBarLyrics);
     _settings.addListener(_settingsChanged);
     _plugins.addListener(_pluginsChanged);
     if (_statusBarLyricsSupported) {
@@ -214,7 +221,7 @@ class _LiteAppState extends State<LiteApp> with WidgetsBindingObserver {
         onError: (Object _, StackTrace _) {},
       );
       unawaited(_refreshStatusBarLyricsState());
-      _syncStatusBarLyrics();
+      _statusBarLyricsOutput?.publish(_controller.lyricsOutput);
     }
     unawaited(_start());
   }
@@ -236,22 +243,24 @@ class _LiteAppState extends State<LiteApp> with WidgetsBindingObserver {
   }
 
   void _statusBarLyricsConfigChanged(StatusBarLyricsConfig config) {
-    if (!_statusBarLyricsSupported || !mounted || _closing) return;
-    if (_statusBarLyricsEnabled == config.enabled) return;
-    setState(() => _statusBarLyricsEnabled = config.enabled);
+    if (!mounted || _closing) return;
+    // Do not let a delayed read override an event from the settings engine.
+    _statusBarConfigRevision++;
+    if (_statusBarLyricsEnabled != config.enabled) {
+      setState(() => _statusBarLyricsEnabled = config.enabled);
+    }
   }
 
   Future<void> _refreshStatusBarLyricsState() async {
-    if (!_statusBarLyricsSupported) return;
+    final revision = ++_statusBarConfigRevision;
     try {
-      final StatusBarLyricsConfig config = await _statusBarLyrics.readConfig();
-      if (!mounted || _closing) return;
-      if (_statusBarLyricsEnabled != config.enabled) {
-        setState(() => _statusBarLyricsEnabled = config.enabled);
+      final config = await _statusBarLyrics.readConfig();
+      if (revision == _statusBarConfigRevision) {
+        _statusBarLyricsConfigChanged(config);
       }
     } on Object catch (error) {
       if (kDebugMode) {
-        debugPrint('status_bar_lyrics read failed: $error');
+        debugPrint('status_bar_lyrics read failed: ${error.runtimeType}');
       }
     }
   }
@@ -274,31 +283,15 @@ class _LiteAppState extends State<LiteApp> with WidgetsBindingObserver {
     }
   }
 
-  void _syncStatusBarLyrics() {
-    if (!_statusBarLyricsSupported || _closing) return;
-    final StatusBarLyricsDisplayLine line = statusBarLyricsDisplayLine(
-      _controller.state,
-    );
-    if (line.signature == _statusBarLyricsSignature) return;
-    _statusBarLyricsSignature = line.signature;
-    unawaited(
-      _statusBarLyrics
-          .updateLyrics(
-            line.primary,
-            line.translation,
-            playing: line.playing,
-          )
-          .catchError((Object error, StackTrace stack) {
-            if (kDebugMode) {
-              debugPrint('status_bar_lyrics update failed: $error');
-            }
-          }),
-    );
-  }
-
   Future<void> _start() async {
     if (kDebugMode) LitePerfMonitor.count('lite_app_start');
     try {
+      // Resolve device eligibility before restoring any saved opt-in.
+      if (!_controller.lyriconAvailable) {
+        final bool supported = await supportsLyriconPlatform();
+        if (!mounted || _closing) return;
+        if (supported) _controller.attachLyricon(const MethodChannelLyricon());
+      }
       await _settings.load();
       if (kDebugMode) LitePerfMonitor.event('settings_loaded');
       if (!mounted) return;
@@ -1073,8 +1066,6 @@ class _LiteAppState extends State<LiteApp> with WidgetsBindingObserver {
     _commentsRevision.dispose();
     _controller.removeListener(_themeChanged);
     _controller.removeListener(_barVisibleChanged);
-    _controller.removeListener(_syncStatusBarLyrics);
-    _controller.lyricLineIndex.removeListener(_syncStatusBarLyrics);
     _controller.dispose();
     unawaited(_statusBarLyricsSubscription?.cancel());
     _settings.removeListener(_settingsChanged);
@@ -1086,11 +1077,11 @@ class _LiteAppState extends State<LiteApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) return;
+    if (state != AppLifecycleState.resumed || _closing) return;
+    unawaited(_settings.refreshLyriconEnvironment());
     if (!_statusBarLyricsSupported) return;
     unawaited(_refreshStatusBarLyricsState());
-    _statusBarLyricsSignature = '';
-    _syncStatusBarLyrics();
+    _statusBarLyricsOutput?.replay(_controller.lyricsOutput);
   }
 
   @override

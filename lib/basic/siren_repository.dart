@@ -30,6 +30,9 @@ const String sirenOrigin = 'https://monster-siren.hypergryph.com';
 /// 上游要求的 User-Agent（MusicBridge/client/siren.mjs:90）。
 const String sirenUserAgent = 'RhineMusicDatabase/1.0';
 
+// 复用 basic_models.dart 定义的唯一字节上限，与 MusicBridge/client/siren.mjs 对齐。
+const int _maxLyricBytes = sirenMaxLyricBytes;
+
 // [siren-http-result] SirenHttpResult
 /// 一次 HTTP 取回的原始结果；[get] 注入点用它承接网络层，便于测试只写不跑。
 class SirenHttpResult {
@@ -56,7 +59,7 @@ class SirenRepository {
     this._client,
     this._get,
     this.timeout = const Duration(seconds: 20),
-  })  : baseUri = baseUri ?? Uri.parse(sirenOrigin);
+  }) : baseUri = baseUri ?? Uri.parse(sirenOrigin);
 
   /// 站点根地址（默认 [sirenOrigin]）；末段路径会被保留，便于测试注入子路径。
   final Uri baseUri;
@@ -78,8 +81,14 @@ class SirenRepository {
       _requestJson(_uri('/api/songs')),
       _requestJson(_uri('/api/albums')),
     ]);
-    final List<Map<String, Object?>> songRows = _rows(responses[0], '/api/songs');
-    final List<Map<String, Object?>> albumRows = _rows(responses[1], '/api/albums');
+    final List<Map<String, Object?>> songRows = _rows(
+      responses[0],
+      '/api/songs',
+    );
+    final List<Map<String, Object?>> albumRows = _rows(
+      responses[1],
+      '/api/albums',
+    );
 
     final Map<String, String> albumNames = <String, String>{};
     final Map<String, String> albumCovers = <String, String>{};
@@ -97,7 +106,8 @@ class SirenRepository {
 
     final List<SirenSong> songs = <SirenSong>[];
     final Map<String, List<String>> songArtists = <String, List<String>>{};
-    final Map<String, List<SirenSong>> songsByAlbum = <String, List<SirenSong>>{};
+    final Map<String, List<SirenSong>> songsByAlbum =
+        <String, List<SirenSong>>{};
     for (final Map<String, Object?> row in songRows) {
       final String id = _trim(row['cid']);
       if (id.isEmpty) {
@@ -109,8 +119,8 @@ class SirenRepository {
       final List<String> artists = rawArtists.isNotEmpty
           ? rawArtists
           : (albumArtists[albumId]?.isNotEmpty == true
-              ? albumArtists[albumId]!
-              : const <String>[sirenDefaultArtist]);
+                ? albumArtists[albumId]!
+                : const <String>[sirenDefaultArtist]);
       final SirenSong song = SirenSong(
         id: id,
         title: _title(row['name']),
@@ -149,14 +159,16 @@ class SirenRepository {
         // siren.mjs:250：仍为空则默认艺人。
         artists = const <String>[sirenDefaultArtist];
       }
-      albums.add(SirenAlbum(
-        id: id,
-        name: _title(row['name']),
-        artist: artists.join(' / '),
-        cover: _text(row['coverUrl']),
-        songCount: tracks.length,
-        songs: tracks,
-      ));
+      albums.add(
+        SirenAlbum(
+          id: id,
+          name: _title(row['name']),
+          artist: artists.join(' / '),
+          cover: _text(row['coverUrl']),
+          songCount: tracks.length,
+          songs: tracks,
+        ),
+      );
     }
     return SirenCatalog(
       songs: List<SirenSong>.unmodifiable(songs),
@@ -174,7 +186,10 @@ class SirenRepository {
       throw const SirenException('塞壬唱片响应格式无效：歌曲 id 为空');
     }
     final String path = '/api/song/${Uri.encodeComponent(trimmed)}';
-    final Map<String, Object?> value = _object(await _requestJson(_uri(path)), path);
+    final Map<String, Object?> value = _object(
+      await _requestJson(_uri(path)),
+      path,
+    );
     return SirenSongDetail(
       id: trimmed,
       title: _trim(value['name']),
@@ -194,7 +209,10 @@ class SirenRepository {
       throw const SirenException('塞壬唱片响应格式无效：专辑 id 为空');
     }
     final String path = '/api/album/${Uri.encodeComponent(albumId)}/detail';
-    final Map<String, Object?> detail = _object(await _requestJson(_uri(path)), path);
+    final Map<String, Object?> detail = _object(
+      await _requestJson(_uri(path)),
+      path,
+    );
     final List<Map<String, Object?>> rows = _rows(detail['songs'], path);
 
     // 先算出详情给出的专辑字段：曲目缺 artistes 时，siren.mjs:425 的 merged album 已是
@@ -202,8 +220,9 @@ class SirenRepository {
     final String name = _trim(detail['name']);
     final String cover = _text(detail['coverUrl']);
     final List<String> albumArtistNames = _names(detail['artistes']);
-    final String fallbackArtist =
-        albumArtistNames.isNotEmpty ? albumArtistNames.join(' / ') : album.artist;
+    final String fallbackArtist = albumArtistNames.isNotEmpty
+        ? albumArtistNames.join(' / ')
+        : album.artist;
     final String albumTitle = name.isEmpty ? album.name : name;
     final String albumCover = cover.isEmpty ? album.cover : cover;
 
@@ -214,17 +233,19 @@ class SirenRepository {
         continue;
       }
       final List<String> artists = _names(row['artistes']);
-      songs.add(SirenSong(
-        id: id,
-        title: _title(row['name']),
-        artist: artists.isNotEmpty ? artists.join(' / ') : fallbackArtist,
-        album: albumTitle,
-        albumId: albumId,
-        cover: albumCover,
-        sourceUrl: _trim(row['sourceUrl']),
-        lyricUrl: _trim(row['lyricUrl']),
-        durationMs: 0,
-      ));
+      songs.add(
+        SirenSong(
+          id: id,
+          title: _title(row['name']),
+          artist: artists.isNotEmpty ? artists.join(' / ') : fallbackArtist,
+          album: albumTitle,
+          albumId: albumId,
+          cover: albumCover,
+          sourceUrl: _trim(row['sourceUrl']),
+          lyricUrl: _trim(row['lyricUrl']),
+          durationMs: 0,
+        ),
+      );
     }
 
     return album.copyWith(
@@ -246,16 +267,31 @@ class SirenRepository {
     if (uri == null || !uri.hasScheme || trimmed.isEmpty) {
       throw SirenException('塞壬唱片响应格式无效：歌词地址无效（$lyricUrl）');
     }
-    final SirenHttpResult result = await _fetch(uri);
+    final SirenHttpResult result = await _fetch(uri, maxBytes: _maxLyricBytes);
     if (result.statusCode != 200) {
       // siren.mjs:66-69 的 getText 分支，文案与 request() 分支不同（"资源请求失败"）。
       throw SirenException('塞壬唱片资源请求失败（HTTP ${result.statusCode}）');
     }
+    // 歌词接口约定为完整 UTF-8。UTF-32 的 ASCII 区字节也能通过 UTF-8 解码，
+    // 但会混入 NUL；不要清掉这些字节后把损坏的时间标签当作有效歌词。
+    if (result.bytes.length > _maxLyricBytes) {
+      throw const SirenException('塞壬唱片响应解码失败：歌词内容过大');
+    }
+    if (result.bytes.contains(0)) {
+      throw const SirenException('塞壬唱片响应解码失败：歌词内容无效或过大');
+    }
+    final String rawDecoded;
     try {
-      return utf8.decode(result.bytes);
+      rawDecoded = utf8.decode(result.bytes);
     } on FormatException catch (error) {
       throw SirenException('塞壬唱片响应解码失败：${error.message}', error);
     }
+    // utf8.decode already consumes one leading UTF-8 BOM. Do not strip a second
+    // U+FEFF here: JS TextDecoder and Dart must count a double BOM identically.
+    if (rawDecoded.length > sirenMaxLyricLength) {
+      throw const SirenException('塞壬唱片响应解码失败：歌词内容过大');
+    }
+    return rawDecoded;
   }
 
   /// 关掉自建的 HttpClient；注入的 client 由注入方负责关闭。
@@ -304,7 +340,9 @@ class SirenRepository {
       return decoded['value'];
     }
     final Object? message = decoded['msg'] ?? decoded['message'];
-    final String detail = message is String && message.trim().isNotEmpty ? message.trim() : '请稍后重试';
+    final String detail = message is String && message.trim().isNotEmpty
+        ? message.trim()
+        : '请稍后重试';
     throw SirenException('塞壬唱片返回 ${code ?? '未知错误'}：$detail');
   }
 
@@ -322,7 +360,9 @@ class SirenRepository {
   List<Map<String, Object?>> _rows(Object? value, String path) {
     final List<Object?>? raw = value is List
         ? value
-        : (value is Map && value['list'] is List ? value['list'] as List<Object?> : null);
+        : (value is Map && value['list'] is List
+              ? value['list'] as List<Object?>
+              : null);
     if (raw == null) {
       throw SirenException('塞壬唱片响应格式无效：$path 的 data 不是数组');
     }
@@ -340,7 +380,7 @@ class SirenRepository {
 
   // 传输
 
-  Future<SirenHttpResult> _fetch(Uri uri) async {
+  Future<SirenHttpResult> _fetch(Uri uri, {int? maxBytes}) async {
     if (_closed) {
       throw const SirenException('塞壬唱片请求已关闭');
     }
@@ -354,11 +394,18 @@ class SirenRepository {
     }
     final HttpClient client = _ensureClient();
     try {
-      final HttpClientRequest request = await client.getUrl(uri).timeout(timeout);
+      final HttpClientRequest request = await client
+          .getUrl(uri)
+          .timeout(timeout);
       request.headers.set(HttpHeaders.userAgentHeader, sirenUserAgent);
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      final HttpClientResponse response = await request.close().timeout(timeout);
-      final Uint8List bytes = await _readBytes(response).timeout(timeout);
+      final HttpClientResponse response = await request.close().timeout(
+        timeout,
+      );
+      final Uint8List bytes = await _readBytes(
+        response,
+        maxBytes,
+      ).timeout(timeout);
       return SirenHttpResult(statusCode: response.statusCode, bytes: bytes);
     } on TimeoutException {
       throw SirenException('塞壬唱片请求超时（${timeout.inSeconds} 秒）');
@@ -385,9 +432,15 @@ class SirenRepository {
     return created;
   }
 
-  Future<Uint8List> _readBytes(HttpClientResponse response) async {
+  Future<Uint8List> _readBytes(
+    HttpClientResponse response,
+    int? maxBytes,
+  ) async {
     final BytesBuilder builder = BytesBuilder(copy: false);
     await for (final List<int> chunk in response) {
+      if (maxBytes != null && builder.length + chunk.length > maxBytes) {
+        throw const SirenException('塞壬唱片响应解码失败：歌词内容过大');
+      }
       builder.add(chunk);
     }
     return builder.takeBytes();
@@ -397,7 +450,9 @@ class SirenRepository {
 
   Uri _uri(String path) {
     final String base = baseUri.toString();
-    final String prefix = base.endsWith('/') ? base.substring(0, base.length - 1) : base;
+    final String prefix = base.endsWith('/')
+        ? base.substring(0, base.length - 1)
+        : base;
     return Uri.parse('$prefix$path');
   }
 

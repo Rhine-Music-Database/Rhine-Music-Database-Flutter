@@ -1,0 +1,8 @@
+Lyricon SDK (model, contract and provider)
+Copyright 2026 Proify, Tomakino
+
+Source: https://github.com/tomakino/lyricon-api
+Source revision: 7b0dfd938abe7b33763276d289361f590fba2c7e
+
+Licensed under the Apache License, Version 2.0. See Lyricon-LICENSE.txt.
+Rhine builds the provider with its patches/lyricon-api/0001-remote-player.patch. The patch changes shared-memory lifecycle and error handling.

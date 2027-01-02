@@ -1,10 +1,13 @@
 // [file] lite_settings_page.dart - 区块索引: [settings] [rows] [actions]
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../basic/basic_player_preferences.dart';
 import '../../basic/siren_controller.dart';
 import '../../data/settings/basic_settings_port.dart';
+import '../../data/settings/lyricon_settings.dart';
 import '../../domain/account/login_controller.dart';
 import '../../provider/provider_descriptor.dart';
 import '../app/lite_theme.dart';
@@ -28,9 +31,38 @@ class LiteSettingsController extends ChangeNotifier {
   BasicSettingsPackageInfo package = BasicSettingsPackageInfo.unknown;
   String quality = '';
   double uiScale = 1;
+  bool _lyriconEnabled = false;
+  bool? _lyriconReceiver;
+  int _lyriconProbe = 0;
   bool loaded = false;
   bool busy = false;
   bool _disposed = false;
+
+  // Saved opt-in stays revocable even when the receiver is no longer present.
+  bool get lyriconEnabled => _lyriconEnabled;
+  bool get canToggleLyricon => _lyriconEnabled || _lyriconReceiver == true;
+  String get lyriconDescription => switch (_lyriconReceiver) {
+    true => lyriconSettingsDescription,
+    false when _lyriconEnabled => '未检测到可用接收端，已暂停发送。可关闭开关。',
+    false => '请安装并启用 HyperLyric 或 Lyricon，再返回此页。',
+    null => '正在检查 HyperLyric 或 Lyricon…',
+  };
+
+  void _applyLyricon() {
+    controller.setLyriconEnabled(_lyriconEnabled && _lyriconReceiver == true);
+  }
+
+  Future<bool> refreshLyriconEnvironment() async {
+    if (_disposed || !loaded || !controller.lyriconAvailable) return false;
+    final int revision = ++_lyriconProbe;
+    final bool available = await controller.refreshLyriconEnvironment();
+    if (_disposed || revision != _lyriconProbe) return false;
+    final bool changed = available != _lyriconReceiver;
+    _lyriconReceiver = available;
+    _applyLyricon();
+    if (changed) notifyListeners();
+    return available;
+  }
 
   Future<void> load() async {
     final Map<String, String> raw = await port.readAll();
@@ -51,10 +83,20 @@ class LiteSettingsController extends ChangeNotifier {
       raw['${basicSettingsPreferencePrefix}single-play-mode'] == 'append',
     );
     loaded = true;
+    if (controller.lyriconAvailable) {
+      _lyriconEnabled = raw[lyriconPanelKey] == 'on';
+      if (!_lyriconEnabled) _applyLyricon();
+      // Never hold up plugin initialization or boot on a package lookup.
+      unawaited(refreshLyriconEnvironment());
+    }
     notifyListeners();
   }
 
   Future<bool> setDark(bool dark) => _save('theme', dark ? 'dark' : 'light');
+
+  Future<bool> setLyriconEnabled(bool enabled) => controller.lyriconAvailable
+      ? _save(lyriconPreferenceKey, enabled ? 'on' : 'off')
+      : Future<bool>.value(false);
 
   Future<bool> setQuality(ProviderDescriptor descriptor, String value) {
     if (value.isEmpty ||
@@ -74,6 +116,11 @@ class LiteSettingsController extends ChangeNotifier {
     busy = true;
     notifyListeners();
     try {
+      if (key == lyriconPreferenceKey &&
+          value == 'on' &&
+          !await refreshLyriconEnvironment()) {
+        return false;
+      }
       final String fullKey = '$basicSettingsPreferencePrefix$key';
       final bool written = await port.write(fullKey, value);
       if (!written || (await port.readAll())[fullKey] != value || _disposed) {
@@ -84,6 +131,9 @@ class LiteSettingsController extends ChangeNotifier {
         controller.setDark(value == 'dark');
       } else if (key == 'lite-ui-scale') {
         uiScale = _readUiScale(value);
+      } else if (key == lyriconPreferenceKey) {
+        _lyriconEnabled = value == 'on';
+        _applyLyricon();
       } else {
         quality = value;
         controller.setRemoteQuality(value);
@@ -181,6 +231,7 @@ class LiteSettingsPage extends StatelessWidget {
       // 四行同时闪变、值文本跳位——就是「点设置时列表闪烁位移」的来源。
       // 重入防护放进各 onTap 处理器里静默吞掉，结构保持稳定。
       final bool canEdit = settings.loaded;
+      final bool canToggleLyricon = canEdit && settings.canToggleLyricon;
       final BasicSettingsPackageInfo info = settings.package;
       final String version = info.versionName.isEmpty
           ? basicSettingsUnknownVersion
@@ -393,6 +444,25 @@ class LiteSettingsPage extends StatelessWidget {
               value: statusBarLyricsEnabled ? '已开启' : '已关闭',
               onTap: onStatusBarLyrics,
             ),
+          if (controller.lyriconAvailable)
+            MergeSemantics(
+              child: LiteSettingRow(
+                key: const ValueKey<String>('lite-setting-lyricon'),
+                title: lyriconSettingsTitle,
+                subtitle: settings.lyriconDescription,
+                value: '',
+                onTap: canToggleLyricon
+                    ? () => _setLyricon(context, !settings.lyriconEnabled)
+                    : null,
+                control: _LiteLyriconToggle(
+                  key: const ValueKey<String>('lite-lyricon-toggle'),
+                  value: settings.lyriconEnabled,
+                  onChanged: canToggleLyricon
+                      ? (enabled) => _setLyricon(context, enabled)
+                      : null,
+                ),
+              ),
+            ),
           ?modeControl,
           const SizedBox(height: 28),
         ],
@@ -464,5 +534,93 @@ class LiteSettingsPage extends StatelessWidget {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(const SnackBar(content: Text('设置未保存，请重试')));
+  }
+
+  Future<void> _setLyricon(BuildContext context, bool enabled) async {
+    if (settings.busy) return;
+    final bool ok = await settings.setLyriconEnabled(enabled);
+    if (context.mounted && !ok) _failure(context);
+  }
+}
+
+/// Lite 专用的紧凑开关：沿用设置页的纸面、线框和琥珀色，不使用 Material 默认蓝色。
+class _LiteLyriconToggle extends StatelessWidget {
+  const _LiteLyriconToggle({required this.value, this.onChanged, super.key});
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final LitePalette palette = LitePalette.of(context);
+    final bool enabled = onChanged != null;
+    final VoidCallback? activate = enabled ? () => onChanged!(!value) : null;
+
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: enabled,
+      checked: value,
+      label: lyriconSettingsTitle,
+      value: value ? '开启' : '关闭',
+      onTap: activate,
+      child: InkWell(
+        onTap: activate,
+        child: Opacity(
+          opacity: enabled ? 1 : .55,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOut,
+            width: 58,
+            height: 30,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: value
+                  ? LitePalette.amber.withValues(alpha: .18)
+                  : palette.surface,
+              border: Border.all(
+                color: value ? LitePalette.amber : palette.line,
+                width: .8,
+              ),
+            ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                Align(
+                  alignment: value
+                      ? Alignment.centerLeft
+                      : Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      value ? 'ON' : 'OFF',
+                      style: TextStyle(
+                        color: palette.muted,
+                        fontSize: 8,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: .6,
+                      ),
+                    ),
+                  ),
+                ),
+                AnimatedAlign(
+                  alignment: value
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
+                  duration: const Duration(milliseconds: 140),
+                  curve: Curves.easeOut,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: value ? palette.ink : palette.muted,
+                    ),
+                    child: const SizedBox(width: 22, height: 22),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

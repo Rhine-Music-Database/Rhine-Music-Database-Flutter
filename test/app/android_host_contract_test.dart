@@ -50,6 +50,20 @@ void main() {
         'android/app/src/main/kotlin/rhine/music/database/lite/StatusBarLyricsChannel.kt',
       ));
 
+  test('FullMode has no Lyricon setting, preference or publisher', () {
+    for (final path in [
+      'Qt/Android.cmake',
+      'Qt/src/SettingsSchema.cpp',
+      'Qt/src/NativeHudSettings.cpp',
+      'Qt/src/Host.cpp',
+      'Qt/src/PlatformAndroid.cpp',
+      'Qt/src/MusicPlayer.cpp',
+    ]) {
+      expect(_source(path).toLowerCase(), isNot(contains('lyricon')), reason: path);
+    }
+    expect(proguard, isNot(contains('rhine.music.database.lyricon.')));
+  });
+
   group('AndroidManifest', () {
     test('Flutter EntryActivity is the only exported launcher', () {
       final RegExp launchers = RegExp(
@@ -61,6 +75,19 @@ void main() {
         contains('android:name=".EntryActivity"'),
       );
       expect(manifestCode, isNot(contains('.ModeGateActivity')));
+    });
+
+    test('Lyricon only queries its two optional receiver packages', () {
+      final queries = RegExp(r'<queries>([\s\S]*?)</queries>')
+          .firstMatch(manifestCode)![1]!;
+      final packages = RegExp(r'<package\s+android:name="([^"]+)"')
+          .allMatches(queries)
+          .map((match) => match[1]);
+      expect(packages, unorderedEquals(<String>[
+        'com.lidesheng.hyperlyric',
+        'io.github.proify.lyricon',
+      ]));
+      expect(manifestCode, isNot(contains('android.permission.QUERY_ALL_PACKAGES')));
     });
 
     test('EntryActivity keeps the Flutter engine across configuration changes', () {

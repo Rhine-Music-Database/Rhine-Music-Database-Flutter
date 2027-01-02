@@ -20,8 +20,11 @@ const String sirenUnknownTitle = '正在读取…';
 /// 上游未给出艺人时的默认艺人（siren.mjs:13 的 DEFAULT_ARTIST）。
 const String sirenDefaultArtist = '塞壬唱片-MSR';
 
-/// 歌词文本长度上限（MusicBridge/client/siren.mjs:497-513 的 1000000 字符）。
+/// 歌词文本长度上限（单位：UTF-16 码元，与 MusicBridge/client/siren.mjs 及 Qt QString 一致）。
 const int sirenMaxLyricLength = 1000000;
+
+/// 歌词原始 UTF-8 字节硬上限（每个 UTF-16 码元最多占 3 字节 UTF-8，另留 3 字节可选 BOM）。
+const int sirenMaxLyricBytes = sirenMaxLyricLength * 3 + 3;
 
 // [siren-song] SirenSong
 /// 塞壬唱片曲库中的一首歌（siren.mjs songItem :189-216）。

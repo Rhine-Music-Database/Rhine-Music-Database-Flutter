@@ -22,12 +22,24 @@ Flutter `EntryActivity` 是唯一 Launcher，负责模式选择与启动交接�
 | Android NDK | Qt kit 与 Flutter Gradle 用 r28+（CI：`30.0.16248370` / `28.2.13676358`）；`libnode.so` 源码构建固定 r24 `24.0.8215888`；本地可用 `ANDROID_NDK_ROOT` 钉住 Flutter 链路 |
 | Rust | stable，Android 目标 `rustup target add aarch64-linux-android` |
 | Node.js / npm / Python / CMake / Ninja | 构建脚本、桥接 bundle、资源烘焙与 native 编译所需；`libnode.so` 源码构建需要 Python 3.11 |
-| 子模块 | `third_party/qt`、`third_party/Flick`、`third_party/media-kit` |
+| 子模块 | `third_party/qt`、`third_party/Flick`、`third_party/media-kit`、`third_party/lyricon-api` |
 
 JDK 按用途区分：
 
 - Gradle / AGP：JDK 17–25，JDK 21 可同时满足 Gradle 与 Qt 交叉编译；查找顺序为 `RHINE_GRADLE_JDK` → `JAVA_HOME` → Android Studio JBR → `output/android-work/jdk` → 系统 JDK。
 - `patchQtAndroidJar`：需要 `javac 27.0.x`，因为本地 jar 补丁的 `EXPECTED.sha256` 按 27.0.1 录制；用 `RHINE_JAVAC_HOME` 或 `JDK27_HOME` 指定，不影响 Gradle 运行在 21 上。
+
+`android/lyricon-api` 只编译 `third_party/lyricon-api` 锁定版本的 `model`、`contract`（含 AIDL）和 `provider`。Gradle `preBuild` 调用 `scripts/lyricon-patches.cjs`，核对 gitlink、SDK HEAD 和源码状态，在 `build/` 下从固定提交导出 Provider 并应用 `patches/lyricon-api/0001-remote-player.patch`。补丁修复共享内存写入的错误回执和重连时映射的释放，失败即中止；不改子模块工作树，也不执行 SDK 的示例、发布或签名任务。更新 SDK 时同步更新 gitlink、`.gitmodules`、脚本中的版本锁及补丁；执行 `node --test scripts/test-lyricon-patches.cjs` 和 `:lyricon-api:testDebugUnitTest` 再验证。
+
+行动模式的状态栏歌词与 Lyricon 共用 `BasicController` 发布的 `LyricsOutputSnapshot`。歌词载入时冻结文档，播放进度更新只替换快照；切歌先清空旧文档，预览不替换在播歌词。新增展示端实现 `LyricsOutputSink.publish` 即可，不应另起轮询、从页面反推播放位置或重复解析歌词。
+
+- 官方状态栏：`StatusBarLyricsPort.updateLyrics` 通过 `rhine.music.database/status_bar_lyrics` 发送当前行、译文和播放状态。配置由独立设置页与 `/events` 回传；开启浮窗时才申请悬浮窗权限。
+- 超级岛歌词（Lyricon）：**仅行动模式可开启**，默认关闭，无需悬浮窗权限。行动模式复用 `rhine.music.database/media_session` 的 `lyricon.*` 方法，向 HyperLyric 等订阅端提供在播曲目、逐词时间、歌词偏移和播放进度。
+- 驻派模式不提供 Lyricon 开关，不读取或改写行动模式的选择，也不探测接收端或发布歌词。切回行动模式并冷启动后，按原有选择和接收端检测结果决定是否发送。
+
+行动模式下的 Lyricon 开关仅面向 Android 13（API 33）及以上的小米、Redmi、POCO 设备。应用只查询 `com.lidesheng.hyperlyric` 与 `io.github.proify.lyricon`，安装并启用任意一个且未被系统挂起即可。无需同时安装，也不申请 `QUERY_ALL_PACKAGES`。在启动及返回前台时异步检测；无接收端时停发、禁止新开启，但已保存的开关仍可关闭。恢复接收端后只按显式保存的选择恢复。包可用不等于 LSPosed 已生效、SystemUI 作用域正确或 HyperLyric 已选择 Lyricon 歌词源。
+
+通道成功只表示本地接收，不代表系统已经渲染。Lyricon 断连后重放最新状态，不缓存旧歌词队列。混合编码不能可靠还原：塞壬接口按严格 UTF-8 读取，本地文件由 MusicBridge 先解码；不完整响应、可识别的混合编码及无效文档不作为有效时间轴发送。
 
 初始化子模块：
 
@@ -35,7 +47,8 @@ JDK 按用途区分：
 git submodule update --init --depth 1 \
   third_party/qt \
   third_party/Flick \
-  third_party/media-kit
+  third_party/media-kit \
+  third_party/lyricon-api
 npm ci
 ```
 

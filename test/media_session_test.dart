@@ -267,6 +267,13 @@ void main() {
       expect(kotlin, contains('activityProvider: () -> Activity?'));
       expect(kotlin, contains('MediaSessionHost.install(appContext)'));
       expect(kotlin, contains('"no_activity"'));
+      expect(
+        kotlin,
+        contains('import rhine.music.database.lyricon.LyriconMethods'),
+      );
+      expect(kotlin, contains('val methods = LyriconMethods(appContext)'));
+      expect(kotlin, contains('call.method.startsWith("lyricon.")'));
+      expect(kotlin, contains('methods.handle(call, result)'));
 
       final int superIndex = modeHost.indexOf(
         'super.configureFlutterEngine(flutterEngine)',

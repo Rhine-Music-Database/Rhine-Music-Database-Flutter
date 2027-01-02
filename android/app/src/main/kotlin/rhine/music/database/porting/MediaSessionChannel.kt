@@ -6,6 +6,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import rhine.music.database.lyricon.LyriconMethods
 
 /**
  * Dart 与 Android 的媒体会话桥。
@@ -23,6 +24,7 @@ import io.flutter.plugin.common.MethodChannel
  *      stop()                   -> null
  *      cacheDir()               -> String?（平台缓存目录绝对路径；拿不到回 null）
  *      pluginDir()              -> String?（插件根目录绝对路径；见 [pluginDir]）
+ *      lyricon.*               -> 可选外部歌词；共享通道，不改变通知、音频焦点或动作流
  *      未知方法                 -> notImplemented
  *  - EventChannel "rhine.music.database/media_session/events"
  *      动作串："pause" / "resume" / "next" / "prev" / "rhine.media.SEEK:<ms>"
@@ -74,6 +76,7 @@ object MediaSessionChannel {
     /** 最近一次 install 建出来的两个通道；uninstall 用同一对对象摘 handler。 */
     private var installedMethod: MethodChannel? = null
     private var installedEvents: EventChannel? = null
+    private var lyrics: LyriconMethods? = null
 
     /**
      * 装了这套通道的宿主 Activity（弱持有）。旧 Activity 的 onDestroy 晚到、而新宿主已经
@@ -122,9 +125,15 @@ object MediaSessionChannel {
         val events = EventChannel(messenger, EVENT_CHANNEL)
         installedMethod = method
         installedEvents = events
+        val methods = LyriconMethods(appContext)
+        lyrics = methods
 
         method.setMethodCallHandler { call, result ->
-            handleMethodCall(call, result, activityProvider)
+            when {
+                installedMethod !== method -> result.error("stale_session", "Media session detached", null)
+                call.method.startsWith("lyricon.") -> methods.handle(call, result)
+                else -> handleMethodCall(call, result, activityProvider)
+            }
         }
 
         events.setStreamHandler(
@@ -185,6 +194,8 @@ object MediaSessionChannel {
         val events = installedEvents
         installedMethod = null
         installedEvents = null
+        lyrics?.detach()
+        lyrics = null
         // setMethodCallHandler(null) / setStreamHandler(null) 是官方反注册方式；已为 null 时空操作。
         method?.setMethodCallHandler(null)
         events?.setStreamHandler(null)

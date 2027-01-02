@@ -3,6 +3,14 @@ const { analyse } = require('chardet');
 const MAX_LYRIC_BYTES = 1000000;
 
 function decodeKnown(bytes, encoding) {
+    const text = decodeText(bytes, encoding);
+    if (text.includes('\0')) {
+        throw new Error('歌词包含混合编码或无效空字符');
+    }
+    return text;
+}
+
+function decodeText(bytes, encoding) {
     const name = encoding.toLowerCase();
     if (name === 'utf-32le' || name === 'utf-32be') {
         if (bytes.length % 4 !== 0) {
@@ -53,6 +61,12 @@ function decodeLyrics(bytes) {
         if (zeros[parity] >= 4 && zeros[parity] > zeros[1 - parity] * 4) {
             return { text: decodeKnown(bytes, encoding), encoding };
         }
+    }
+    // A document is one encoding. Reject embedded UTF-32 markers or NUL padding
+    // before chardet can mistake a mixed UTF-8 stream for a legacy encoding.
+    // UTF-16/32 BOM and BOM-less UTF-16 detection still run first.
+    if (bytes.includes(0)) {
+        throw new Error('歌词包含混合编码或无效空字符');
     }
     // ISO-2022-JP 由 ASCII 转义序列切换字符集；这些字节本身也能通过 UTF-8 校验。
     if (/\x1b(?:\$[@B]|\([BJ])/.test(bytes.toString('latin1'))) {

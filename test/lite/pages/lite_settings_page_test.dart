@@ -8,6 +8,8 @@ import 'package:rhine_music_database/lite/app/lite_theme.dart';
 import 'package:rhine_music_database/lite/pages/lite_settings_page.dart';
 import 'package:rhine_music_database/lite/widgets/lite_controls.dart';
 
+import 'package:rhine_music_database/platform/lyricon.dart';
+
 import '../lite_test_audio.dart';
 
 void main() {
@@ -59,6 +61,217 @@ void main() {
     addTearDown(reloaded.dispose);
     await reloaded.load();
     expect(reloaded.uiScale, .5);
+  });
+
+  test('Lyricon is opt-in and restored only from the exact on value', () async {
+    const String key = 'panel/lyricon-enabled';
+    final _RecordingLyriconPort lyricon = _RecordingLyriconPort();
+    final BasicController controller = BasicController(
+      audio: SilentLiteTestAudio(),
+      lyriconPort: lyricon,
+    );
+    addTearDown(controller.dispose);
+    final MemoryBasicSettingsPort port = MemoryBasicSettingsPort();
+    final LiteSettingsController settings = LiteSettingsController(
+      port: port,
+      controller: controller,
+    );
+    addTearDown(settings.dispose);
+    await settings.load();
+    expect(settings.lyriconEnabled, isFalse);
+    expect(port.values, isNot(contains(key)));
+    expect(lyricon.enabledChanges, isEmpty);
+
+    port.values[key] = 'true';
+    await settings.load();
+    expect(settings.lyriconEnabled, isFalse);
+    expect(lyricon.enabledChanges, isEmpty);
+
+    expect(await settings.setLyriconEnabled(true), isTrue);
+    expect(settings.lyriconEnabled, isTrue);
+    expect(port.values[key], 'on');
+    expect(lyricon.enabledChanges, <bool>[true]);
+
+    final _RecordingLyriconPort relaunchedLyricon = _RecordingLyriconPort();
+    final BasicController relaunchedController = BasicController(
+      audio: SilentLiteTestAudio(),
+    );
+    addTearDown(relaunchedController.dispose);
+    expect(relaunchedController.lyriconAvailable, isFalse);
+    relaunchedController.attachLyricon(relaunchedLyricon);
+    expect(relaunchedController.lyriconAvailable, isTrue);
+    final LiteSettingsController relaunched = LiteSettingsController(
+      port: port,
+      controller: relaunchedController,
+    );
+    addTearDown(relaunched.dispose);
+    await relaunched.load();
+    await pumpEventQueue();
+    expect(relaunched.lyriconEnabled, isTrue);
+    expect(relaunchedLyricon.enabledChanges, <bool>[true]);
+
+    port.failWrites = true;
+    expect(await relaunched.setLyriconEnabled(false), isFalse);
+    expect(relaunched.lyriconEnabled, isTrue);
+    expect(port.values[key], 'on');
+    expect(relaunchedLyricon.enabledChanges, <bool>[true]);
+
+    port.failWrites = false;
+    expect(await relaunched.setLyriconEnabled(false), isTrue);
+    expect(relaunched.lyriconEnabled, isFalse);
+    expect(port.values[key], 'off');
+    expect(relaunchedLyricon.enabledChanges, <bool>[true, false]);
+  });
+
+  test('Lyricon opt-in survives removal but stays revocable', () async {
+    const String key = 'panel/lyricon-enabled';
+    final lyricon = _RecordingLyriconPort()..installed = false;
+    final controller = BasicController(
+      audio: SilentLiteTestAudio(),
+      lyriconPort: lyricon,
+    );
+    addTearDown(controller.dispose);
+    final port = MemoryBasicSettingsPort(values: <String, String>{key: 'on'});
+    final settings = LiteSettingsController(port: port, controller: controller);
+    addTearDown(settings.dispose);
+    await settings.load();
+    await pumpEventQueue();
+    expect(settings.canToggleLyricon, isTrue);
+    expect(settings.lyriconDescription, contains('已暂停发送'));
+    expect(lyricon.enabledChanges, isEmpty);
+    lyricon.installed = true;
+    expect(await settings.refreshLyriconEnvironment(), isTrue);
+    expect(lyricon.enabledChanges, <bool>[true]);
+    lyricon.installed = false;
+    expect(await settings.refreshLyriconEnvironment(), isFalse);
+    expect(lyricon.enabledChanges, <bool>[true, false]);
+    expect(port.values[key], 'on');
+    expect(await settings.setLyriconEnabled(false), isTrue);
+    expect(port.values[key], 'off');
+    expect(settings.canToggleLyricon, isFalse);
+    expect(await settings.setLyriconEnabled(true), isFalse);
+    expect(port.values[key], 'off');
+    lyricon.installed = true;
+    await settings.refreshLyriconEnvironment();
+    expect(settings.canToggleLyricon, isTrue);
+    expect(lyricon.enabledChanges, <bool>[true, false]);
+    // The cached successful check does not authorize an enable after removal.
+    lyricon.installed = false;
+    expect(await settings.setLyriconEnabled(true), isFalse);
+    expect(port.values[key], 'off');
+  });
+
+  test('a late Lyricon probe cannot override resume or block boot', () async {
+    final pending = Completer<bool>();
+    final lyricon = _RecordingLyriconPort()..pending = pending;
+    final controller = BasicController(
+      audio: SilentLiteTestAudio(),
+      lyriconPort: lyricon,
+    );
+    addTearDown(controller.dispose);
+    final settings = LiteSettingsController(
+      port: MemoryBasicSettingsPort(
+        values: <String, String>{'panel/lyricon-enabled': 'on'},
+      ),
+      controller: controller,
+    );
+    addTearDown(settings.dispose);
+    await settings.load();
+    expect(settings.loaded, isTrue);
+    expect(lyricon.enabledChanges, isEmpty);
+    lyricon
+      ..pending = null
+      ..installed = false;
+    await settings.refreshLyriconEnvironment();
+    pending.complete(true);
+    await pumpEventQueue();
+    expect(lyricon.enabledChanges, isEmpty);
+    expect(settings.lyriconDescription, contains('已暂停发送'));
+  });
+
+  test('Lyricon preference cannot be applied without a port', () async {
+    const String key = 'panel/lyricon-enabled';
+    final BasicController controller = BasicController(
+      audio: SilentLiteTestAudio(),
+    );
+    addTearDown(controller.dispose);
+    final MemoryBasicSettingsPort port = MemoryBasicSettingsPort(
+      values: <String, String>{key: 'on'},
+    );
+    final LiteSettingsController settings = LiteSettingsController(
+      port: port,
+      controller: controller,
+    );
+    addTearDown(settings.dispose);
+    await settings.load();
+    expect(settings.lyriconEnabled, isFalse);
+    expect(await settings.setLyriconEnabled(true), isFalse);
+    expect(await settings.setLyriconEnabled(false), isFalse);
+    expect(port.values[key], 'on');
+  });
+
+  testWidgets('available Lyricon control discloses the shared data', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(393, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final _RecordingLyriconPort lyricon = _RecordingLyriconPort();
+    final BasicController controller = BasicController(
+      audio: SilentLiteTestAudio(),
+      lyriconPort: lyricon,
+    );
+    addTearDown(controller.dispose);
+    final MemoryBasicSettingsPort port = MemoryBasicSettingsPort();
+    final LiteSettingsController settings = LiteSettingsController(
+      port: port,
+      controller: controller,
+    );
+    addTearDown(settings.dispose);
+    await settings.load();
+    bool openedStatusBarLyrics = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LiteSettingsPage(
+            controller: controller,
+            descriptor: null,
+            settings: settings,
+            onAccount: () {},
+            onPlugins: () {},
+            onAudioSettings: () {},
+            onStatusBarLyrics: () => openedStatusBarLyrics = true,
+            statusBarLyricsEnabled: true,
+            modeControl: null,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final Finder row = find.byKey(
+      const ValueKey<String>('lite-setting-lyricon'),
+    );
+    await tester.scrollUntilVisible(row, 150);
+    await tester.pumpAndSettle();
+    final Finder toggle = find.byKey(
+      const ValueKey<String>('lite-lyricon-toggle'),
+    );
+    expect(find.text('Lyricon 外部歌词'), findsOneWidget);
+    expect(
+      find.text('开启后向系统歌词模块发送在播歌曲和歌词，供 HyperLyric 在超级岛显示。'),
+      findsOneWidget,
+    );
+    expect(find.text('OFF'), findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('ON'), findsOneWidget);
+    expect(port.values['panel/lyricon-enabled'], 'on');
+    expect(lyricon.enabledChanges, <bool>[true]);
+    final Finder statusBarRow = find.byKey(
+      const ValueKey<String>('lite-setting-status-bar-lyrics'),
+    );
+    expect(find.text('已开启'), findsOneWidget);
+    await tester.tap(statusBarRow.hitTestable());
+    expect(openedStatusBarLyrics, isTrue);
   });
 
   testWidgets('settings use terminal cards, value boxes and drawn icons', (
@@ -218,4 +431,29 @@ class _GatedSettingsPort extends MemoryBasicSettingsPort {
     }
     return super.write(key, value);
   }
+}
+
+class _RecordingLyriconPort implements LyriconPort {
+  final List<bool> enabledChanges = <bool>[];
+  bool installed = true;
+  Completer<bool>? pending;
+
+  @override
+  Future<bool> refreshEnvironment() =>
+      pending?.future ?? Future<bool>.value(installed);
+
+  @override
+  Future<void> setEnabled(bool enabled) async {
+    enabledChanges.add(enabled);
+  }
+
+  @override
+  Future<void> setSong(Map<String, Object?>? song) async {}
+
+  @override
+  Future<void> setPlayback({
+    required bool playing,
+    required int positionMs,
+    required int seq,
+  }) async {}
 }

@@ -166,6 +166,7 @@ kotlin {
 
 dependencies {
     implementation(project(":media-kit-core"))
+    implementation(project(":lyricon-api"))
     testImplementation("junit:junit:4.13.2")
 }
 

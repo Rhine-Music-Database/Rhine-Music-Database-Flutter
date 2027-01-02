@@ -37,7 +37,11 @@ const ORIGIN = 'https://monster-siren.hypergryph.com';
 const PAGE_SIZE = 30;
 const CATALOG_TTL = 24 * 60 * 60 * 1000;
 const DETAIL_TTL = 10 * 60 * 1000;
+// 歌词文本长度上限（单位：UTF-16 码元，与 Dart String.length / Qt QString::size 一致）。
+// 每个 UTF-16 码元在 UTF-8 中最多占 3 字节（BMP 字符 3 字节/码元；增补平面 4 字节/2 码元 = 2 字节/码元），
+// 另留 3 字节可选 UTF-8 BOM。
 const MAX_LYRIC_LENGTH = 1000000;
+const MAX_LYRIC_BYTES = MAX_LYRIC_LENGTH * 3 + 3;
 // 官网少数早期专辑没有填写艺人；塞壬唱片目录统一回退到厂牌名，避免条目显示为空。
 const DEFAULT_ARTIST = '塞壬唱片-MSR';
 
@@ -99,7 +103,43 @@ async function getText(url, valid) {
                 response.status,
             );
         }
-        return await response.text();
+        // Do not publish a successful-looking prefix after a partial response (e.g. HTTP 206),
+        // a broken UTF-8 sequence, oversized payload, or a switch to padded UTF-32 bytes.
+        if (response.status !== 200 || !response.body) {
+            throw new Error(`塞壬唱片资源请求失败（HTTP ${response.status}）`);
+        }
+        // Android’s no-ICU fallback checks fatal UTF-8 only for a whole buffer.
+        // Cap before allocating, including the optional leading BOM.
+        let bytes = Buffer.alloc(4096);
+        let size = 0;
+        for await (const chunk of response.body) {
+            if (!valid()) {
+                throw new Error('Stale operation');
+            }
+            const next = size + chunk.length;
+            if (next > MAX_LYRIC_BYTES) {
+                throw new Error('塞壬唱片响应解码失败：歌词内容过大');
+            }
+            if (chunk.includes(0)) {
+                throw new Error('塞壬唱片响应解码失败：歌词内容无效或过大');
+            }
+            if (next > bytes.length) {
+                const grown = Buffer.alloc(Math.min(MAX_LYRIC_BYTES, Math.max(next, bytes.length * 2)));
+                bytes.copy(grown, 0, 0, size);
+                bytes = grown;
+            }
+            bytes.set(chunk, size);
+            size = next;
+        }
+        if (!valid()) {
+            throw new Error('Stale operation');
+        }
+        // TextDecoder('utf-8', { fatal: true }) strips an optional leading UTF-8 BOM.
+        const decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size));
+        if (decoded.length > MAX_LYRIC_LENGTH) {
+            throw new Error('塞壬唱片响应解码失败：歌词内容过大');
+        }
+        return decoded;
     } catch (error) {
         if (originOf(error) || error.message === 'Stale operation') {
             throw error;
@@ -562,7 +602,7 @@ export class SirenAPI {
             return null;
         }
         const content = await getText(url, valid);
-        if (!content.trim() || content.length > MAX_LYRIC_LENGTH) {
+        if (!content.trim()) {
             return null;
         }
         const result = normalizeLyrics('siren', { lrc: { lyric: content } });
