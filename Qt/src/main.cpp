@@ -26,6 +26,7 @@
 #include <QQmlComponent>
 #include "fg/FgCapability.h"
 #include "fg/FgConfig.h"
+#include "render/AndroidRenderPolicy.h"
 #include "render/PresentationShell.h"
 #include "render/RenderPolicy.h"
 #include "FrameProfiler.h"
@@ -275,11 +276,15 @@ static void selectGraphicsBackend() {
         // 旧配置里可能还留着已移除的 d3d11；同样不能直接返回，否则会落回 D3D11。
         qWarning() << "Saved graphics backend" << saved << "is unavailable; using the default backend.";
     }
-    // HarmonyOS 默认选择 OpenGL ES；桌面 Windows/Linux 保持 Vulkan 优先、OpenGL 回退。
+    // HarmonyOS/Android 默认选择 OpenGL ES；桌面 Windows/Linux 保持 Vulkan 优先、OpenGL 回退。
 #if defined(Q_OS_HARMONY)
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
     RhineGraphics::setActiveBackend(QStringLiteral("opengl"));
     qInfo() << "No backend configured; HarmonyOS defaults to OpenGL ES.";
+#elif defined(Q_OS_ANDROID)
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    RhineGraphics::setActiveBackend(QStringLiteral("opengl"));
+    qInfo() << "No backend configured; Android defaults to OpenGL ES.";
 #else
     if (vulkanUsable()) {
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
@@ -400,7 +405,8 @@ static void applyRenderScaleSetting() {
     if (!qEnvironmentVariableIsEmpty("RHINE_RENDER_SCALE")) {
         return;
     }
-    const auto percent = graphicsSettings().value("panel/render-scale", 100).toInt();
+    const auto percent =
+        graphicsSettings().value("panel/render-scale", RhineRender::androidDefaultRenderScale()).toInt();
     if (percent > 0 && percent != 100) {
         qputenv("RHINE_RENDER_SCALE", QByteArray::number(qBound(50, percent, 200)));
     }
